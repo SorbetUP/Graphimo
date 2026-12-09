@@ -17,8 +17,10 @@ initiative hors périmètre.
    avec la gate mesurée dans le corps et une ligne « not done » honnête.
 2. **Gate** avant chaque commit :
    `.venv/bin/python -m pytest -q` doit rester à
-   `113 passed, 6 skipped, 1 failed` (l'échec `test_capabilities_showcase_...`
-   est pré-existant et hors périmètre). Toute baisse est un échec de la tâche.
+   `119 passed, 6 skipped, 1 failed` (l'échec `test_capabilities_showcase_...`
+   est pré-existant et hors périmètre). Une branche partie de `0be23b9`, avant
+   `tests/test_run_phase.py`, voit `113 passed` : c'est normal, l'écart est ce
+   fichier de test. Toute autre baisse est un échec de la tâche.
 3. **Ne jamais éditer un notebook servi par le serveur** : `edit/binding` écrit
    dans le fichier source. Pour tester, copier le notebook dans `tmp/`.
 4. **Périmètre fichier** : ne modifier que les fichiers listés par la tâche. Pas
@@ -49,14 +51,25 @@ classiques**, comme un navigateur, sans texte.
 Critère : capture de la pilule à vide et avec un undo disponible ; aucune
 chaîne « Undo »/« Redo » visible à l'écran.
 
-### T2 — Le bas de page : une seule ligne collée au bord
+### T2 — Le bas de page est collé au bord
 
-Le dock, la pilule d'historique et le bouton Logs flottent avec un vide sous
-eux. Voulu : ils reposent sur le bas de la fenêtre, même marge que les côtés
-(`--inset`), sans espace mort en dessous.
+Le dock, la pilule d'historique, le bouton Logs et le tiroir de droite sont à
+`bottom: 8px` (`--inset`) : ils flottent au-dessus du bord et laissent voir le
+canvas en dessous. Mesuré sur la version actuelle, à 1440×900 : `bottom = 892`
+pour les trois, alors que la personne qui utilise l'app demande qu'ils soient
+« collés au bas de la page ».
 
-Critère : capture pleine fenêtre ; `getBoundingClientRect().bottom` de chaque
-élément égale la hauteur de la fenêtre moins `--inset`, à 1 px près.
+- `bottom: 0` pour le dock, la pilule d'historique et le bouton Logs ;
+- `bottom: 0` pour le tiroir de droite (`#inspector`, `#logs`, `#library`) ;
+- les rayons du bas passent à 0 et la bordure basse disparaît : le panneau a
+  l'air posé sur le bord, pas posé dessus ;
+- `--inset` reste la marge gauche/droite et le haut ;
+- les quatre éléments partagent la même ligne de base (900 exactement à
+  1440×900) ;
+- le menu `⋮` s'ancre à partir de la hauteur réelle du dock, plus à 56 px.
+
+Critère : `getBoundingClientRect().bottom == innerHeight` pour chacun, rayon bas
+calculé à `0px`, capture de la bande du bas.
 
 ### T3 — En-têtes « Code » et « Logs » : une seule interface
 
