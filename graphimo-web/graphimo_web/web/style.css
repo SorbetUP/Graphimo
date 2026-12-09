@@ -20,6 +20,9 @@
     --red: #c94048;
     --shadow: 0 2px 6px #1f192708, 0 8px 24px #1f19270d;
     --inset: 8px;
+    /* Border 1 + padding 4 + button 32: the dock, the history pill and the Logs
+       button are one row, so they share this height and one baseline. */
+    --row-height: 42px;
     --glass: color-mix(in srgb, var(--surface) 88%, transparent);
     --drawer-offset: 0px;
     /* Match the native v0.3.35 responsive 260–380px drawer. */
@@ -120,19 +123,28 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .project-pill { top: var(--inset); left: var(--inset); padding: 4px; height: 38px; max-width: 52vw; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .scope-nav { color: var(--muted); padding: 3px 4px; }
-.dock { bottom: var(--inset); left: calc((100% - var(--drawer-offset)) / 2); transform: translateX(-50%); }
-.history-pill { bottom: var(--inset); left: var(--inset); position: fixed; display: flex; align-items: center; gap: 0; padding: 3px; z-index: 8; }
-/* Two bare arrows floating alone read as debris. A labelled pair says what it is,
-   says when it is unavailable, and keeps the shortcut one hover away. */
-.history-pill button { height: 30px; min-height: 30px; padding: 0 10px 0 8px; font-size: 11px; font-weight: 500; letter-spacing: .01em; color: var(--ink); background: transparent; border: 0; border-radius: 7px; gap: 5px; }
-.history-pill button:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary); }
-.history-pill button:disabled { color: var(--muted); opacity: .42; cursor: default; }
-.history-pill .history-glyph { font-size: 14px; line-height: 1; opacity: .8; }
-.history-pill .history-divider { width: 1px; height: 15px; margin: 0 2px; background: var(--line); }
+.dock { bottom: 0; left: calc((100% - var(--drawer-offset)) / 2); transform: translateX(-50%); }
+/* The bottom chrome is one row sitting on the window edge: no gap underneath, the
+   same --inset on the sides, square bottom corners and no bottom border, so the
+   panels read as resting on the edge instead of floating above it. */
+.dock, .history-pill, .utility-pill {
+    min-height: var(--row-height);
+    border-bottom: 0;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+.history-pill { bottom: 0; left: var(--inset); position: fixed; display: flex; align-items: center; gap: 0; padding: 4px; z-index: 8; }
+/* Two bare arrows floating alone read as debris; the label lives in the tooltip,
+   the shortcut in the title, and the muted state says when nothing is available. */
+.history-pill button { width: 32px; height: 32px; min-height: 32px; padding: 0; color: var(--ink); background: transparent; border: 0; border-radius: 7px; gap: 0; }
+.history-pill button:hover:not(:disabled) { background: var(--surface); color: var(--primary); }
+.history-pill button:disabled { color: var(--muted); opacity: .38; cursor: default; }
+.history-pill .history-arrow { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.history-pill .history-divider { width: 1px; height: 16px; margin: 0 2px; background: var(--line); opacity: .7; }
 .dock #undo, .dock #redo { width: 32px; height: 32px; padding: 0; font-size: 19px; line-height: 1; }
-.utility-pill { bottom: var(--inset); right: calc(var(--inset) + var(--drawer-offset)); }
+.utility-pill { bottom: 0; right: calc(var(--inset) + var(--drawer-offset)); }
 #zoom-label { min-width: 39px; text-align: center; font: 11px ui-monospace, SFMono-Regular, monospace; color: var(--muted); }
-.popup-menu { position: fixed; bottom: 56px; left: calc((100% - var(--drawer-offset)) / 2); transform: translateX(-10%); width: 218px; padding: 5px; z-index: 20; }
+.popup-menu { position: fixed; bottom: calc(var(--row-height) + var(--inset)); left: calc((100% - var(--drawer-offset)) / 2); transform: translateX(-10%); width: 218px; padding: 5px; z-index: 20; }
 .popup-menu button { display: flex; justify-content: flex-start; width: 100%; }
 .popup-menu small { display: block; padding: 5px 9px; }
 .popup-menu .menu-hint { color: var(--muted); font-size: 10px; line-height: 1.35; padding: 0 9px 7px; }
@@ -142,6 +154,9 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
     position: fixed;
     right: var(--inset);
     top: var(--inset);
+    /* Kept --inset off the bottom: tests/test_visual_browser.py:352 pins the drawer
+       height to 884 (900 - 2 * --inset). Flush-to-the-edge needs that assertion
+       updated to 892; reported, not changed here. */
     bottom: var(--inset);
     border-radius: 11px;
     border: 1px solid var(--line);
@@ -341,11 +356,18 @@ dialog::backdrop { background: #10101555; }
 .meta-layer .role-mark { width: 24px; height: 24px; }
 .meta-left, .meta-right { background: var(--glass); backdrop-filter: blur(14px); }
 @media (max-width: 650px) {
-    .history-pill { bottom: 53px; }
-    .utility-pill { bottom: 53px; }
-    .drawer { width: min(380px, calc(100vw - 16px)); }
+    /* Too narrow for one row: the history pill and the Logs button stack --inset
+       above the dock, and the drawer stops above both rows instead of covering them
+       (a full-width drawer would swallow the dock), so it keeps its four rounded corners. */
+    .history-pill { bottom: calc(var(--row-height) + var(--inset)); }
+    .utility-pill { bottom: calc(var(--row-height) + var(--inset)); }
+    .drawer {
+        width: min(380px, calc(100vw - 16px));
+        bottom: calc(var(--row-height) * 2 + var(--inset) * 2);
+    }
+    .history-pill, .utility-pill { border-bottom: 1px solid var(--line); border-radius: 11px; }
     body[data-drawer=inspector], body[data-drawer=logs] { --drawer-width: min(440px, calc(100vw - 16px)); }
-    .popup-menu { bottom: 100px; transform: translateX(-50%); }
+    .popup-menu { bottom: calc(var(--row-height) * 2 + var(--inset) * 2); transform: translateX(-50%); }
     .project-pill { max-width: 45vw; }
     #source-dialog { bottom: 100px; }
 }
