@@ -615,7 +615,10 @@ function renderNodes() {
         const card = el('article', 'node' + (selectedIds.has(n.id) ? ' selected' : ''));
         card.id = 'node-' + n.id;
         card.dataset.renderKey = cardKey;
-        card.dataset.status = r.status;
+        // A block the current run has not reached yet reads as queued rather than
+        // as its previous state: during a run the graph shows the run. A block that
+        // already finished keeps its result.
+        card.dataset.status = state.busy && !['running', 'valid'].includes(r.status) && (state.queued || []).includes(n.id) ? 'queued' : r.status;
         card.dataset.kind = visualKind(d);
         card.style.left = p.x + 'px';
         card.style.top = p.y + 'px';
@@ -1287,6 +1290,25 @@ function renderLibrary() {
     }
     if (!list.childElementCount) list.append(el('p', 'hint', q ? 'No matching components' : 'No components in this category yet.'));
 }
+// The run says what it is doing. Starting the kernel is the long silent part of a
+// cold run, so the phase comes from the server and the counts from the queue it
+// published before the kernel was touched.
+function showRunState() {
+    const label = $('run-state');
+    if (!state.busy) {
+        label.classList.add('hidden');
+        label.textContent = '';
+        return;
+    }
+    const queued = state.queued || [];
+    const done = queued.filter(id => state.instances.find(n => n.id === id)?.runtime.status === 'valid').length;
+    const text = state.phase === 'running' && queued.length
+        ? `running ${Math.min(done + 1, queued.length)} of ${queued.length}`
+        : (state.phase || 'running');
+    label.classList.remove('hidden');
+    if (label.textContent !== text)
+        label.textContent = text;
+}
 async function refresh(force = false) {
     if (updating) {
         if (!force)
@@ -1315,6 +1337,7 @@ async function refresh(force = false) {
         renderGroupInterface();
         $('run-all').disabled = state.busy;
         $('stop').disabled = !state.busy;
+        showRunState();
         $('source-btn').disabled = state.busy;
         $('reload').disabled = state.busy;
         $('new-function').disabled = state.busy;

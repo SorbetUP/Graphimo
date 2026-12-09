@@ -143,6 +143,12 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .history-pill .history-divider { width: 1px; height: 16px; margin: 0 2px; background: var(--line); opacity: .7; }
 .dock #undo, .dock #redo { width: 32px; height: 32px; padding: 0; font-size: 19px; line-height: 1; }
 .utility-pill { bottom: 0; right: calc(var(--inset) + var(--drawer-offset)); }
+/* What the run is doing, in the dock, for as long as it does it: a run that only
+   disables buttons reads as a frozen graph. */
+.dock-status { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.dock-status::before { content: ''; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--primary); animation: run-dot 1s ease-in-out infinite alternate; }
+@keyframes run-dot { to { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .dock-status::before { animation: none; } }
 #zoom-label { min-width: 39px; text-align: center; font: 11px ui-monospace, SFMono-Regular, monospace; color: var(--muted); }
 .popup-menu { position: fixed; bottom: calc(var(--row-height) + var(--inset)); left: calc((100% - var(--drawer-offset)) / 2); transform: translateX(-10%); width: 218px; padding: 5px; z-index: 20; }
 .popup-menu button { display: flex; justify-content: flex-start; width: 100%; }
@@ -267,6 +273,8 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .node[data-status=disabled] { opacity: .64; background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--line) 60%, transparent) 6px 7px); }
 @keyframes node-running { 0%, 100% { border-color: var(--line); background-color: var(--surface); } 50% { border-color: color-mix(in srgb, var(--primary) 62%, var(--line)); background-color: color-mix(in srgb, var(--primary) 8%, var(--surface)); } }
 .node[data-status=running] { animation: node-running 1.6s ease-in-out infinite; }
+/* Waiting for its turn in the current run: present, quiet, clearly not done. */
+.node[data-status=queued] { border-style: dashed; background-image: linear-gradient(90deg, color-mix(in srgb, var(--primary) 4%, transparent), transparent 46%); }
 .node-header { height: var(--header-height); display: flex; align-items: center; gap: 8px; padding: 10px 11px 10px 13px; cursor: grab; touch-action: none; }
 #canvas[data-tool=pan] .node-header { cursor: grab; }
 .role-mark { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; background: var(--bg); color: var(--role-color); flex: none; }
