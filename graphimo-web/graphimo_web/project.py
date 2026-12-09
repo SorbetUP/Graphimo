@@ -87,6 +87,8 @@ class Project:
         self.lock=threading.RLock()
         self.busy=False
         self.cancelled=False
+        self.queued=[]
+        self.phase=''
         self.worker=None
         self.loaded_hash=None
         self.snapshot_limit=snapshot_limit
@@ -482,7 +484,7 @@ class Project:
                 changed['tooltip']=iteration.tooltip(changed)
                 s['iteration']=changed
                 instances.append({**asdict(n), 'definition': asdict(d), 'runtime': s, 'position': self.layout.get(i), 'history': [{k: v for k, v in h.items() if k not in ('artifact', 'output_artifact')} for h in self.history.get(i, [])[-20:]]})
-            return {'name': self.path.name, 'viewport_id': self.viewport_id, 'source': self.model.source, 'definitions': [asdict(d) for d in self.model.definitions.values()], 'instances': instances, 'edges': self.model.edges(), 'busy': self.busy, 'notice': self.notice, 'logs': self.logs[-300:], 'revision': self.revision, 'widgets': self.widgets.snapshot(), 'can_undo': bool(self.edit_undo), 'can_redo': bool(self.edit_redo)}
+            return {'name': self.path.name, 'viewport_id': self.viewport_id, 'source': self.model.source, 'definitions': [asdict(d) for d in self.model.definitions.values()], 'instances': instances, 'edges': self.model.edges(), 'busy': self.busy, 'phase': self.phase, 'queued': list(self.queued), 'notice': self.notice, 'logs': self.logs[-300:], 'revision': self.revision, 'widgets': self.widgets.snapshot(), 'can_undo': bool(self.edit_undo), 'can_redo': bool(self.edit_redo)}
     def log(self, ident, text, *, run_id=None, kind='output'):
         with self.lock:
             self.logs.append({'node': ident, 'text': str(text)[-8000:], 'at': time.time(), 'run_id': run_id, 'kind': kind})
@@ -494,12 +496,33 @@ class Project:
         if self.loaded_hash != digest or not self.kernel.client:
             self.kernel.load(self.model.preamble, self.path)
             self.loaded_hash=digest
+    def plan(self, target=None, force=False):
+        """The blocks a run will attempt, in execution order, before it starts."""
+        m=self.model
+        deps=m.deps()
+        blocked=m.blocked()
+        if target:
+            if target in blocked:
+                raise GraphError(blocked[target])
+            selected={target}
+            frontier=[target]
+            while frontier:
+                for p in deps[frontier.pop()]:
+                    if p not in selected and (force or self.state[p]['status'] != 'valid'):
+                        selected.add(p)
+                        frontier.append(p)
+        else:
+            selected=set(m.instances)
+        return [i for i in m.order() if i in selected and i not in blocked
+                and (force or i == target or self.state[i]['status'] != 'valid')]
     def run(self, target=None, force=False, parallel=False):
         with self.lock:
             self.check_idle()
             self.check_disk()
             if target and target not in self.model.instances:
                 raise GraphError('Unknown node')
+            self.queued=self.plan(target, force)
+            self.phase='starting the Python kernel' if not self.kernel.client else 'running'
             self.busy=True
             self.cancelled=False
             self.notice=''
@@ -511,22 +534,15 @@ class Project:
     def _run(self, target, force, parallel, run_id):
         run_error=None
         try:
-            self.ensure_loaded()
+            try:
+                self.ensure_loaded()
+            finally:
+                with self.lock:
+                    self.phase='running'
             m=self.model
             deps=m.deps()
             blocked=m.blocked()
-            selected=set(m.instances)
-            if target:
-                selected={target}
-                frontier=[target]
-                while frontier:
-                    for p in deps[frontier.pop()]:
-                        if p not in selected and (force or self.state[p]['status'] != 'valid'):
-                            selected.add(p)
-                            frontier.append(p)
-                if target in blocked:
-                    raise GraphError(blocked[target])
-            todo=[i for i in m.order() if i in selected and i not in blocked]
+            todo=[i for i in m.order() if i in self.queued and i not in blocked]
             while todo and not self.cancelled:
                 ready=[i for i in todo if not (deps[i]&set(todo))]
                 if not ready:
@@ -536,8 +552,6 @@ class Project:
                 for i in ready:
                     todo.remove(i)
                     if any(self.state[p]['status'] != 'valid' for p in deps[i]):
-                        continue
-                    if not (force or i == target) and self.state[i]['status'] == 'valid':
                         continue
                     jobs.append(i)
                 if jobs:
@@ -556,6 +570,8 @@ class Project:
                 else:
                     self.log('system', 'Run completed', run_id=run_id, kind='run_end')
                 self.busy=False
+                self.queued=[]
+                self.phase=''
     def execute_nodes(self, ids, *, run_id=None):
         with tempfile.TemporaryDirectory(dir=self.meta) as temp:
             jobs=[]

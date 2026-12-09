@@ -1,0 +1,72 @@
+"""A run says what it is about to do before the kernel has even started."""
+import shutil
+from pathlib import Path
+import pytest
+from graphimo_web.project import Project
+from graphimo_web.source import GraphError
+
+DEMO = Path(__file__).parents[1] / 'examples' / 'demo.py'
+IDS = ['1a2b3c4d', '2a2b3c4d', '3a2b3c4d', '4a2b3c4d']
+
+
+@pytest.fixture
+def project(tmp_path):
+    path = tmp_path / 'demo.py'
+    shutil.copy(DEMO, path)
+    p = Project(path)
+    yield p
+    p.worker and p.worker.is_alive() and p.worker.join(45)
+    p.close()
+
+
+def test_plan_is_the_execution_order_of_everything_not_valid(project):
+    assert project.plan() == IDS
+    assert project.plan(force=True) == IDS
+
+
+def test_plan_of_a_single_block_is_that_block_when_it_is_already_valid(project):
+    project.state['1a2b3c4d']['status'] = 'valid'
+    project.state['2a2b3c4d']['status'] = 'valid'
+    assert project.plan('2a2b3c4d') == ['2a2b3c4d']
+
+
+def test_plan_of_a_single_block_pulls_the_upstream_it_needs(project):
+    assert project.plan('3a2b3c4d') == ['1a2b3c4d', '2a2b3c4d', '3a2b3c4d']
+    project.state['1a2b3c4d']['status'] = 'valid'
+    assert project.plan('3a2b3c4d') == ['2a2b3c4d', '3a2b3c4d']
+
+
+def test_plan_of_a_block_that_cannot_run_refuses_before_running(project):
+    project.model.instances['1a2b3c4d'].disabled = True
+    with pytest.raises(GraphError):
+        project.plan('1a2b3c4d')
+    assert not project.busy
+    assert project.plan() == []
+
+
+def test_the_view_tells_what_the_run_is_doing_from_the_first_millisecond(project):
+    project.run()
+    assert project.busy, 'the run must be visible before the kernel is up'
+    assert project.phase == 'starting the Python kernel'
+    assert project.queued == IDS
+    view = project.view()
+    assert view['phase'] == 'starting the Python kernel'
+    assert view['queued'] == IDS
+    assert view['busy'] is True
+    project.worker.join(45)
+    assert not project.worker.is_alive()
+    assert not project.notice, project.notice
+    assert all(x['status'] == 'valid' for x in project.state.values()), project.state
+    done = project.view()
+    assert done['phase'] == ''
+    assert done['queued'] == []
+    assert done['busy'] is False
+
+
+def test_a_second_run_says_it_is_running_without_the_kernel_wait(project):
+    project.run()
+    project.worker.join(45)
+    project.run(force=True)
+    assert project.phase == 'running'
+    project.worker.join(45)
+    assert project.view()['phase'] == ''
