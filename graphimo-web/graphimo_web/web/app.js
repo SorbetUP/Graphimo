@@ -40,7 +40,9 @@ function showDrawer(name) {
     }
     for (const id of ['panel-tab-logs', 'logs-tab-logs'])
         $(id)?.setAttribute('aria-pressed', String(name === 'logs'));
-    if (name && previousDrawer !== name) {
+    // Every right drawer has the same width: switching between them keeps the
+    // camera still, and only entering or leaving one refits the cards.
+    if (name && !previousDrawer) {
         if (!drawerCameraRestore)
             drawerCameraRestore = { pan: { ...pan }, zoom };
         fitWithDrawer = true;

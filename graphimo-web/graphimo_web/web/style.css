@@ -154,8 +154,10 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
 /* All right-side panels share the native Library drawer width. */
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 45px; padding: 6px 12px; border-bottom: 1px solid var(--line); flex: none; }
 .panel-heading-actions { display: flex; align-items: center; gap: 2px; }
-.code-panel-actions { display: flex; align-items: center; gap: 6px; }
-.code-panel-actions small { color: var(--muted); font-size: 11px; min-width: 42px; text-align: right; }
+/* Every right drawer shares this header: tabs on the left, actions on the right,
+   so switching between Code and Logs never moves the tab strip. */
+.panel-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.panel-actions small { color: var(--muted); font-size: 11px; min-width: 42px; text-align: right; }
 .panel-heading strong { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .panel-tabs { display: flex; flex: none; gap: 2px; }
 .panel-tabs button { min-height: 25px; padding: 3px 7px; color: var(--muted); font-size: 11px; }
@@ -216,7 +218,7 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .history-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); padding: 7px 0; }
 .history-row small { display: block; }
 .history-row button { font-size: 11px; }
-.logs-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 7px 10px; border-bottom: 1px solid var(--line); flex: none; }
+.logs-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 7px 12px; border-bottom: 1px solid var(--line); flex: none; }
 .logs-toolbar button { min-height: 25px; padding: 3px 8px; color: var(--muted); font-size: 11px; }
 .logs-toolbar button[aria-pressed=true] { color: var(--tab-selected-ink); background: var(--tab-selected); border-color: transparent; }
 .logs-toolbar #logs-export { margin-left: auto; }
