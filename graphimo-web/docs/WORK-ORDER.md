@@ -1,0 +1,158 @@
+# Ordre de travail — interface Graphimo Web
+
+Ce fichier est la seule source de vérité pour les agents qui travaillent sur
+l'interface. Une tâche par commit, une vérification par itération, aucune
+initiative hors périmètre.
+
+## Où
+
+- Dépôt : `/Users/sorbet/.zeron/worktrees/graphimo/spec-v2/graphimo-web`
+- Branche : `sb/graphimo-spec-v2` (worktree de `/Users/sorbet/.zeron/worktrees/graphimo/spec-v2`)
+- Interface : `graphimo_web/web/` (`index.html`, `style.css`, `app.js`, `renderers.js`, `outputs.css`)
+- Moteur : `graphimo_web/*.py`
+
+## Règles non négociables
+
+1. **Une tâche = un commit**, message `iteration(<critère>): <ce qui change>`,
+   avec la gate mesurée dans le corps et une ligne « not done » honnête.
+2. **Gate** avant chaque commit :
+   `.venv/bin/python -m pytest -q` doit rester à
+   `113 passed, 6 skipped, 1 failed` (l'échec `test_capabilities_showcase_...`
+   est pré-existant et hors périmètre). Toute baisse est un échec de la tâche.
+3. **Ne jamais éditer un notebook servi par le serveur** : `edit/binding` écrit
+   dans le fichier source. Pour tester, copier le notebook dans `tmp/`.
+4. **Périmètre fichier** : ne modifier que les fichiers listés par la tâche. Pas
+   de reformatage, pas de renommage, pas de « nettoyage » opportuniste.
+5. **Preuve rendue** : toute affirmation d'interface se vérifie par une capture
+   Playwright ou une assertion DOM, pas par lecture de code. Le script de capture
+   se met dans `tmp/`, pas dans le dépôt.
+6. **Serveur de travail** : `launchctl remove com.graphimo.spec2` puis
+   `launchctl submit -l com.graphimo.spec2 -- /bin/sh -c "cd <dépôt> && PYTHONPATH=. .venv/bin/python -m graphimo_web examples/demo.py --port 8770"`
+   (ou `--port 8771` pour ne pas gêner le serveur de la personne).
+7. **Tokens** : couleurs, rayons et ombres viennent de `style.css` (`--primary`,
+   `--muted`, `--line`, `--surface`, `--bg`, `--shadow`, `--radius…`). Aucune
+   valeur codée en dur qui ne soit pas un pas de 2 px.
+
+## Tâches, par ordre de priorité
+
+### T1 — La barre d'historique : des flèches, pas des libellés
+
+Aujourd'hui : `↶ Undo | Redo ↷` (glyphes + mots). Voulu : **deux flèches
+classiques**, comme un navigateur, sans texte.
+
+- glyphes de flèche nets (SVG inline ou `→`/`←` dans un `svg`, pas les `↶`
+  courbes actuels) ;
+- `aria-label` conservé (`Undo`/`Redo`), `title` avec le raccourci ;
+- état désactivé lisible (opacité + couleur `--muted`), survol discret ;
+- pilule de la taille du dock, alignée sur la même rangée.
+
+Critère : capture de la pilule à vide et avec un undo disponible ; aucune
+chaîne « Undo »/« Redo » visible à l'écran.
+
+### T2 — Le bas de page : une seule ligne collée au bord
+
+Le dock, la pilule d'historique et le bouton Logs flottent avec un vide sous
+eux. Voulu : ils reposent sur le bas de la fenêtre, même marge que les côtés
+(`--inset`), sans espace mort en dessous.
+
+Critère : capture pleine fenêtre ; `getBoundingClientRect().bottom` de chaque
+élément égale la hauteur de la fenêtre moins `--inset`, à 1 px près.
+
+### T3 — En-têtes « Code » et « Logs » : une seule interface
+
+Dans le tiroir, l'en-tête du code et celui des logs n'ont ni la même structure
+ni le même alignement (les onglets passent de gauche à centré).
+
+- un seul en-tête, mêmes positions, mêmes tailles, mêmes onglets ;
+- les onglets `Code | Logs` au même endroit dans les deux modes ;
+- aucun saut de mise en page en basculant.
+
+Critère : deux captures (mode code, mode logs) et égalité des rectangles des
+onglets et du titre.
+
+### T4 — Le bloc : la bande de couleur fait partie du bloc
+
+La bande de rôle est un `::before` posé **par-dessus** le bloc, avec un rayon qui
+ne suit pas les coins : c'est le défaut le plus visible.
+
+- la bande devient une bordure intérieure (ou un fond dégradé) qui respecte le
+  rayon, sans dépasser, sans être peinte au-dessus du contenu ;
+- coins cohérents : plus de mélange « carré à gauche, arrondi à droite » ;
+- aucun pixel de la bande hors du bloc.
+
+Critère : capture d'un bloc à zoom 200 % ; pas de bord irrégulier, rayon
+identique aux quatre coins.
+
+### T5 — L'état d'un bloc : teinte et animation, pas de badge
+
+Le badge `● valid` / `state` avec sa pastille est jugé inutile et laid.
+
+- l'état ordinaire ne s'affiche plus ; un bloc valide est silencieux ;
+- `running` : pulsation douce de la bordure ou du fond du bloc ;
+- `error` : bordure rouge persistante (déjà partiellement là) + le bloc reste
+  lisible ;
+- `stale` : teinte très légère, sans texte ;
+- l'icône de rôle à gauche de chaque bloc est retirée : la couleur suffit.
+
+Critère : captures `valid`, `running`, `error` ; le texte « valid » n'apparaît
+nulle part dans le DOM.
+
+### T6 — Group Block : les bords et l'entrée
+
+`group_input` n'a aucune connexion interne et ne sert à rien ; le bloc groupe
+n'affiche ni ses entrées ni ses sorties.
+
+- `group_input` est relié au premier élément du groupe, ou supprimé si le
+  groupe expose directement ses entrées ;
+- un groupe ouvert montre ses entrées (celles de l'entrée) et ses sorties
+  (celles de la sortie) ;
+- aucun port orphelin.
+
+Critère : capture d'un groupe fermé et ouvert ; chaque port affiché correspond à
+une arête ou à une entrée/sortie réelle.
+
+### T7 — Ajouter un bloc : une palette digne de ce nom
+
+Aujourd'hui : une liste plate. Voulu : une palette de blocs par type, avec
+recherche réelle, sections et blocs par défaut utiles.
+
+- sections : `Source` (note Markdown, constante, lecture de fichier), `Calcul`,
+  `Affichage` (figure, table, contrôle), `Groupe`, `MetaBlock` ;
+- recherche par nom et par type, filtrage instantané, `Entrée` place le bloc
+  sélectionné ;
+- le bloc « note Markdown » existe vraiment et s'affiche sur la carte ;
+
+Critère : capture de la palette filtrée par `mark` ; le clavier suffit à
+sélectionner et placer.
+
+### T8 — Redimensionnement des blocs
+
+Le redimensionnement est bancal : poignée peu visible, sauts, taille non
+persistée.
+
+- poignée visible au survol, curseur correct, taille minimale, pas de saut ;
+- la taille est persistée (`layout`) et revient au rechargement ;
+- la hauteur automatique reste possible (contenu qui grandit).
+
+Critère : enchaîner trois redimensionnements et recharger ; tailles identiques.
+
+### T9 — MetaBlock PyTorch : des blocs de couches, façon torch-canvas
+
+Le générateur et les shapes existent déjà (`graphimo_web/addons/pytorch/`).
+
+- chaque couche devient un nœud lisible avec son nom, sa forme et son type, dans
+  l'ordre du graphe ;
+- couleurs par famille (linear, conv, norm, activation, attention…) prises dans
+  les tokens ;
+- arêtes annotées de la forme qui circule ;
+- pas de refonte du moteur : uniquement le rendu.
+
+Critère : capture d'un MetaBlock à trois couches ; chaque nœud affiche sa forme.
+
+## Ce que personne ne fait sans accord
+
+- Toucher au moteur (`source.py`, `kernel.py`, `project.py`) hors d'une tâche
+  qui le nomme.
+- Changer la structure de `state` ou des noms de champs exposés au front.
+- Modifier `examples/demo.py` ou `workspace/`.
+- Réécrire un fichier entier pour « améliorer » un détail.
