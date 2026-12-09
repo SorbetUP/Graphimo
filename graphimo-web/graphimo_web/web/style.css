@@ -121,8 +121,14 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 .scope-nav { color: var(--muted); padding: 3px 4px; }
 .dock { bottom: var(--inset); left: calc((100% - var(--drawer-offset)) / 2); transform: translateX(-50%); }
-.history-pill { bottom: var(--inset); left: var(--inset); position: fixed; display: flex; align-items: center; gap: 3px; padding: 4px; z-index: 8; }
-.history-pill button { width: 32px; height: 32px; padding: 0; font-size: 19px; line-height: 1; }
+.history-pill { bottom: var(--inset); left: var(--inset); position: fixed; display: flex; align-items: center; gap: 0; padding: 3px; z-index: 8; }
+/* Two bare arrows floating alone read as debris. A labelled pair says what it is,
+   says when it is unavailable, and keeps the shortcut one hover away. */
+.history-pill button { height: 30px; min-height: 30px; padding: 0 10px 0 8px; font-size: 11px; font-weight: 500; letter-spacing: .01em; color: var(--ink); background: transparent; border: 0; border-radius: 7px; gap: 5px; }
+.history-pill button:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary); }
+.history-pill button:disabled { color: var(--muted); opacity: .42; cursor: default; }
+.history-pill .history-glyph { font-size: 14px; line-height: 1; opacity: .8; }
+.history-pill .history-divider { width: 1px; height: 15px; margin: 0 2px; background: var(--line); }
 .dock #undo, .dock #redo { width: 32px; height: 32px; padding: 0; font-size: 19px; line-height: 1; }
 .utility-pill { bottom: var(--inset); right: calc(var(--inset) + var(--drawer-offset)); }
 #zoom-label { min-width: 39px; text-align: center; font: 11px ui-monospace, SFMono-Regular, monospace; color: var(--muted); }
