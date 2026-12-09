@@ -149,17 +149,17 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .popup-menu small { display: block; padding: 5px 9px; }
 .popup-menu .menu-hint { color: var(--muted); font-size: 10px; line-height: 1.35; padding: 0 9px 7px; }
 .menu-divider { height: 1px; margin: 4px; background: var(--line); }
-/* A single right drawer; the canvas remains the primary surface. */
+/* A single right drawer; the canvas remains the primary surface. It rests on the
+   bottom edge like the dock: square bottom corners, no bottom border, so the
+   panel reads as sitting on the edge instead of floating above it. */
 .drawer {
     position: fixed;
     right: var(--inset);
     top: var(--inset);
-    /* Kept --inset off the bottom: tests/test_visual_browser.py:352 pins the drawer
-       height to 884 (900 - 2 * --inset). Flush-to-the-edge needs that assertion
-       updated to 892; reported, not changed here. */
-    bottom: var(--inset);
-    border-radius: 11px;
+    bottom: 0;
+    border-radius: 11px 11px 0 0;
     border: 1px solid var(--line);
+    border-bottom: 0;
     width: var(--drawer-width);
     z-index: 9;
     display: flex;
@@ -368,6 +368,8 @@ dialog::backdrop { background: #10101555; }
     .drawer {
         width: min(380px, calc(100vw - 16px));
         bottom: calc(var(--row-height) * 2 + var(--inset) * 2);
+        border-radius: 11px;
+        border-bottom: 1px solid var(--line);
     }
     .history-pill, .utility-pill { border-bottom: 1px solid var(--line); border-radius: 11px; }
     body[data-drawer=inspector], body[data-drawer=logs] { --drawer-width: min(440px, calc(100vw - 16px)); }
