@@ -349,7 +349,8 @@ def test_visual_browser(tmp_path):
             expect(page.locator('#library')).to_be_visible()
             box = page.locator('#library').bounding_box()
             assert box['width'] == 340
-            assert box['y'] == 8 and box['height'] == 884
+            # The drawer rests on the bottom edge: 8px from the top, flush below.
+            assert box['y'] == 8 and box['height'] == 892
             assert box['x'] + box['width'] == 1432
             page.wait_for_function("value => document.querySelector('#zoom-label').textContent !== value", arg=zoom_before_drawer)
             assert int(page.locator('#zoom-label').inner_text().removesuffix('%')) < int(zoom_before_drawer.removesuffix('%'))
