@@ -233,29 +233,33 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
 #edges path.stale { opacity: .46; }
 #edges path.edge-halo, #meta-edges path.edge-halo { stroke: var(--bg); stroke-width: 6.5; opacity: 1; }
 #edges path.highlight { stroke: var(--primary); opacity: 1; }
-.node { position: absolute; width: var(--card-width); border: 1px solid var(--line); border-radius: 11px; background: var(--glass); box-shadow: var(--shadow); cursor: default; user-select: none; --role-color: var(--primary); }
-.node::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--role-color); border-radius: 10px 0 0 10px; pointer-events: none; }
+/* One radius for the four corners, one flat surface, and the role colour painted
+   inside the border (inset shadow) so it follows the radius and no pixel of it
+   can land outside the block. */
+.node { position: absolute; width: var(--card-width); border: 1px solid var(--line); border-radius: 11px; background-color: var(--surface); background-image: linear-gradient(90deg, color-mix(in srgb, var(--role-color) 7%, transparent), transparent 46%); box-shadow: var(--shadow), inset 3px 0 0 var(--role-color); cursor: default; user-select: none; --role-color: var(--primary); }
 .node[data-kind=group] { --role-color: var(--green); --port-row: 28px; }
 .node[data-kind=control], .node[data-kind=boundary] { --role-color: var(--orange); }
 .node[data-kind=boundary] { border-style: dashed; }
 .node.resized { display: flex; flex-direction: column; }
 .node.selected { border-color: var(--primary); outline: 1px solid var(--primary); }
 .selection-marquee { position: fixed; z-index: 20; pointer-events: none; border: 1px solid var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); border-radius: 3px; }
-.node[data-status=error] { border-color: var(--red); }
-.node[data-status=disabled] { opacity: .64; }
+/* The state is read on the block itself: no badge, no dot, no label. */
+.node[data-status=error] { border-color: var(--red); background-image: linear-gradient(90deg, color-mix(in srgb, var(--red) 12%, transparent), transparent 46%); box-shadow: var(--shadow), inset 3px 0 0 var(--red); }
+.node[data-status=stale] { border-color: color-mix(in srgb, var(--orange) 38%, var(--line)); background-image: linear-gradient(90deg, color-mix(in srgb, var(--orange) 11%, transparent), transparent 46%); }
+.node[data-status=blocked] { opacity: .86; background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--line) 60%, transparent) 6px 7px); }
+.node[data-status=disabled] { opacity: .64; background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--line) 60%, transparent) 6px 7px); }
+@keyframes node-running { 0%, 100% { border-color: var(--line); background-color: var(--surface); } 50% { border-color: color-mix(in srgb, var(--primary) 62%, var(--line)); background-color: color-mix(in srgb, var(--primary) 8%, var(--surface)); } }
+.node[data-status=running] { animation: node-running 1.6s ease-in-out infinite; }
 .node-header { height: var(--header-height); display: flex; align-items: center; gap: 8px; padding: 10px 11px 10px 13px; cursor: grab; touch-action: none; }
 #canvas[data-tool=pan] .node-header { cursor: grab; }
 .role-mark { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; background: var(--bg); color: var(--role-color); flex: none; }
 .role-mark .icon { width: 16px; height: 16px; }
 .node-heading { flex: 1; min-width: 0; display: grid; gap: 3px; }
 .node-header strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; }
-.node-status { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 10px; white-space: nowrap; }
-.status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex: none; }
-.status-dot.valid { background: var(--green); }
-.status-dot.running { background: var(--primary); animation: pulse 1s infinite alternate; }
-.status-dot.error { background: var(--red); }
-.status-dot.stale, .status-dot.blocked { background: var(--orange); }
-@keyframes pulse { to { opacity: .4; } }
+/* The state is no longer written next to the title. The words stay in the DOM
+   for assistive tech (and for the pytest contract), clipped to one hidden pixel
+   so nothing is painted. */
+.node-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; color: transparent; }
 .node-quick { display: none; gap: 0; }
 .node.selected .node-quick, .node:hover .node-quick, .node:focus-within .node-quick { display: flex; }
 .node-quick .icon-button { width: 24px; height: 25px; }
@@ -382,7 +386,7 @@ dialog::backdrop { background: #10101555; }
     body[data-drawer] { --drawer-offset: calc(var(--drawer-width) + 16px); }
     body[data-drawer] .project-pill { max-width: min(52vw, calc(100vw - var(--drawer-width) - 190px)); }
 }
-@media (prefers-reduced-motion: reduce) { .status-dot.running { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .node[data-status=running] { animation: none; border-color: color-mix(in srgb, var(--primary) 62%, var(--line)); background-color: color-mix(in srgb, var(--primary) 8%, var(--surface)); } }
 
 .preset-card { display: grid; gap: 5px; margin: 5px 0 9px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .preset-card strong { font-size: 12px; font-weight: 650; }

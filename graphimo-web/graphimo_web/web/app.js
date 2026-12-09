@@ -621,11 +621,11 @@ function renderNodes() {
         card.style.width = `${size.width}px`;
         if (size.height) { card.style.height = `${size.height}px`; card.classList.add('resized'); }
         const head = el('div', 'node-header');
-        const mark = el('span', 'role-mark');
-        mark.append(icon(roleIcon(visualKind(d))));
+        // No role glyph: the role colour lives inside the block itself. The state
+        // word stays in the DOM for assistive tech but is never painted.
         const status = ['running', 'error', 'stale', 'blocked', 'disabled'].includes(r.status) || r.historical ? el('span', 'node-status') : null;
         if (status)
-            status.append(el('span', 'status-dot ' + (r.historical ? 'historical' : r.status)), el('span', '', r.historical ? 'historical' : r.status));
+            status.append(el('span', '', r.historical ? 'historical' : r.status));
         const heading = el('div', 'node-heading');
         const title = el('strong', '', displayFunctionName(n.function));
         title.title = n.function;
@@ -637,7 +637,7 @@ function renderNodes() {
             line.title = r.iteration.tooltip || r.iteration.caption;
             heading.append(line);
         }
-        head.append(mark, heading);
+        head.append(heading);
         if (status) head.append(status);
         const quick = el('div', 'node-quick');
         const displayName = displayFunctionName(n.function);
