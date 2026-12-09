@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 from .source import ProjectSource, GraphError
 from .kernel import Kernel
+from . import iteration
 from .artifact_store import LocalArtifactStore
 from .outputs import OutputBuffer, Widgets, clean_json, decode_buffers, encode_buffers, with_buffers, MAX_WIDGET_BYTES
 
@@ -476,6 +477,10 @@ class Project:
                 if i in blocked:
                     s['status']='disabled' if n.disabled else 'blocked'
                     s['reason']=blocked[i]
+                changed=iteration.diff(self.history.get(i, []))
+                changed['caption']=iteration.caption(changed)
+                changed['tooltip']=iteration.tooltip(changed)
+                s['iteration']=changed
                 instances.append({**asdict(n), 'definition': asdict(d), 'runtime': s, 'position': self.layout.get(i), 'history': [{k: v for k, v in h.items() if k not in ('artifact', 'output_artifact')} for h in self.history.get(i, [])[-20:]]})
             return {'name': self.path.name, 'viewport_id': self.viewport_id, 'source': self.model.source, 'definitions': [asdict(d) for d in self.model.definitions.values()], 'instances': instances, 'edges': self.model.edges(), 'busy': self.busy, 'notice': self.notice, 'logs': self.logs[-300:], 'revision': self.revision, 'widgets': self.widgets.snapshot(), 'can_undo': bool(self.edit_undo), 'can_redo': bool(self.edit_redo)}
     def log(self, ident, text, *, run_id=None, kind='output'):
@@ -615,7 +620,7 @@ class Project:
                     output_path=Path(temp)/(i+'.outputs.json')
                     output_path.write_text(json.dumps(ctx['buffer'].items, ensure_ascii=False, allow_nan=False))
                     output_artifact=self.store.put_file(output_path, kind='run-output', metadata={'instance_id': i}).artifact_id
-                    record={'output_artifact': output_artifact, 'id': uuid.uuid4().hex, 'at': time.time(), 'seconds': time.time()-ctx['started'], 'artifact': artifact, 'restorable': bool(artifact), 'reason': checkpoint.get('reason'), 'ports': ctx['ports'], 'signature': self.signature(i), 'parents': {p: self.state[p].get('version') for p in self.model.deps()[i]}, 'arity': len(self.model.definitions[self.model.instances[i].function].outputs)}
+                    record={'output_artifact': output_artifact, 'id': uuid.uuid4().hex, 'at': time.time(), 'seconds': time.time()-ctx['started'], 'artifact': artifact, 'restorable': bool(artifact), 'reason': checkpoint.get('reason'), 'ports': ctx['ports'], 'signature': self.signature(i), 'digest': iteration.digest(ctx['buffer'].items, ctx['ports']), 'parents': {p: self.state[p].get('version') for p in self.model.deps()[i]}, 'arity': len(self.model.definitions[self.model.instances[i].function].outputs)}
                     with self.lock:
                         self.history.setdefault(i, []).append(record)
                         self.persist('history.json', self.history)

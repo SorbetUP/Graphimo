@@ -383,3 +383,8 @@ dialog::backdrop { background: #10101555; }
 .preset-card .preset-description, .preset-card .preset-requirements { line-height: 1.4; }
 .preset-card .preset-requirements { color: var(--muted); font-size: 10px; }
 .preset-install { width: 100%; justify-content: center; min-height: 29px; margin-top: 2px; }
+
+/* The iteration line: what the last rerun changed, and what it cost. Dim under
+   the title, and it only takes the change colour when the outputs really moved. */
+.node-iteration { font: 10px ui-monospace, SFMono-Regular, monospace; color: var(--muted); letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node-iteration.changed { color: var(--primary); }

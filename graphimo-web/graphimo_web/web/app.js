@@ -630,6 +630,13 @@ function renderNodes() {
         const title = el('strong', '', displayFunctionName(n.function));
         title.title = n.function;
         heading.append(title);
+        // What the last rerun changed, and what it cost. Absent until a block has a
+        // run with a fingerprint: "not run yet" must not read as "nothing changed".
+        if (r.iteration?.caption) {
+            const line = el('small', 'node-iteration' + (r.iteration.changed === true ? ' changed' : ''), r.iteration.caption);
+            line.title = r.iteration.tooltip || r.iteration.caption;
+            heading.append(line);
+        }
         head.append(mark, heading);
         if (status) head.append(status);
         const quick = el('div', 'node-quick');

@@ -59,7 +59,11 @@ def describe(value):
                 summary += ", …"
         info['summary']=summary[:180]
     elif type(value) in (list, tuple, set, frozenset):
-        info['summary']=f"{type(value).__name__} · {len(value)} items"
+        info["summary"]=f"{type(value).__name__} · {len(value)} items"
+        # A bounded peek at the contents. Without it the run record held no part of
+        # a list at all, so two different lists were indistinguishable.
+        head=list(value)[:4]
+        info["preview"]=(repr(head)[:120] + (", …" if len(value) > len(head) else ""))
     try:
         import pandas as pd
         if isinstance(value, (pd.DataFrame, pd.Series)):
@@ -96,7 +100,11 @@ def describe_port(value):
                 break
         info['summary']=f"dict · {len(value)} keys" + (" · "+", ".join(keys) if keys else "")
     elif type(value) in (list, tuple, set, frozenset):
-        info['summary']=f"{type(value).__name__} · {len(value)} items"
+        info["summary"]=f"{type(value).__name__} · {len(value)} items"
+        # A bounded peek at the contents. Without it the run record held no part of
+        # a list at all, so two different lists were indistinguishable.
+        head=list(value)[:4]
+        info["preview"]=(repr(head)[:120] + (", …" if len(value) > len(head) else ""))
     return info
 
 
