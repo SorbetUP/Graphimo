@@ -300,13 +300,13 @@ def test_visual_browser(tmp_path):
             expect(page.locator('#node-' + source['id'] + ' .node-status')).to_have_count(0)
             error_card = page.locator('#node-' + error_node['id'])
             expect(error_card.locator('.node-status')).to_have_text('error')
-            error_card.hover()
-            expect(error_card.locator('.node-status')).to_be_visible()
-            expect(error_card.locator('.node-status')).to_have_text('error')
+            # The state is painted on the block, not written next to the title:
+            # an error colours the border, a calm block keeps the neutral one.
+            calm_border = page.locator('#node-' + source['id']).evaluate('(el) => getComputedStyle(el).borderTopColor')
+            assert error_card.evaluate('(el) => getComputedStyle(el).borderTopColor') != calm_border
             stale_card = page.locator('#node-' + stale_node['id'])
-            stale_card.hover()
-            expect(stale_card.locator('.node-status')).to_be_visible()
             expect(stale_card.locator('.node-status')).to_have_text('stale')
+            assert stale_card.evaluate('(el) => getComputedStyle(el).backgroundImage') != 'none'
             expect(node.locator('.port.input .port-value')).to_have_text('(list)')
             expect(node.locator('.port.input .port-name').first).to_have_text('data')
             assert node.locator('.port.input .port-name').first.evaluate('(el) => el.scrollWidth <= el.clientWidth + 1')

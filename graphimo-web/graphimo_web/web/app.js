@@ -625,7 +625,7 @@ function renderNodes() {
         const head = el('div', 'node-header');
         // No role glyph: the role colour lives inside the block itself. The state
         // word stays in the DOM for assistive tech but is never painted.
-        const status = ['running', 'error', 'stale', 'blocked', 'disabled'].includes(r.status) || r.historical ? el('span', 'node-status') : null;
+        const status = ['running', 'error', 'stale', 'blocked', 'disabled'].includes(r.status) || r.historical ? el('span', 'node-status sr-only') : null;
         if (status)
             status.append(el('span', '', r.historical ? 'historical' : r.status));
         const heading = el('div', 'node-heading');
