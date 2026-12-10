@@ -137,6 +137,18 @@ class ScopeManager:
             key = (edge["source"], edge["output"])
             if key not in output_keys:
                 output_keys.append(key)
+        # A selection that nothing downstream consumes would otherwise return None:
+        # the Group would have no output at all, so it could not be used for
+        # anything. Fall back to the blocks of the selection that nothing inside
+        # the selection reads, so a Group always hands back what its leaves built.
+        if not output_keys:
+            read_inside = {edge["source"] for edge in edges if edge["source"] in selected and edge["target"] in selected}
+            for ident in ordered:
+                if ident in read_inside:
+                    continue
+                produced = len(model.definitions[model.instances[ident].function].outputs)
+                for index in range(produced):
+                    output_keys.append((ident, index))
 
         # A Group's public output names describe what the downstream graph
         # consumes. Persist them as a Python comment so the module stays
@@ -144,10 +156,14 @@ class ScopeManager:
         output_names = []
         for key in output_keys:
             consumer = next(
-                edge for edge in outgoing
-                if (edge["source"], edge["output"]) == key
+                (edge for edge in outgoing if (edge["source"], edge["output"]) == key),
+                None,
             )
-            requested = consumer["input"]
+            requested = consumer["input"] if consumer else ""
+            if not re.fullmatch(r"[A-Za-z_]\w{0,23}", requested or ""):
+                # No consumer names this output: the port name is often the returned
+                # expression, which cannot be a Python identifier.
+                requested = "result"
             output_name = re.sub(r"\W+", "_", requested).strip("_") or "value"
             if output_name[0].isdigit():
                 output_name = "value_" + output_name

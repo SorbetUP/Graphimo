@@ -862,7 +862,11 @@ function renderNodes() {
                 // The port name is the returned expression, which can be a whole list
                 // comprehension: only a short identifier reads as a label on the card.
                 const readable = /^[A-Za-z_]\w{0,23}$/.test(output.name || '') ? output.name : d.outputs.length > 1 ? `result ${index + 1}` : 'result';
-                const label = value?.summary || summary || (preview && preview !== type && !qualifiedType ? preview : notRun ? 'not run' : shortType || readable);
+                // A Group boundary hands names in and out: on `Group inputs` the name is
+                // the whole point, the type is context.
+                const label = d.kind === 'boundary'
+                    ? readable
+                    : value?.summary || summary || (preview && preview !== type && !qualifiedType ? preview : notRun ? 'not run' : shortType || readable);
                 const valueLabel = el('span', 'port-value', label);
                 const detail = notRun
                     ? `Run ${displayFunctionName(n.function)} to compute ${readable}`
