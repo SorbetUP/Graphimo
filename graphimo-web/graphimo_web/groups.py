@@ -136,13 +136,35 @@ class GroupSource:
         allowed={p.name for p in self.definition.inputs}|{n.variable for n in self.model.instances.values()}
         if any(isinstance(n, ast.Name) and n.id not in allowed for n in ast.walk(e)):
             raise GraphError('Group output must reference an input or a node result')
+    def declared_outputs(self):
+        """The output-name line, kept in step with the return expression.
+
+        Editing the return changes how many values the Group hands out. A stale
+        declaration then disagreed with the arity, and `public_output_names`
+        refused the whole file: the Group became impossible to open. The
+        declaration is rewritten for the new arity, keeping the names it already
+        had when they are still valid.
+        """
+        count = len(self.output_expressions())
+        try:
+            names = public_output_names(count, self.fn.name, self.suffix)
+        except GraphError:
+            names = public_output_names(count, self.fn.name, None)
+        return f'{GROUP_OUTPUTS_PREFIX}{self.fn.name} {json.dumps(names)}\n' if names else ''
     def render(self):
         self.validate_return()
         rendered=self.model.render()
         lines=rendered.splitlines(keepends=True)
         a = next(i for i, line in enumerate(lines) if line.strip() == MARK)
         b = next(i for i, line in enumerate(lines) if line.strip() == END)
-        out=self.prefix+self.header+''.join(lines[a: b+1])+f'    return {self.return_expr}\n'+self.suffix
+        marker = f'{GROUP_OUTPUTS_PREFIX}{self.fn.name} '
+        suffix = ''.join(line for line in self.suffix.splitlines(keepends=True) if not line.startswith(marker))
+        out=self.prefix+self.header+''.join(lines[a: b+1])+f'    return {self.return_expr}\n'+suffix
+        declaration = self.declared_outputs()
+        if declaration:
+            if not out.endswith('\n'):
+                out += '\n'
+            out += declaration
         ast.parse(out)
         return out
     def edit(self, op, data):
@@ -168,7 +190,12 @@ class GroupSource:
                     raise GraphError('This Group returns nothing yet: set a return expression first')
                 # Accept old result_N callers while exposing value/value_N in the UI.
                 names = public_output_names(len(values), self.fn.name, self.source)
-                ix = names.index(port) if port in names else int(port.removeprefix('result_'))
+                if port in names:
+                    ix = names.index(port)
+                elif port.removeprefix('result_').isdigit():
+                    ix = int(port.removeprefix('result_'))
+                else:
+                    raise GraphError('Invalid group output')
                 if not 0 <= ix < len(values):
                     raise GraphError('Invalid group output')
                 values[ix] = expr

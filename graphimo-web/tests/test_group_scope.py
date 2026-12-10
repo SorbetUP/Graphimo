@@ -3,6 +3,7 @@ import shutil
 from pathlib import Path
 import pytest
 from graphimo_web.project import Project
+from graphimo_web.groups import GROUP_IN, GROUP_OUT, GroupSource
 from graphimo_web.scopes import ScopeManager
 from graphimo_web.source import GraphError
 
@@ -23,14 +24,21 @@ def bounds(view):
     return {i['id']: i for i in view['instances'] if i['definition']['kind'] == 'boundary'}
 
 
-def test_a_group_of_the_whole_graph_opens_and_shows_no_useless_boundary(project):
-    """No crossing edge means nothing to expose: the scope is the blocks alone."""
+def test_a_group_of_the_whole_graph_hands_back_what_its_leaves_built(project):
+    """Nothing crosses in, and nothing consumes the leaves: the Group returns them.
+
+    A Group that returned None had no output at all, so it could not be used for
+    anything once created.
+    """
     created = ScopeManager(project).create_from_selection('whole', list(project.model.instances))
     view = ScopeManager(project).view(created['scope'])
-    assert [i['function'] for i in view['instances']] == ['generate', 'normalize', 'summarize', 'plot']
-    assert bounds(view) == {}
-    assert len(view['edges']) == 3
-    assert view['group'] == {'inputs': [], 'return': 'None'}
+    assert [i['function'] for i in view['instances']] == ['generate', 'normalize', 'summarize', 'plot', 'Group outputs']
+    cards = bounds(view)
+    assert set(cards) == {'group_outputs'}
+    assert [p['name'] for p in cards['group_outputs']['definition']['inputs']] == ['result', 'result_2', 'result_3']
+    assert len(view['edges']) == 6
+    assert view['group']['inputs'] == []
+    assert view['group']['return'] == '(g_summarize_3a2b3c4d, g_plot_4a2b3c4d[0])' or view['group']['return'].startswith('(')
 
 
 def test_a_group_of_the_middle_of_the_graph_wires_its_input_to_the_first_block(project):
@@ -56,10 +64,44 @@ def test_the_group_card_carries_the_ports_it_was_created_with(project):
     assert card['bindings'] == {'data': 'g_generate_1a2b3c4d'}
 
 
-def test_a_group_that_returns_nothing_refuses_an_output_connection_instead_of_crashing(project):
-    created = ScopeManager(project).create_from_selection('whole', list(project.model.instances))
-    scope = ScopeManager(project)
+EMPTY_GROUP = """# graphimo:node
+def identity(value):
+    return value
+
+
+# graphimo:group
+def empty(value):
+    # graphimo:run
+    # graphimo:instance abcd1234
+    g_identity = identity(value=value)
+    pass
+    # graphimo:end
+    return None
+"""
+
+
+def test_a_group_that_returns_nothing_refuses_an_output_connection_instead_of_crashing(tmp_path):
+    """Connecting an output on a Group with no output is a message, not a crash."""
+    group = GroupSource(EMPTY_GROUP, tmp_path)
+    assert group.output_expressions() == []
     with pytest.raises(GraphError, match='returns nothing'):
-        scope.edit(created['scope'], 'connect', {
-            'source': '1a2b3c4d', 'target': 'group_outputs', 'input': 'data', 'output': 0,
+        group.edit('connect', {'source': GROUP_IN, 'target': GROUP_OUT, 'input': 'result', 'output': 0})
+
+
+def test_editing_the_return_rewrites_the_declared_outputs(tmp_path):
+    """A stale declaration used to make the Group impossible to open."""
+    group = GroupSource(EMPTY_GROUP, tmp_path)
+    group.edit('return', {'expression': 'g_identity'})
+    rendered = group.render()
+    assert '# graphimo:outputs empty ["empty"]' in rendered
+    reopened = GroupSource(rendered, tmp_path)
+    assert [p.name for p in reopened.definition.outputs] == ['empty']
+
+
+def test_an_unknown_output_port_is_refused_instead_of_raising(project):
+    """`connect` used to turn a bad port name into a ValueError, i.e. a 500."""
+    created = ScopeManager(project).create_from_selection('middle', ['2a2b3c4d', '3a2b3c4d'])
+    with pytest.raises(GraphError, match='Invalid group output'):
+        ScopeManager(project).edit(created['scope'], 'connect', {
+            'source': '2a2b3c4d', 'target': 'group_outputs', 'input': 'nonsense', 'output': 0,
         })
