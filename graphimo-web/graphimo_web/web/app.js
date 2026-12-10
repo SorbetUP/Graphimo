@@ -450,8 +450,18 @@ async function openNested(n) {
     if (n.definition.kind !== 'group')
         return;
     const old = currentScope();
-    scopes.push({ path: n.definition.scope, owner: old ? old.owner + '/' + n.id : n.id });
-    await switchScope();
+    const entry = { path: n.definition.scope, owner: old ? old.owner + '/' + n.id : n.id };
+    scopes.push(entry);
+    try {
+        await switchScope();
+    }
+    catch (e) {
+        // A Group whose scope cannot be read must not leave the canvas pointing at
+        // a scope it never loaded.
+        scopes.pop();
+        toast(e.message, true);
+        await switchScope();
+    }
 }
 async function switchScope() {
     positions = {};
@@ -702,7 +712,10 @@ function renderNodes() {
             else openBlockCode(n.id);
         });
         const body = el('div', 'node-body');
-        for (let index = 0; index < Math.max(1, d.inputs.length, d.outputs.length); index++) {
+        // A block with nothing to hand in or out gets no port row at all: an empty
+        // row with a lone `?` reads as a broken port.
+        const rows = d.inputs.length || d.outputs.length ? Math.max(d.inputs.length, d.outputs.length) : 0;
+        for (let index = 0; index < rows; index++) {
             const row = el('div', 'port-row');
             const input = d.inputs[index], output = d.outputs[index];
             const left = el('div', 'port input'), right = el('div', 'port output');
