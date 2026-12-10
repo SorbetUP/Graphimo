@@ -14,6 +14,10 @@ let viewportKey = null, initialFitPending = false, fitWithDrawer = false, drawer
 let wheelZoomBurst = { at: 0, total: 0, applied: 0 };
 const CARD_WIDTH = 260;
 const MIN_ZOOM = .12;
+// Same floor and ceiling the project stores for `layout`, so a size the pointer
+// can reach is a size the reload can show back.
+const RESIZE_MIN = { width: 260, height: 150 };
+const RESIZE_MAX = { width: 1600, height: 1600 };
 // Leave a little breathing room around the real node bounds. A value above
 // 1 made Fit look fuller, but could tuck tall output cards under the dock.
 const FIT_FILL = .96;
@@ -652,9 +656,61 @@ function formatBytes(bytes) {
     while (size >= 1024 && index < units.length - 1) { size /= 1024; index++; }
     return `${size.toFixed(size < 10 ? 1 : 0)} ${units[index]}`;
 }
+// Resizing happens in block coordinates: the pointer moves in screen pixels, so
+// its delta is divided by the zoom, and the result is snapped to an even pixel.
+// The floor and the ceiling are the ones `layout` stores: a size the gesture can
+// reach is a size the reload can give back.
+let resizeKeyboard = null, resizeSaveTimer = 0, resizeFocusRestore = false;
+const snapEven = value => Math.round(value / 2) * 2;
+const resizeSize = (width, height) => ({
+    width: snapEven(Math.min(RESIZE_MAX.width, Math.max(RESIZE_MIN.width, width))),
+    height: snapEven(Math.min(RESIZE_MAX.height, Math.max(RESIZE_MIN.height, height))),
+});
+function liveNodeSize(id) {
+    const card = $('node-' + id);
+    // A card that was never resized stores no height: measure what it renders.
+    if (nodeSizes[id])
+        return { width: nodeSizes[id].width, height: nodeSizes[id].height || card?.offsetHeight || 0 };
+    return { width: card?.offsetWidth || CARD_WIDTH, height: card?.offsetHeight || 0 };
+}
+function applyNodeSize(id, size) {
+    nodeSizes[id] = size;
+    const card = $('node-' + id);
+    if (!card)
+        return;
+    card.style.width = `${size.width}px`;
+    card.style.height = `${size.height}px`;
+    card.classList.add('resized');
+    const outputWrap = card.querySelector('.node-output-wrap');
+    const result = outputWrap?.querySelector('.node-result');
+    if (outputWrap && result)
+        outputWrap.classList.toggle('has-overflow', result.scrollHeight > result.clientHeight + 2);
+    // The size is announced, never painted on the card.
+    const cue = card.querySelector('.node-resize .sr-only');
+    if (cue)
+        cue.textContent = `${Math.round(size.width)} × ${Math.round(size.height)}`;
+    drawEdges();
+}
+function persistNodeSize(id) {
+    const size = nodeSizes[id], at = positions[id];
+    if (!size || !at)
+        return;
+    fitWithDrawer = false;
+    safeAction('layout', { id, x: at.x, y: at.y, width: Math.round(size.width), height: Math.round(size.height) });
+}
+// Arrow keys can outpace the round trip: save once the burst is over, so the
+// last size written is the last size pressed.
+function scheduleNodeSizeSave(id) {
+    clearTimeout(resizeSaveTimer);
+    resizeSaveTimer = setTimeout(() => { resizeSaveTimer = 0; persistNodeSize(id); }, 220);
+}
 function renderNodes() {
     if (!state || dragging)
         return;
+    // A saved size re-renders the card, which replaces the handle; keep the
+    // keyboard where the person left it.
+    const focusNode = document.activeElement?.classList?.contains('node-resize')
+        ? [...nodes.children].find(c => c.contains(document.activeElement))?.id || '' : '';
     const previousCards = new Map([...nodes.children].map(c => [c.id, c]));
     layoutDefaults();
     for (const n of state.instances) {
@@ -856,12 +912,54 @@ function renderNodes() {
         const resize = el('button', 'node-resize');
         resize.type = 'button';
         resize.setAttribute('aria-label', `Resize ${displayName}`);
-        resize.title = 'Resize block';
+        resize.title = 'Resize block: drag, or arrows ±8, Shift ±32, Escape cancels';
+        const resizeCue = el('span', 'sr-only');
+        resizeCue.setAttribute('aria-live', 'polite');
+        resizeCue.setAttribute('aria-atomic', 'true');
+        resize.append(resizeCue);
+        // The gesture starts from the box the card actually paints. A remembered
+        // size can disagree with the rendered one, and that disagreement was the
+        // jump on the first pixel of a drag.
         resize.addEventListener('pointerdown', e => {
-            if (e.button !== 0) return;
-            e.preventDefault(); e.stopPropagation(); select(n.id, false);
-            gesture = { kind: 'resize', id: n.id, x: e.clientX, y: e.clientY, origin: { width: size.width, height: size.height || card.offsetHeight }, moved: false };
+            if (e.button !== 0)
+                return;
+            e.preventDefault();
+            e.stopPropagation();
+            select(n.id, false);
+            const box = card.getBoundingClientRect();
+            gesture = { kind: 'resize', id: n.id, x: e.clientX, y: e.clientY, origin: { width: box.width / zoom, height: box.height / zoom }, moved: false };
+            card.classList.add('resizing');
             resize.setPointerCapture(e.pointerId);
+        });
+        resize.addEventListener('focus', () => {
+            if (resizeFocusRestore && resizeKeyboard?.id === n.id)
+                return;
+            resizeKeyboard = { id: n.id, ...liveNodeSize(n.id) };
+        });
+        resize.addEventListener('keydown', e => {
+            if (e.key === 'Escape') {
+                if (resizeKeyboard?.id !== n.id)
+                    return;
+                e.preventDefault();
+                e.stopPropagation();
+                // Cancel: back to the size the handle had when it took focus.
+                applyNodeSize(n.id, resizeSize(resizeKeyboard.width, resizeKeyboard.height));
+                clearTimeout(resizeSaveTimer);
+                resizeSaveTimer = 0;
+                persistNodeSize(n.id);
+                return;
+            }
+            const step = e.shiftKey ? 32 : 8;
+            const move = { ArrowRight: [step, 0], ArrowLeft: [-step, 0], ArrowDown: [0, step], ArrowUp: [0, -step] }[e.key];
+            if (!move)
+                return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (resizeKeyboard?.id !== n.id)
+                resizeKeyboard = { id: n.id, ...liveNodeSize(n.id) };
+            const from = liveNodeSize(n.id);
+            applyNodeSize(n.id, resizeSize(from.width + move[0], from.height + move[1]));
+            scheduleNodeSizeSave(n.id);
         });
         card.append(resize);
         if (existing)
@@ -871,6 +969,17 @@ function renderNodes() {
     }
     for (const c of previousCards.values())
         c.remove();
+    if (focusNode) {
+        const card = [...nodes.children].find(c => c.id === focusNode);
+        const handle = card?.querySelector('.node-resize');
+        if (handle && document.activeElement !== handle) {
+            // Flag the restore so the fresh handle keeps the size the keyboard
+            // started from, and Escape still means "the size before the keys".
+            resizeFocusRestore = true;
+            handle.focus({ preventScroll: true });
+            resizeFocusRestore = false;
+        }
+    }
     requestAnimationFrame(drawEdges);
 }
 function updateGroupSelectionControl() {
@@ -1795,6 +1904,9 @@ function renderLogs() {
 canvas.addEventListener('pointerdown', e => {
     if (e.target.closest('.node, .drawer, .popup-menu, button, input, textarea, select, dialog') || (e.button !== 0 && e.button !== 1)) return;
     e.preventDefault();
+    // Clicking the empty canvas ends the keyboard resize session: Escape must not
+    // later restore a size from a gesture the person already left.
+    resizeKeyboard = null;
     if (tool === 'select' && e.button === 0) {
         const box = el('div', 'selection-marquee');
         document.body.append(box);
@@ -1832,19 +1944,9 @@ window.addEventListener('pointermove', e => {
         Object.assign(gesture.box.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
     }
     else if (gesture.kind === 'resize') {
-        const size = { width: Math.max(260, Math.min(1600, gesture.origin.width + dx / zoom)), height: Math.max(150, Math.min(1600, gesture.origin.height + dy / zoom)) };
-        nodeSizes[gesture.id] = size;
-        const card = $('node-' + gesture.id);
-        if (card) {
-            card.style.width = `${size.width}px`;
-            card.style.height = `${size.height}px`;
-            card.classList.add('resized');
-            const outputWrap = card.querySelector('.node-output-wrap');
-            const result = outputWrap?.querySelector('.node-result');
-            if (outputWrap && result)
-                outputWrap.classList.toggle('has-overflow', result.scrollHeight > result.clientHeight + 2);
-            drawEdges();
-        }
+        // Screen delta over zoom, snapped to an even pixel: the card follows the
+        // pointer instead of stepping away from it.
+        applyNodeSize(gesture.id, resizeSize(gesture.origin.width + dx / zoom, gesture.origin.height + dy / zoom));
     }
 });
 window.addEventListener('pointerup', e => {
@@ -1876,10 +1978,10 @@ window.addEventListener('pointerup', e => {
         renderNodes();
     }
     else if (g.kind === 'resize') {
-        if (g.moved) {
-            fitWithDrawer = false;
-            safeAction('layout', { id: g.id, ...positions[g.id], ...nodeSizes[g.id] });
-        } else renderNodes();
+        $('node-' + g.id)?.classList.remove('resizing');
+        if (g.moved)
+            persistNodeSize(g.id);
+        else renderNodes();
     }
     else if (!g.moved) {
         pending = null;
@@ -1889,6 +1991,8 @@ window.addEventListener('pointerup', e => {
 });
 window.addEventListener('pointercancel', () => {
     gesture?.box?.remove();
+    if (gesture?.kind === 'resize')
+        $('node-' + gesture.id)?.classList.remove('resizing');
     gesture = null;
     dragging = false;
     canvas.classList.remove('panning');
