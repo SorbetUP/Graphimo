@@ -734,6 +734,64 @@ function scheduleNodeSizeSave(id) {
     clearTimeout(resizeSaveTimer);
     resizeSaveTimer = setTimeout(() => { resizeSaveTimer = 0; persistNodeSize(id); }, 220);
 }
+// Which cards show their previous run, and the snapshots already fetched for
+// them. Both live outside the render because a card is rebuilt on every state
+// push.
+const comparing = new Set();
+const previousRuns = new Map();
+
+function previousPanel(n, snapshot) {
+    const panel = el('div', 'node-compare-panel');
+    const when = snapshot.at ? new Date(snapshot.at * 1000).toLocaleTimeString() : 'previous run';
+    const seconds = Number.isFinite(snapshot.seconds) ? ` · ${snapshot.seconds.toFixed(2)} s` : '';
+    const delta = Number.isFinite(n.runtime?.iteration?.delta_seconds)
+        ? ` (${n.runtime.iteration.delta_seconds >= 0 ? '+' : ''}${n.runtime.iteration.delta_seconds.toFixed(2)} s)`
+        : '';
+    panel.append(el('div', 'node-compare-head', `Previous · ${when}${seconds}${delta}`));
+    const body = el('div', 'node-result node-compare-body');
+    // `historical` keeps widgets inert: an old picture must not accept a click
+    // that would be sent to the live kernel.
+    renderOutputs(body, {
+        ...n,
+        runtime: {
+            ...n.runtime,
+            ports: snapshot.ports || [],
+            outputs: snapshot.outputs || [],
+            reason: '',
+            historical: true,
+            restored: true,
+        },
+    });
+    if (!body.childNodes.length)
+        body.append(el('div', 'hint', 'No captured output in previous run.'));
+    panel.append(body);
+    return panel;
+}
+
+async function toggleComparison(n) {
+    if (comparing.has(n.id)) {
+        comparing.delete(n.id);
+        renderNodes();
+        return;
+    }
+    const previous = n.runtime?.iteration?.previous_id;
+    if (!previous)
+        return;
+    comparing.add(n.id);
+    const key = `${n.id}:${previous}`;
+    if (!previousRuns.has(key)) {
+        try {
+            previousRuns.set(key, await request('snapshot', { id: n.id, version: previous }));
+        }
+        catch (e) {
+            comparing.delete(n.id);
+            toast(e.message, true);
+            return;
+        }
+    }
+    renderNodes();
+}
+
 function renderNodes() {
     if (!state || dragging)
         return;
@@ -749,7 +807,7 @@ function renderNodes() {
         previousCards.delete('node-' + n.id);
         const incoming = state.edges.filter(e => e.target === n.id);
         const inputPreviews = incoming.map(e => upstreamPreview(state.instances, e));
-        const cardKey = JSON.stringify([inputPreviews, currentScope()?.owner, n.position, n.definition, n.bindings, n.runtime, n.history.length, state.edges.filter(e => e.target === n.id), pending, standardWidgets(state.widgets), !n.runtime.outputs?.some(o => o['application/vnd.jupyter.widget-view+json'] && state.widgets?.[o['application/vnd.jupyter.widget-view+json'].model_id]?._esm) && state.busy]);
+        const cardKey = JSON.stringify([inputPreviews, currentScope()?.owner, n.position, n.definition, n.bindings, n.runtime, n.history.length, comparing.has(n.id), previousRuns.size, state.edges.filter(e => e.target === n.id), pending, standardWidgets(state.widgets), !n.runtime.outputs?.some(o => o['application/vnd.jupyter.widget-view+json'] && state.widgets?.[o['application/vnd.jupyter.widget-view+json'].model_id]?._esm) && state.busy]);
         if (existing?.dataset.renderKey === cardKey) {
             existing.classList.toggle('selected', selectedIds.has(n.id));
             existing.style.left = p.x + 'px';
@@ -786,8 +844,23 @@ function renderNodes() {
         // What the last rerun changed, and what it cost. Absent until a block has a
         // run with a fingerprint: "not run yet" must not read as "nothing changed".
         if (r.iteration?.caption) {
-            const line = el('small', 'node-iteration' + (r.iteration.changed === true ? ' changed' : ''), r.iteration.caption);
+            const previous = r.iteration.previous_id;
+            const on = Boolean(previous) && comparing.has(n.id);
+            const line = el(
+                previous ? 'button' : 'small',
+                'node-iteration' + (r.iteration.changed === true ? ' changed' : '') + (on ? ' on' : ''),
+                r.iteration.caption,
+            );
             line.title = r.iteration.tooltip || r.iteration.caption;
+            if (previous) {
+                line.type = 'button';
+                line.setAttribute('aria-expanded', String(on));
+                line.addEventListener('pointerdown', e => e.stopPropagation());
+                line.addEventListener('click', e => {
+                    e.stopPropagation();
+                    toggleComparison(n);
+                });
+            }
             heading.append(line);
         }
         head.append(heading);
@@ -946,6 +1019,9 @@ function renderNodes() {
                     outputWrap.classList.toggle('has-overflow', result.scrollHeight > result.clientHeight + 2);
             });
         }
+        const previous = r.iteration?.previous_id;
+        if (previous && comparing.has(n.id) && previousRuns.has(`${n.id}:${previous}`))
+            card.append(previousPanel(n, previousRuns.get(`${n.id}:${previous}`)));
         const resize = el('button', 'node-resize');
         resize.type = 'button';
         resize.setAttribute('aria-label', `Resize ${displayName}`);
