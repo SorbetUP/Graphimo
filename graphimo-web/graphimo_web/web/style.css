@@ -18,6 +18,18 @@
     --green: #268554;
     --orange: #93631e;
     --red: #c94048;
+    /* One colour per MetaBlock layer family. A layer is read by its family,
+       exactly like the blocks on the canvas, never by a glyph. */
+    --family-linear: #3f6fc4;
+    --family-conv: #0e8f8a;
+    --family-norm: #7b4fc7;
+    --family-activation: #c2811b;
+    --family-attention: #c23f78;
+    --family-embedding: #2f8a52;
+    --family-regularization: #6d7a8c;
+    --family-operation: #6f8a35;
+    --family-io: #8a5a3c;
+    --family-composite: #4c4a55;
     --shadow: 0 2px 6px #1f192708, 0 8px 24px #1f19270d;
     --inset: 8px;
     /* Border 1 + padding 4 + button 32: the dock, the history pill and the Logs
@@ -48,6 +60,16 @@
     --green: #72d6a1;
     --orange: #e5b85c;
     --red: #ff8585;
+    --family-linear: #7fa6ea;
+    --family-conv: #4fc9c1;
+    --family-norm: #b28aff;
+    --family-activation: #e8b463;
+    --family-attention: #ef85b0;
+    --family-embedding: #6fd39a;
+    --family-regularization: #9aa7ba;
+    --family-operation: #b6cd77;
+    --family-io: #d9a179;
+    --family-composite: #c2bfcc;
     --shadow: 0 2px 7px #0005, 0 8px 24px #0004;
 }
 @media (prefers-color-scheme: dark) {
@@ -67,6 +89,16 @@
         --green: #72d6a1;
         --orange: #e5b85c;
         --red: #ff8585;
+        --family-linear: #7fa6ea;
+        --family-conv: #4fc9c1;
+        --family-norm: #b28aff;
+        --family-activation: #e8b463;
+        --family-attention: #ef85b0;
+        --family-embedding: #6fd39a;
+        --family-regularization: #9aa7ba;
+        --family-operation: #b6cd77;
+        --family-io: #d9a179;
+        --family-composite: #c2bfcc;
         --shadow: 0 2px 7px #0003, 0 8px 24px #0002;
     }
 }
@@ -393,7 +425,6 @@ dialog::backdrop { background: #10101555; }
 .settings-body p { margin: 0; color: var(--muted); }
 .settings-body button { border-color: var(--line); }
 .meta-dialog { width: calc(100vw - 16px); height: calc(100vh - 16px); max-width: none; max-height: none; overflow: hidden; }
-.meta-layer .role-mark { width: 24px; height: 24px; }
 .meta-left, .meta-right { background: var(--glass); backdrop-filter: blur(14px); }
 @media (max-width: 650px) {
     /* Too narrow for one row: the history pill and the Logs button stack --inset
@@ -438,8 +469,54 @@ dialog::backdrop { background: #10101555; }
 .meta-layer { width: var(--card-width); padding-bottom: 10px; }
 .meta-layer .layer-head { height: var(--header-height); padding: 10px 12px; }
 .meta-layer { background: var(--glass); }
-.meta-layer::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--primary); border-radius: 9px 0 0 9px; pointer-events: none; }
 .meta-layer .layer-head > span:last-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The family is read on the block itself: a 3 px inner band and a very light
+   veil, like a canvas block. No role glyph, no badge. */
+.meta-layer[data-family=linear], .meta-family-key[data-family=linear] { --family-color: var(--family-linear); }
+.meta-layer[data-family=conv], .meta-family-key[data-family=conv] { --family-color: var(--family-conv); }
+.meta-layer[data-family=norm], .meta-family-key[data-family=norm] { --family-color: var(--family-norm); }
+.meta-layer[data-family=activation], .meta-family-key[data-family=activation] { --family-color: var(--family-activation); }
+.meta-layer[data-family=attention], .meta-family-key[data-family=attention] { --family-color: var(--family-attention); }
+.meta-layer[data-family=embedding], .meta-family-key[data-family=embedding] { --family-color: var(--family-embedding); }
+.meta-layer[data-family=regularization], .meta-family-key[data-family=regularization] { --family-color: var(--family-regularization); }
+.meta-layer[data-family=operation], .meta-family-key[data-family=operation] { --family-color: var(--family-operation); }
+.meta-layer[data-family=io], .meta-family-key[data-family=io] { --family-color: var(--family-io); }
+.meta-layer[data-family=composite], .meta-family-key[data-family=composite] { --family-color: var(--family-composite); }
+.meta-layer {
+    --family-color: var(--family-operation);
+    background-image: linear-gradient(90deg, color-mix(in srgb, var(--family-color) 7%, transparent), transparent 46%);
+    box-shadow: var(--shadow), inset 3px 0 0 var(--family-color);
+}
+/* A composed block is a container: a second, inner 2 px ring marks the nesting
+   before any text is read. */
+.meta-layer[data-family=composite] { border-color: color-mix(in srgb, var(--family-color) 42%, var(--line)); }
+.meta-layer[data-family=composite]::after {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border: 2px solid color-mix(in srgb, var(--family-color) 40%, transparent);
+    border-radius: 6px;
+    pointer-events: none;
+}
+.meta-layer .layer-name { min-width: 0; flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The legacy role glyph is never drawn and must not take the name's room. */
+.meta-layer .role-mark.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; }
+.meta-layer .meta-repeat-badge { flex: none; padding: 1px 5px; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--family-color) 45%, var(--line)); color: var(--family-color); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.meta-layer .meta-open-group { flex: none; min-height: 22px; margin: 0; padding: 2px 6px; border-color: var(--line); background: var(--surface); color: var(--muted); font-size: 10px; }
+.meta-layer .meta-open-group:hover { border-color: var(--family-color); color: var(--ink); }
+.meta-layer .layer-shape { min-width: 0; padding: 5px 12px 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font: 10px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.meta-layer .shape-key { color: var(--muted); }
+.meta-layer .shape-dims { color: var(--ink); }
+/* One family per kind is only readable with a legend. */
+.meta-family-legend { display: flex; flex-wrap: wrap; gap: 3px 9px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.meta-family-key { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 10px; }
+.meta-family-swatch { width: 3px; height: 11px; border-radius: 1px; background: var(--family-color); }
+/* A conflict is written in clear, at the top of the graph. */
+.meta-diagnostics { position: absolute; top: 64px; left: 8px; right: 8px; z-index: 6; display: grid; gap: 4px; max-height: min(38vh, 260px); overflow: auto; pointer-events: auto; }
+.meta-diagnostics[hidden] { display: none; }
+.meta-conflict { margin: 0; padding: 5px 10px; border: 1px solid var(--red); border-left: 3px solid var(--red); border-radius: 7px; background: var(--glass); backdrop-filter: blur(14px); color: var(--red); font-size: 11px; line-height: 1.4; box-shadow: var(--shadow); }
+.meta-conflict strong { font-weight: 650; }
+.meta-conflict.warning { border-color: var(--line); border-left: 3px solid color-mix(in srgb, var(--orange) 55%, var(--line)); color: var(--muted); }
 #meta-error:not(:empty) { position: absolute; z-index: 5; bottom: 58px; left: 12px; max-width: 60%; padding: 6px 10px; background: var(--surface); border-radius: 6px; border: 1px solid var(--line); }
 
 @media (min-width: 651px) {
