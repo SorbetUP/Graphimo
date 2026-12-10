@@ -2,6 +2,51 @@ import { icon, iconButton, routeWireAroundBoxes, sampleWireGeometry, edgePath } 
 import { request } from './api.js';
 import { byId as $, element as el } from './dom.js';
 import { assignMetaPositions, inputPortSide, outputPortSide } from './meta_layout.js';
+// A MetaBlock layer is read by its family, the way a paper figure is read:
+// linear, convolution, normalization, activation, attention, embedding,
+// regularization, operation, input/output and composed blocks each own a
+// colour. The colour lives in the inner band and the veil of the card.
+const META_FAMILIES = {
+    linear: 'linear', matmul: 'linear',
+    conv: 'conv', convolution: 'conv',
+    norm: 'norm', layernorm: 'norm', rmsnorm: 'norm', rms_norm: 'norm',
+    relu: 'activation', gelu: 'activation', silu: 'activation', softmax: 'activation',
+    attention: 'attention',
+    embedding: 'embedding',
+    dropout: 'regularization',
+    add: 'operation', multiply: 'operation', scale: 'operation', concatenate: 'operation',
+    concat: 'operation', reshape: 'operation', transpose: 'operation', slice: 'operation',
+    flatten: 'operation', unflatten: 'operation', split_heads: 'operation',
+    merge_heads: 'operation', rope: 'operation', causal_mask: 'operation',
+    cross_entropy: 'operation',
+    input: 'io', output: 'io',
+    group_instance: 'composite',
+};
+const META_FAMILY_LABELS = [
+    ['linear', 'linear'], ['conv', 'convolution'], ['norm', 'normalization'],
+    ['activation', 'activation'], ['attention', 'attention'], ['embedding', 'embedding'],
+    ['regularization', 'regularization'], ['operation', 'operation'],
+    ['io', 'input · output'], ['composite', 'composed block'],
+];
+function metaFamily(kind) {
+    return META_FAMILIES[kind] || 'operation';
+}
+// Short tensor shape: 2x4x8 with U+00D7 and no padding. A shape with an
+// unknown or empty dimension is not painted at all: no "?", no "None".
+function shapeDimsText(value) {
+    const shape = Array.isArray(value) ? value : value?.shape;
+    if (!Array.isArray(shape) || !shape.length)
+        return '';
+    const dimensions = shape.map(item => item !== null && typeof item === 'object' ? item.expr : item);
+    const texts = dimensions.map(item => (item === null || item === undefined ? '' : String(item).trim()));
+    if (texts.some(text => !text || text === '?' || text === 'None' || text === 'null'))
+        return '';
+    return texts.join('\u00d7');
+}
+function shapeVariantsText(element) {
+    const values = element.shape_variants?.length ? element.shape_variants : [element.output_shape];
+    return [...new Set(values.map(shapeDimsText).filter(Boolean))];
+}
 function button(text, fn, disabled = false) {
     const b = el('button', '', text);
     b.disabled = disabled;
@@ -529,6 +574,7 @@ function redrawEdges() {
     });
     const usedLanes = [];
     const usedPaths = [];
+    const shapeLabels = [];
     const residualEdges = document.createElementNS(svg.namespaceURI, 'g');
     const mainEdges = document.createElementNS(svg.namespaceURI, 'g');
     for (const e of model.edges || []) {
@@ -571,6 +617,12 @@ function redrawEdges() {
         wire.style.strokeWidth = `${(relatedToSelection ? 3.1 : quiet ? 0.65 : 1.0) / cameraScale}px`;
         const head = edgePath(edgeLayer, arrow, 'meta-arrow' + (tone ? ` ${tone}` : '') + focusTone);
         head.style.strokeWidth = `${(relatedToSelection ? 2.8 : quiet ? 1.3 : 1.8) / cameraScale}px`;
+        // The shape the wire carries is written at its midpoint, in the same
+        // small monospace as the cards. Below 60% zoom it is dropped instead of
+        // soiling the graph with unreadable text.
+        const edgeShape = shapeDimsText(e.shape);
+        if (edgeShape && cameraScale >= 0.6)
+            shapeLabels.push({ wire, text: edgeShape, edgeId: e.id });
         for (const hit of [false, true]) {
             const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
             p.setAttribute('d', d);
@@ -629,6 +681,123 @@ function redrawEdges() {
     }
     // Keep the forward path visually continuous above long skip/residual routes.
     svg.append(residualEdges, mainEdges);
+    drawEdgeShapes(svg, shapeLabels, cards);
+}
+function drawEdgeShapes(svg, labels, obstacles) {
+    // Measuring text needs a rendered dialog: a closed MetaBlock has no layout.
+    if (!$('meta-dialog')?.open)
+        return;
+    const fontSize = 10 / cameraScale, haloWidth = 2.6 / cameraScale;
+    const sample = 8 / cameraScale, lift = 13 / cameraScale;
+    const taken = [];
+    for (const { wire, text, edgeId } of labels) {
+        const length = wire.getTotalLength();
+        if (!Number.isFinite(length) || length <= 0)
+            continue;
+        const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        label.setAttribute('class', 'meta-edge-shape');
+        label.dataset.edgeId = edgeId;
+        label.style.fontSize = `${fontSize}px`;
+        label.style.strokeWidth = `${haloWidth}px`;
+        label.textContent = text;
+        svg.append(label);
+        // The label sits beside the wire, never on it, and only where it lies
+        // on free canvas: a shape written across a card (or across the shape of
+        // another wire) would soil the figure, and each card already repeats
+        // its own shape under its name.
+        const box = label.getBBox();
+        const width = box.width, height = box.height;
+        const free = (x, y) => {
+            const rect = {left: x - width / 2, right: x + width / 2,
+                top: y - height / 2, bottom: y + height / 2};
+            const clear = other => rect.left >= other.right || rect.right <= other.left
+                || rect.top >= other.bottom || rect.bottom <= other.top;
+            return obstacles.every(clear) && taken.every(clear);
+        };
+        let placement = null;
+        for (const ratio of [0.5, 0.36, 0.64, 0.24, 0.76]) {
+            const at = length * ratio;
+            const point = wire.getPointAtLength(at);
+            const before = wire.getPointAtLength(Math.max(0, at - sample));
+            const after = wire.getPointAtLength(Math.min(length, at + sample));
+            let nx = -(after.y - before.y), ny = after.x - before.x;
+            const norm = Math.hypot(nx, ny);
+            if (!norm) {
+                nx = 0;
+                ny = -1;
+            }
+            else {
+                nx /= norm;
+                ny /= norm;
+                if (ny > 0) {
+                    nx = -nx;
+                    ny = -ny;
+                }
+            }
+            for (const side of [1, -1]) {
+                const x = point.x + nx * lift * side, y = point.y + ny * lift * side;
+                if (free(x, y)) {
+                    placement = { x, y };
+                    break;
+                }
+            }
+            if (placement)
+                break;
+        }
+        if (!placement) {
+            label.remove();
+            continue;
+        }
+        taken.push({left: placement.x - width / 2, right: placement.x + width / 2,
+            top: placement.y - height / 2, bottom: placement.y + height / 2});
+        label.setAttribute('x', String(placement.x));
+        label.setAttribute('y', String(placement.y));
+    }
+}
+// Conflicts are written in clear at the top of the graph, with the message the
+// server produced and the layer it concerns. No green "shapes OK" banner: an
+// absent diagnosis is not a state worth inventing.
+function renderDiagnostics() {
+    let banner = document.getElementById('meta-diagnostics');
+    if (!banner) {
+        banner = el('div', 'meta-diagnostics');
+        banner.id = 'meta-diagnostics';
+        banner.setAttribute('role', 'status');
+        document.querySelector('.meta-dialog .meta-shell')?.prepend(banner);
+    }
+    banner.replaceChildren();
+    const diagnostics = model?.diagnostics || [];
+    const errors = diagnostics.filter(item => item.severity === 'error');
+    const warnings = diagnostics.filter(item => item.severity !== 'error');
+    const items = [...errors, ...warnings];
+    banner.hidden = !items.length;
+    if (!items.length)
+        return;
+    const elementName = id => (model.elements || []).find(item => item.id === id)?.name
+        || (model.groups || []).find(item => item.id === id)?.name || '';
+    for (const item of items) {
+        const line = el('p', 'meta-conflict' + (item.severity === 'error' ? '' : ' warning'));
+        const name = elementName(item.element_id);
+        if (name) {
+            line.dataset.element = item.element_id;
+            line.append(el('strong', '', name), document.createTextNode(' · ' + item.message));
+        }
+        else
+            line.textContent = item.message;
+        banner.append(line);
+    }
+}
+function renderFamilyLegend() {
+    const legend = el('div', 'meta-family-legend');
+    legend.setAttribute('aria-label', 'Layer families');
+    legend.append(el('span', 'meta-small', 'Families'));
+    for (const [family, label] of META_FAMILY_LABELS) {
+        const key = el('span', 'meta-family-key');
+        key.dataset.family = family;
+        key.append(el('i', 'meta-family-swatch'), el('span', '', label));
+        legend.append(key);
+    }
+    return legend;
 }
 function render(fit = false) {
     const left = $('meta-left'), right = $('meta-right'), world = $('meta-world'), nodes = $('meta-nodes');
@@ -641,6 +810,7 @@ function render(fit = false) {
     $('meta-group-shortcut').classList.add('hidden');
     $('meta-title').textContent = model.name + ' · ' + model.scope;
     $('meta-error').textContent = '';
+    renderDiagnostics();
     if (model.unavailable) {
         left.append(el('p', '', 'Addon unavailable. State retained.'));
         return;
@@ -747,6 +917,7 @@ function render(fit = false) {
     layerPanel.append(
         palette,
         el('div', 'meta-palette-hint', 'Scroll to explore every layer and group'),
+        renderFamilyLegend(),
     );
     parameterPanel.append(el('h4', 'meta-parameters-heading', 'Model parameters'),
         el('p', 'meta-small', 'Shared configuration used by linked layers and repeated groups.'));
@@ -768,13 +939,38 @@ function render(fit = false) {
             && upstreamKinds.includes('scale') && upstreamKinds.includes('transpose');
         card.classList.toggle('multi-input', sharesInputSide && joinsQueryAndKey);
         card.classList.toggle('focus-hidden', !!focusIds && !focusIds.has(e.id));
+        card.dataset.family = e.group_id ? 'composite' : metaFamily(e.kind);
+        card.dataset.kind = e.kind;
         card.style.left = p.x + 'px';
         card.style.top = p.y + 'px';
         const head = el('div', 'layer-head');
-        const mark = el('span', 'role-mark');
+        // The family is painted on the block (inner band + veil). The old role
+        // glyph stays in the DOM, clipped, the way the canvas keeps its state
+        // words for assistive tech: nothing about it is drawn any more.
+        const mark = el('span', 'role-mark sr-only');
         mark.append(icon('metablock'));
-        head.append(mark, el('span', '', e.name));
+        head.append(mark, el('span', 'layer-name', e.name));
         head.title = e.kind;
+        const repeat = Number(e.repeat);
+        if (e.kind === 'group_instance' && repeat > 1) {
+            const badge = el('span', 'meta-repeat-badge', '\u00d7' + repeat);
+            badge.title = `Repeated ${repeat} times`;
+            head.append(badge);
+        }
+        if (e.group_id) {
+            const open = el('button', 'meta-open-group', 'Open');
+            const groupName = e.name || 'group';
+            // "layers" already names the container: do not write "layers layers".
+            const target = /layer/i.test(groupName) ? groupName : `${groupName} layers`;
+            open.title = `Open ${target} ↗`;
+            open.setAttribute('aria-label', `Open ${target} graph`);
+            open.onpointerdown = ev => ev.stopPropagation();
+            open.onclick = ev => {
+                ev.stopPropagation();
+                openScope('group:' + e.group_id);
+            };
+            head.append(open);
+        }
         card.append(head);
         head.onpointerdown = ev => {
             if (ev.button !== 0)
@@ -857,15 +1053,16 @@ function render(fit = false) {
             outlet.append(portName(port, 'Output'), portHandle(e, 'out', port));
             card.append(outlet);
         }
-        if (bottomOutputs.length && e.output_shape)
+        const shapeText = shapeVariantsText(e);
+        if (bottomOutputs.length && shapeText.length)
             card.classList.add('has-bottom-socket');
-        if (e.output_shape)
-            card.append(el('div', 'layer-shape', shapeLabel(e.output_shape)));
-        if (e.group_id)
-            card.append(button(`Open ${e.name || 'group'} layers ↗`, ev => {
-                ev?.stopPropagation?.();
-                openScope('group:' + e.group_id);
-            }));
+        if (shapeText.length) {
+            const shape = el('div', 'layer-shape');
+            const dims = el('span', 'shape-dims', shapeText.join(' | '));
+            dims.title = shapeText.join(' | ');
+            shape.append(el('span', 'shape-key', 'shape'), document.createTextNode(' '), dims);
+            card.append(shape);
+        }
         nodes.append(card);
         maxX = Math.max(maxX, p.x + card.offsetWidth);
         maxY = Math.max(maxY, p.y + card.offsetHeight);
