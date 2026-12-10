@@ -416,7 +416,7 @@ function drawEdges() {
     }
 }
 function renderOutputs(container, n, expanded = false) {
-    const ctx = { widgets: state.widgets || {}, disabled: state.busy || n.runtime.status !== 'valid', expanded, historical: !!n.runtime.restored || !!n.runtime.historical, resize: drawEdges, isDisabled: () => state.instances.find(x => x.id === n.id)?.runtime.status !== 'valid', customWidget: customWidgetAction, widget: (id, value, click) => safeAction('widget', { id, state: value, click }) };
+    const ctx = { widgets: state.widgets || {}, disabled: state.busy || n.runtime.status !== 'valid', expanded, historical: !!n.runtime.restored || !!n.runtime.historical, resize: drawEdges, isDisabled: () => state.instances.find(x => x.id === n.id)?.runtime.status !== 'valid', customWidget: customWidgetAction, widget: (id, value, click) => safeAction('widget', { id, state: value, click }), control: (name, value) => safeAction('control', { id: n.id, name, value }) };
     const tables = n.runtime.ports?.filter(p => p.table) || [];
     for (const p of n.runtime.ports || []) {
         if (p.table) {
