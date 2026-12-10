@@ -50,7 +50,7 @@ initiative hors périmètre.
 | run visible | `5733b30`, `501ae7e` | `phase` et `queued` servis par le moteur, dock « starting the Python kernel » à 43 ms, blocs `queued` puis `valid` |
 | dialogs | `51c3195` | plus aucun `prompt()`/`confirm()` natif (nom de groupe, suppression, reset, MetaBlock) |
 | ports | `844872b` | plus de `?` nu, plus d'expression Python brute sur une ligne de port |
-| **T9 MetaBlock PyTorch** | **en cours** | rendu par famille, formes sur nœuds et arêtes, blocs composés, conflits |
+| T9 MetaBlock PyTorch | `e2a659c` | rendu par 10 familles, formes sur nœuds et arêtes, blocs composés (`xN`, anneau, `Open`), diagnostics en clair, légende |
 
 Reste après T9 : les `prompt()` de `meta.js` (inspection live, nom de couche,
 déconnexion d'arête), la mini-carte et le snapping, l'export JSON du graphe, et
