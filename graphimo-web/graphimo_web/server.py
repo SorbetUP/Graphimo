@@ -232,6 +232,10 @@ def create_app(project: Project, token=None):
         )
         return {"ok": True}
 
+    @app.post("/api/control")
+    def control(data: dict):
+        return project.set_control(data["id"], data["name"], data["value"])
+
     @app.post("/api/restore")
     def restore(data: dict):
         project.restore(data["id"], data["version"])

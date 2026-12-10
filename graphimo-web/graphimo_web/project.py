@@ -99,6 +99,7 @@ class Project:
         self.state={}
         self.history=self.read_json('history.json', {})
         self.layout=self.read_json('layout.json', {})
+        self.controls=self.read_json('controls.json', {})
         self.logs=[]
         self.notice=''
         self.revision=0
@@ -221,6 +222,56 @@ class Project:
             with self.lock:
                 self.reconcile_kernel()
                 self.busy=False
+    def node_controls(self, node_id):
+        """The controls this block displayed on its last run, by name."""
+        found={}
+        for item in self.state.get(node_id, {}).get('outputs', []) or []:
+            bundle=item.get('application/vnd.graphimo.control+json')
+            if isinstance(bundle, dict) and bundle.get('name'):
+                found[bundle['name']]=bundle
+        return found
+    def set_control(self, node_id, name, value):
+        """Move a control: the value lives in the kernel, the block does not rerun."""
+        with self.lock:
+            self.check_idle()
+            self.check_disk()
+            if node_id not in self.model.instances:
+                raise GraphError('Unknown node')
+            bundle=self.node_controls(node_id).get(str(name))
+            if bundle is None:
+                raise GraphError(f'This block has no control named {name}')
+            try:
+                number=float(value)
+            except (TypeError, ValueError):
+                raise GraphError('A slider value must be a number') from None
+            if not math.isfinite(number):
+                raise GraphError('A slider value must be a finite number')
+            number=min(float(bundle['max']), max(float(bundle['min']), number))
+            for item in self.state[node_id].get('outputs', []) or []:
+                shown=item.get('application/vnd.graphimo.control+json')
+                if isinstance(shown, dict) and shown.get('name') == str(name):
+                    shown['value']=number
+                    item['text/plain']=f"{shown.get('label', name)} = {number}"
+            self.controls[str(name)]=number
+            self.persist('controls.json', self.controls)
+            self.invalidate(self.model.descendants({node_id}) - {node_id})
+        self.push_controls()
+        self.log(node_id, f"Control {name} = {number}", kind='control')
+        self.run()
+        return {'name': str(name), 'value': number}
+    def push_controls(self):
+        """Give the kernel the values saved beside the notebook."""
+        if not self.controls or not self.kernel.client:
+            return
+        payload=json.dumps(self.controls)
+        code=(
+            'import graphimo_web.controls as __gc\n'
+            f'__gc._VALUES.update({payload})\n'
+        )
+        try:
+            self.kernel.execute_batch([('__controls__', code, lambda e: None)])
+        except Exception:
+            pass
     def check_idle(self):
         if self.busy:
             raise GraphError('Wait for the current execution or interrupt it.')
@@ -496,6 +547,7 @@ class Project:
         if self.loaded_hash != digest or not self.kernel.client:
             self.kernel.load(self.model.preamble, self.path)
             self.loaded_hash=digest
+            self.push_controls()
     def plan(self, target=None, force=False):
         """The blocks a run will attempt, in execution order, before it starts."""
         m=self.model
