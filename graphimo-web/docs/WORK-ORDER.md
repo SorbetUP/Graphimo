@@ -51,10 +51,12 @@ initiative hors périmètre.
 | dialogs | `51c3195` | plus aucun `prompt()`/`confirm()` natif (nom de groupe, suppression, reset, MetaBlock) |
 | ports | `844872b` | plus de `?` nu, plus d'expression Python brute sur une ligne de port |
 | T9 MetaBlock PyTorch | `e2a659c` | rendu par 10 familles, formes sur nœuds et arêtes, blocs composés (`xN`, anneau, `Open`), diagnostics en clair, légende |
+| dialogs `meta.js` | `afda516` | plus aucun `prompt()`/`confirm()` dans `meta.js` (`ask()` partagée dans `dom.js`) |
+| export JSON | `df9a2ff` | bouton `Export graph JSON` dans `#more-menu`, téléchargement `<nom>-graph.json` |
+| mini-carte + snapping | `2794885` | `#minimap` cliquable/draggable en bas à droite + aimantation 30 px quand `grid` actif |
+| tests | `312a791` | `test_showcase_root_fit_keeps_three_incoming_wires_ordered` synchronisé sur rAF, garde `importorskip` sur `capabilities_showcase` |
 
-Reste après T9 : la mini-carte et le snapping, l'export JSON du graphe, et
-le flake de `test_showcase_root_fit_keeps_three_incoming_wires_ordered` (il lit
-`#edges path` dans la même frame que le `requestAnimationFrame` qui dessine).
+Gate verte : `127 passed, 7 skipped, 0 failed`.
 
 ## Tâches, par ordre de priorité
 
