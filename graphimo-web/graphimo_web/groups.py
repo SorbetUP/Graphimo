@@ -164,6 +164,8 @@ class GroupSource:
                 expr = m.output_expression(source, index)
             if target == GROUP_OUT:
                 values = self.output_expressions()
+                if not values:
+                    raise GraphError('This Group returns nothing yet: set a return expression first')
                 # Accept old result_N callers while exposing value/value_N in the UI.
                 names = public_output_names(len(values), self.fn.name, self.source)
                 ix = names.index(port) if port in names else int(port.removeprefix('result_'))
@@ -188,6 +190,12 @@ class GroupSource:
         return self
     def output_expressions(self):
         e=expression(self.return_expr)
+        # `return None` is a Group that publishes nothing. Counting it as one
+        # output named None made every Group created from a selection with no
+        # outgoing edge impossible to open: the declared names were [] and the
+        # count was 1.
+        if isinstance(e, ast.Constant) and e.value is None:
+            return []
         return [ast.unparse(x) for x in e.elts] if isinstance(e, ast.Tuple) and e.elts else [ast.unparse(e)]
     def view(self, layout=None, runtime=None, group_inputs=None):
         m=self.model
@@ -203,9 +211,13 @@ class GroupSource:
             boundary_ports=[group_inputs.get(name, {}) for name in input_names] if ident == GROUP_IN else []
             boundary_status='valid' if ident == GROUP_IN and group_inputs else 'idle'
             return {'id': ident, 'function': label, 'variable': ident, 'bindings': bindings, 'disabled': False, 'definition': asdict(Definition(label, ins, outs, 'Group interface', kind='boundary')), 'runtime': {'status': boundary_status, 'ports': boundary_ports, 'outputs': []}, 'history': [], 'position': layout.get(ident, position)}
-        instances.append(boundary(GROUP_IN, 'Group inputs', [], self.definition.inputs, {}, {'x': -320, 'y': 0}))
+        # A boundary card that exposes no port is a card that does nothing: it is
+        # only drawn when there is something to hand in or out.
+        if input_names:
+            instances.append(boundary(GROUP_IN, 'Group inputs', [], self.definition.inputs, {}, {'x': -320, 'y': 0}))
         output_names = public_output_names(len(values), self.fn.name, self.source)
-        instances.append(boundary(GROUP_OUT, 'Group outputs', [Port(name) for name in output_names], [], {name: v for name, v in zip(output_names, values)}, {'x': max(340, len(m.instances)*325), 'y': 0}))
+        if output_names:
+            instances.append(boundary(GROUP_OUT, 'Group outputs', [Port(name) for name in output_names], [], {name: v for name, v in zip(output_names, values)}, {'x': max(340, len(m.instances)*325), 'y': 0}))
         edges=m.edges()
         result_names={n.variable: (i, len(m.definitions[n.function].outputs)) for i, n in m.instances.items()}
         def source_for(expr):
