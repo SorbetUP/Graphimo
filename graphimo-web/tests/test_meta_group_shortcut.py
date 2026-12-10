@@ -96,20 +96,25 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
 
             page.route('**/api/meta/inspect', inspect_route)
             prompt_defaults = []
+            native_dialogs = []
+            page.on('dialog', lambda d: (native_dialogs.append(d.message), d.dismiss()))
 
-            def accept_inspection_dialog(dialog):
-                if dialog.type == 'prompt':
-                    prompt_defaults.append(dialog.default_value)
-                    dialog.accept(dialog.default_value)
-                else:
-                    dialog.dismiss()
-
-            page.on('dialog', accept_inspection_dialog)
             page.locator('#meta-inspect-live').click()
+            expect(page.locator('#ask-dialog')).to_be_visible()
+            prompt_defaults.append(page.locator('#ask-input').input_value())
+            page.locator('#ask-confirm').click()
+            expect(page.locator('#ask-dialog')).to_be_visible()
+            prompt_defaults.append(page.locator('#ask-input').input_value())
+            page.locator('#ask-confirm').click()
+            expect(page.locator('#ask-dialog')).to_be_visible()
+            expect(page.locator('#ask-input')).to_be_hidden()
+            page.locator('#ask-cancel').click()
+
             assert prompt_defaults == ['[2,8,32]', 'float32'], (
                 prompt_defaults,
                 page.locator('#meta-error').inner_text(),
             )
+            assert not native_dialogs, native_dialogs
             page.wait_for_function("""() =>
                 document.querySelector('#meta-code-title').textContent === 'Live model inspection'
                 || document.querySelector('#meta-error').textContent.trim()
@@ -124,7 +129,6 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             assert inspection['layers'], inspection
             assert inspect_requests[0]['options'] == {'shape': [2, 8, 32], 'dtype': 'float32', 'torchlens': False}
             page.locator('#meta-code-close').click()
-            page.remove_listener('dialog', accept_inspection_dialog)
             page.unroute('**/api/meta/inspect', inspect_route)
             page.locator('#meta-inspector').click()
 
@@ -410,14 +414,17 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             })""")
             assert float(focused_context['edge']) > 0.1, focused_context
             assert float(focused_context['wire']) > 0.99 and float(focused_context['other']) < 0.1, focused_context
-            page.evaluate("""() => {
-                window.__edgeConfirmCalls = 0;
-                window.confirm = () => { window.__edgeConfirmCalls++; return false; };
-            }""")
             keyboard_edge.press('Enter')
-            assert page.evaluate('window.__edgeConfirmCalls') == 1
+            expect(page.locator('#ask-dialog')).to_be_visible()
+            expect(page.locator('#ask-title')).to_have_text('Disconnect this edge?')
+            page.locator('#ask-cancel').click()
+            expect(page.locator('#ask-dialog')).to_be_hidden()
+            keyboard_edge.focus()
             keyboard_edge.press('Space')
-            assert page.evaluate('window.__edgeConfirmCalls') == 2
+            expect(page.locator('#ask-dialog')).to_be_visible()
+            expect(page.locator('#ask-title')).to_have_text('Disconnect this edge?')
+            page.locator('#ask-cancel').click()
+            expect(page.locator('#ask-dialog')).to_be_hidden()
             keyboard_edge.evaluate('(el) => el.blur()')
             expect(edge_tooltip).to_be_hidden()
             expect(page.locator('#meta-edges')).not_to_have_class('has-hovered-edge')
@@ -673,19 +680,15 @@ def test_nested_meta_runtime_actions_keep_the_root_group_owner(tmp_path):
             meta_node.hover()
             meta_node.locator('.node-open').click()
 
-            prompts = []
-
-            def accept_prompts(dialog):
-                if dialog.type == 'prompt':
-                    prompts.append(dialog.default_value)
-                    dialog.accept(dialog.default_value)
-                else:
-                    dialog.dismiss()
-
-            page.on('dialog', accept_prompts)
             expect(page.locator('#meta-right')).to_be_hidden()
             expect(page.locator('#meta-inspect-live')).to_be_visible()
             page.locator('#meta-inspect-live').click()
+            expect(page.locator('#ask-dialog')).to_be_visible()
+            page.locator('#ask-confirm').click()
+            expect(page.locator('#ask-dialog')).to_be_visible()
+            page.locator('#ask-confirm').click()
+            expect(page.locator('#ask-dialog')).to_be_visible()
+            page.locator('#ask-cancel').click()
             expect(page.locator('#meta-code-title')).to_have_text('Live model inspection')
             assert inspections[0]['id'] == model['id'], inspections
             assert inspections[0]['instance'] == {

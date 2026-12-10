@@ -3,7 +3,7 @@ import { renderMime, renderTable } from './renderers.js';
 import { syncCustomWidgets, standardWidgets } from './custom-widgets.js';
 import { icon, iconButton, roleIcon, routeWireAroundBoxes, sampleWireGeometry, edgePath, upstreamPreview, displayFunctionName } from './appearance.js';
 import { openMeta } from './meta.js';
-import { byId as $, element as el } from './dom.js';
+import { byId as $, element as el, ask } from './dom.js';
 let state = null, selected = null, selectedIds = new Set(), pending = null, positions = {}, nodeSizes = {}, serverLayoutKeys = {}, pan = { x: 250, y: 100 }, zoom = .95, gesture = null, updating = false, dragging = false, lastGraph = '', lastInspector = '', lastRev = -1, noticeTimer, parallel = false;
 let codeTarget = null, codeSaved = '', codeSaveTimer = null, codeSaveGeneration = 0;
 let scopes = [], resultId = null, customPending = 0;
@@ -72,52 +72,6 @@ function showDrawer(name) {
     }
 }
 
-// One question, asked inside the app so no browser prompt() or confirm() ever
-// interrupts the canvas. Resolves to the trimmed text, `true` for a plain
-// confirmation, or null when the person cancels.
-let askResolve = null;
-function ask({ title, message = '', value = null, confirmLabel = 'Confirm', danger = false }) {
-    const dialog = $('ask-dialog'), input = $('ask-input'), confirm = $('ask-confirm');
-    $('ask-title').textContent = title;
-    $('ask-message').textContent = message;
-    $('ask-message').classList.toggle('hidden', !message);
-    $('ask-error').textContent = '';
-    input.classList.toggle('hidden', value === null);
-    input.value = value ?? '';
-    confirm.textContent = confirmLabel;
-    confirm.classList.toggle('danger', danger);
-    confirm.classList.toggle('primary', !danger);
-    dialog.returnValue = '';
-    dialog.showModal();
-    if (value === null)
-        confirm.focus();
-    else {
-        input.focus();
-        input.select();
-    }
-    return new Promise(resolve => {
-        askResolve = resolve;
-    });
-}
-// Cancel is a plain button, never a submit one: Enter in the field must confirm,
-// not dismiss.
-$('ask-cancel').onclick = () => $('ask-dialog').close('cancel');
-$('ask-dialog').querySelector('form').addEventListener('submit', e => {
-    if ($('ask-input').classList.contains('hidden') || $('ask-input').value.trim())
-        return;
-    e.preventDefault();
-    $('ask-error').textContent = 'A name is required';
-    $('ask-input').focus();
-});
-$('ask-dialog').addEventListener('close', () => {
-    const resolve = askResolve;
-    askResolve = null;
-    if (!resolve)
-        return;
-    if ($('ask-dialog').returnValue !== 'confirm')
-        return resolve(null);
-    resolve($('ask-input').classList.contains('hidden') ? true : $('ask-input').value.trim());
-});
 function setTool(value) {
     tool = value;
     canvas.dataset.tool = value;

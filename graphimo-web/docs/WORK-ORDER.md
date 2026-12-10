@@ -52,8 +52,7 @@ initiative hors périmètre.
 | ports | `844872b` | plus de `?` nu, plus d'expression Python brute sur une ligne de port |
 | T9 MetaBlock PyTorch | `e2a659c` | rendu par 10 familles, formes sur nœuds et arêtes, blocs composés (`xN`, anneau, `Open`), diagnostics en clair, légende |
 
-Reste après T9 : les `prompt()` de `meta.js` (inspection live, nom de couche,
-déconnexion d'arête), la mini-carte et le snapping, l'export JSON du graphe, et
+Reste après T9 : la mini-carte et le snapping, l'export JSON du graphe, et
 le flake de `test_showcase_root_fit_keeps_three_incoming_wires_ordered` (il lit
 `#edges path` dans la même frame que le `requestAnimationFrame` qui dessine).
 

@@ -1,6 +1,6 @@
 import { icon, iconButton, routeWireAroundBoxes, sampleWireGeometry, edgePath } from './appearance.js';
 import { request } from './api.js';
-import { byId as $, element as el } from './dom.js';
+import { byId as $, element as el, ask } from './dom.js';
 import { assignMetaPositions, inputPortSide, outputPortSide } from './meta_layout.js';
 // A MetaBlock layer is read by its family, the way a paper figure is read:
 // linear, convolution, normalization, activation, attention, embedding,
@@ -664,15 +664,15 @@ function redrawEdges() {
                 p.onpointerleave = conceal;
                 p.onfocus = () => reveal(null);
                 p.onblur = conceal;
-                p.onclick = () => {
-                    if (confirm('Disconnect this edge?'))
+                p.onclick = async () => {
+                    if (await ask({ title: 'Disconnect this edge?', confirmLabel: 'Disconnect', danger: true }))
                         intent('disconnect', { edge_id: e.id });
                 };
-                p.onkeydown = event => {
+                p.onkeydown = async event => {
                     if (event.key !== 'Enter' && event.key !== ' ')
                         return;
                     event.preventDefault();
-                    if (!event.repeat && confirm('Disconnect this edge?'))
+                    if (!event.repeat && await ask({ title: 'Disconnect this edge?', confirmLabel: 'Disconnect', danger: true }))
                         intent('disconnect', { edge_id: e.id });
                 };
             }
@@ -1100,14 +1100,15 @@ function defaultInspectInput(modelView) {
 }
 async function inspectLiveModel() {
     const suggested = defaultInspectInput(model);
-    const shape = prompt('Input shape (JSON array)', JSON.stringify(suggested.shape));
+    const shape = await ask({ title: 'Input shape (JSON array)', value: JSON.stringify(suggested.shape), confirmLabel: 'Next' });
     if (!shape)
         return;
-    const dtype = prompt('Input dtype', suggested.dtype);
+    const dtype = await ask({ title: 'Input dtype', value: suggested.dtype, confirmLabel: 'Next' });
     if (!dtype)
         return;
+    const torchlens = Boolean(await ask({ title: 'Attempt TorchLens tracing?', message: 'Optional package; cancel to inspect without TorchLens.', confirmLabel: 'Trace with TorchLens' }));
     try {
-        const result = await request('meta/inspect', { id: model.id, instance: owner, options: { shape: JSON.parse(shape), dtype, torchlens: confirm('Also attempt TorchLens tracing (optional package)?') } });
+        const result = await request('meta/inspect', { id: model.id, instance: owner, options: { shape: JSON.parse(shape), dtype, torchlens } });
         showCodeDocument('Live model inspection', JSON.stringify(result, null, 2), 'graphimo-runtime-inspection.json');
     }
     catch (e) {
@@ -1125,22 +1126,22 @@ function renderInspector(right) {
         if (e.output_shape)
             right.append(el('h4', '', 'Inferred shape'), el('p', 'meta-small', shapeLabel(e.output_shape)));
         if (!e.group_id) {
-            right.append(button('Rename', () => {
-                const name = prompt('Layer name', e.name);
+            right.append(button('Rename', async () => {
+                const name = await ask({ title: 'Rename layer', value: e.name, confirmLabel: 'Rename' });
                 if (name)
                     intent('rename_element', { element_id: e.id, name });
             }));
         }
-        right.append(button('Delete layer', () => {
-            if (confirm('Delete selected layer?')) {
+        right.append(button('Delete layer', async () => {
+            if (await ask({ title: 'Delete selected layer?', confirmLabel: 'Delete layer', danger: true })) {
                 selected = null;
                 updateFocusControl();
                 intent(e.group_id ? 'delete_group_instance' : 'delete_element', e.group_id ? { instance_id: e.id } : { element_id: e.id });
             }
         }));
         if (!model.scope.startsWith('group:') && e.outputs?.length) {
-            right.append(button('Use as model output', () => {
-                const name = prompt('Output name', 'output');
+            right.append(button('Use as model output', async () => {
+                const name = await ask({ title: 'Model output name', value: 'output', confirmLabel: 'Set output' });
                 if (name)
                     intent('set_output', { name, element_id: e.id, port: e.outputs[0].name });
             }));
