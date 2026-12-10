@@ -381,6 +381,14 @@ dialog::backdrop { background: #10101555; }
 .dialog-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px; border-top: 1px solid var(--line); }
 #source-error { color: var(--red); overflow-wrap: anywhere; min-width: 0; }
 #settings-dialog { width: min(420px,95vw); }
+/* One in-app question, instead of the browser's prompt() and confirm(): a title,
+   an optional explanation, an optional field, and two explicit buttons. */
+#ask-dialog { width: min(430px,94vw); }
+.ask-body { display: grid; gap: 9px; padding: 13px; }
+.ask-body .hint { margin: 0; }
+#ask-input { width: 100%; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+#ask-confirm.danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--line)); background: transparent; font-weight: 600; }
+#ask-confirm.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--red) 10%, transparent); border-color: var(--red); }
 #meta-code-dialog { width: min(1180px,96vw); max-height: 90vh; }
 #meta-code-dialog .dialog-head { align-items: flex-start; }
 .meta-code-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }

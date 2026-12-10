@@ -68,6 +68,52 @@ function showDrawer(name) {
     }
 }
 
+// One question, asked inside the app so no browser prompt() or confirm() ever
+// interrupts the canvas. Resolves to the trimmed text, `true` for a plain
+// confirmation, or null when the person cancels.
+let askResolve = null;
+function ask({ title, message = '', value = null, confirmLabel = 'Confirm', danger = false }) {
+    const dialog = $('ask-dialog'), input = $('ask-input'), confirm = $('ask-confirm');
+    $('ask-title').textContent = title;
+    $('ask-message').textContent = message;
+    $('ask-message').classList.toggle('hidden', !message);
+    $('ask-error').textContent = '';
+    input.classList.toggle('hidden', value === null);
+    input.value = value ?? '';
+    confirm.textContent = confirmLabel;
+    confirm.classList.toggle('danger', danger);
+    confirm.classList.toggle('primary', !danger);
+    dialog.returnValue = '';
+    dialog.showModal();
+    if (value === null)
+        confirm.focus();
+    else {
+        input.focus();
+        input.select();
+    }
+    return new Promise(resolve => {
+        askResolve = resolve;
+    });
+}
+// Cancel is a plain button, never a submit one: Enter in the field must confirm,
+// not dismiss.
+$('ask-cancel').onclick = () => $('ask-dialog').close('cancel');
+$('ask-dialog').querySelector('form').addEventListener('submit', e => {
+    if ($('ask-input').classList.contains('hidden') || $('ask-input').value.trim())
+        return;
+    e.preventDefault();
+    $('ask-error').textContent = 'A name is required';
+    $('ask-input').focus();
+});
+$('ask-dialog').addEventListener('close', () => {
+    const resolve = askResolve;
+    askResolve = null;
+    if (!resolve)
+        return;
+    if ($('ask-dialog').returnValue !== 'confirm')
+        return resolve(null);
+    resolve($('ask-input').classList.contains('hidden') ? true : $('ask-input').value.trim());
+});
 function setTool(value) {
     tool = value;
     canvas.dataset.tool = value;
@@ -501,7 +547,7 @@ function renderGroupInterface() {
     box.append(i, el('small', '', 'Use input names or node result variables in bindings and return.'));
 }
 $('new-group').onclick = async () => {
-    const name = prompt('Group function name', 'preprocessing');
+    const name = await ask({ title: 'Name this Group', message: 'It becomes one Block in this graph, and can be reused.', value: 'preprocessing', confirmLabel: 'Create Group' });
     if (!name)
         return;
     try {
@@ -513,7 +559,7 @@ $('new-group').onclick = async () => {
 };
 async function groupSelection() {
     if (selectedIds.size < 2 || currentScope()) return;
-    const name = prompt('Group function name', 'research_pipeline');
+    const name = await ask({ title: `Group ${selectedIds.size} blocks`, message: 'The Group keeps the crossing inputs and outputs, and becomes one Block here.', value: 'research_pipeline', confirmLabel: 'Create Group' });
     if (!name) return;
     try {
         const result = await action('group/from-selection', { name, ids: [...selectedIds] });
@@ -524,7 +570,7 @@ async function groupSelection() {
 $('new-meta').onclick = async () => {
     await createMeta();
 };
-async function createMeta(dialectId = null) {
+async function createMeta(dialectId = null, templateId = null) {
     try {
         const catalog = addonCatalog ?? await request('addons');
         addonCatalog = catalog;
@@ -532,14 +578,16 @@ async function createMeta(dialectId = null) {
             toast('No MetaBlock addon installed', true);
             return;
         }
-        const dialect = dialectId ? catalog.find(d => d.id === dialectId) : catalog.length === 1 ? catalog[0] : catalog.find(d => d.id === prompt('Dialect: ' + catalog.map(x => x.id).join(', '), catalog[0].id));
+        // The dialect and the template are picked from the palette cards, never
+        // through a browser prompt: the first entry is the documented default.
+        const dialect = catalog.find(d => d.id === dialectId) ?? catalog[0];
         if (!dialect)
             return;
-        const name = prompt('Model name (Python identifier)', 'Model');
-        if (!name)
-            return;
-        const template = prompt('Template: ' + dialect.templates.join(', '), dialect.templates[0]);
+        const template = dialect.templates.includes(templateId) ? templateId : dialect.templates[0];
         if (!template)
+            return;
+        const name = await ask({ title: `New ${dialect.title}`, message: `Template ${template}. Name the Python model created for this block.`, value: 'Model', confirmLabel: 'Create MetaBlock' });
+        if (!name)
             return;
         const r = await action('meta/create', { dialect: dialect.id, name, options: { template }, parent: currentScope()?.path });
         select(r.instance);
@@ -684,7 +732,14 @@ function renderNodes() {
         if (d.kind !== 'boundary') {
             const remove = iconButton(el('button', 'danger'), 'trash', 'Delete ' + displayName);
             remove.disabled = state.busy;
-            remove.onclick = e => { e.stopPropagation(); if (confirm('Delete this instance and disconnect its outgoing links?')) safeAction('edit/delete', {id: n.id}).then(() => select(null)); };
+            remove.onclick = async e => {
+                e.stopPropagation();
+                const ok = await ask({ title: `Delete ${displayName}?`, message: 'Its outgoing links are disconnected. Undo brings the block back.', confirmLabel: 'Delete block', danger: true });
+                if (!ok)
+                    return;
+                await safeAction('edit/delete', { id: n.id });
+                select(null);
+            };
             quick.append(remove);
         }
         head.append(quick);
@@ -1979,9 +2034,11 @@ $('close-settings').onclick = () => $('settings-dialog').close();
 $('parallel').onchange = e => {
     parallel = e.target.checked;
 };
-$('reset').onclick = () => {
-    if (confirm('Reset the Python kernel?'))
-        safeAction('reset', {});
+$('reset').onclick = async () => {
+    const ok = await ask({ title: 'Reset the Python kernel?', message: 'Live objects are released. Disk checkpoints remain available.', confirmLabel: 'Reset kernel', danger: true });
+    if (!ok)
+        return;
+    safeAction('reset', {});
     $('settings-dialog').close();
 };
 $('run-force').onclick = () => {

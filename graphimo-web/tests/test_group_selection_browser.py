@@ -89,8 +89,11 @@ def test_canvas_marquee_creates_group_and_explains_nested_scope(tmp_path):
                 page.locator("#more-btn").click()
                 group_action = page.get_by_role("button", name="Create Group from selection", exact=True)
                 expect(group_action).to_be_enabled()
-                page.once("dialog", lambda dialog: dialog.accept("transform_pair"))
                 group_action.click()
+                # The name is asked inside the app now, not by a browser prompt.
+                expect(page.locator("#ask-dialog")).to_be_visible()
+                page.fill("#ask-input", "transform_pair")
+                page.locator("#ask-confirm").click()
                 expect(page.locator("#nodes")).to_contain_text("transform_pair", timeout=15000)
 
                 group_files = [path for path in (tmp_path / "groups").glob("*.py") if path.name != "__init__.py"]
