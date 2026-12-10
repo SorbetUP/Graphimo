@@ -55,8 +55,11 @@ initiative hors périmètre.
 | export JSON | `df9a2ff` | bouton `Export graph JSON` dans `#more-menu`, téléchargement `<nom>-graph.json` |
 | mini-carte + snapping | `2794885` | `#minimap` cliquable/draggable en bas à droite + aimantation 30 px quand `grid` actif |
 | tests | `312a791` | `test_showcase_root_fit_keeps_three_incoming_wires_ordered` synchronisé sur rAF, garde `importorskip` sur `capabilities_showcase` |
+| polish UI | `bd8eb9f` | flèches SVG dans le dock MetaBlock, icône `arrow` pour `.node-open`, `Skip to connections` masqué hors focus clavier |
+| comparaison | `fc6f876` | clic sur `×n · durée · changed` déplie/replie le résultat du run précédent (`/api/snapshot`) |
+| contrôles affichables | `ca63ca6` | `from graphimo_web.controls import slider` affiché dans les sorties du bloc, valeur lue en aval sans relancer le bloc déclarant |
 
-Gate verte : `127 passed, 7 skipped, 0 failed`.
+Gate verte : `136 passed, 7 skipped, 0 failed`.
 
 ## Tâches, par ordre de priorité
 
