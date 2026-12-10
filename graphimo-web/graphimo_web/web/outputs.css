@@ -439,8 +439,7 @@
     white-space: nowrap;
 }
 
-.meta-skip-connections:focus-visible,
-.meta-skip-connections.opening-focus {
+.meta-skip-connections:focus-visible {
     width: auto;
     height: auto;
     padding: 5px 8px;
@@ -670,6 +669,31 @@
     padding: 6px;
 }
 #meta-focus-toggle[hidden] { display: none; }
+
+.meta-dock #meta-undo,
+.meta-dock #meta-redo {
+    width: 32px;
+    height: 32px;
+    min-height: 32px;
+    padding: 0;
+    gap: 0;
+}
+
+.meta-dock #meta-undo:disabled,
+.meta-dock #meta-redo:disabled {
+    color: var(--muted);
+}
+
+.meta-dock .history-arrow {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
 
 .meta-diagnostic {
     font-size: 11px;

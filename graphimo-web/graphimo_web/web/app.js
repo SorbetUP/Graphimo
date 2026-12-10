@@ -804,7 +804,7 @@ function renderNodes() {
         });
         if (d.kind === 'group' || d.kind === 'meta') {
             const openLabel = d.kind === 'meta' ? 'Open model graph for ' + displayName : 'Open ' + d.kind;
-            const open = iconButton(el('button', 'node-open'), d.kind === 'meta' ? 'metablock' : 'arrow', openLabel);
+            const open = iconButton(el('button', 'node-open'), 'arrow', openLabel);
             open.title = openLabel;
             open.onclick = e => {
                 e.stopPropagation();
