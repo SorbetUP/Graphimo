@@ -733,7 +733,8 @@ function renderNodes() {
         // A block the current run has not reached yet reads as queued rather than
         // as its previous state: during a run the graph shows the run. A block that
         // already finished keeps its result.
-        card.dataset.status = state.busy && !['running', 'valid'].includes(r.status) && (state.queued || []).includes(n.id) ? 'queued' : r.status;
+        const shownStatus = state.busy && !['running', 'valid'].includes(r.status) && (state.queued || []).includes(n.id) ? 'queued' : r.status;
+        card.dataset.status = shownStatus;
         card.dataset.kind = visualKind(d);
         card.style.left = p.x + 'px';
         card.style.top = p.y + 'px';
@@ -743,9 +744,11 @@ function renderNodes() {
         const head = el('div', 'node-header');
         // No role glyph: the role colour lives inside the block itself. The state
         // word stays in the DOM for assistive tech but is never painted.
-        const status = ['running', 'error', 'stale', 'blocked', 'disabled'].includes(r.status) || r.historical ? el('span', 'node-status sr-only') : null;
+        // The accessible word is the state that is painted, so the DOM and the
+        // screen never disagree.
+        const status = ['running', 'error', 'stale', 'blocked', 'disabled', 'queued'].includes(shownStatus) || r.historical ? el('span', 'node-status sr-only') : null;
         if (status)
-            status.append(el('span', '', r.historical ? 'historical' : r.status));
+            status.append(el('span', '', r.historical ? 'historical' : shownStatus));
         const heading = el('div', 'node-heading');
         const title = el('strong', '', displayFunctionName(n.function));
         title.title = n.function;
