@@ -35,6 +35,7 @@
     <div class="panel-heading"><strong id="inspector-title" class="sr-only">Code</strong><div class="panel-tabs" role="group" aria-label="Code and logs"><button id="panel-tab-code" aria-pressed="true">Code</button><button id="panel-tab-logs" aria-pressed="false">Logs</button></div><div class="panel-actions"><small id="code-status" role="status">Saved</small><button id="code-run" class="primary">Run</button><button id="close-inspector" aria-label="Close code">×</button></div></div>
     <div id="inspector-content"></div>
 </aside>
+<dialog id="ask-dialog" class="ask-dialog"><form method="dialog"><div class="dialog-head"><strong id="ask-title">Confirm</strong></div><div class="ask-body"><p id="ask-message" class="hint"></p><input id="ask-input" type="text" autocomplete="off" spellcheck="false" aria-labelledby="ask-title"><span id="ask-error" class="notice" role="alert"></span></div><div class="dialog-footer"><button id="ask-cancel" type="button">Cancel</button><button id="ask-confirm" value="confirm" class="primary">Confirm</button></div></form></dialog>
 <div id="notice" role="status" class="toast hidden"></div>
 <nav class="dock panel" aria-label="Canvas tools">
     <button id="select-tool" aria-pressed="true">Select</button><button id="pan-tool" aria-pressed="false">Pan</button><button id="add-tool" aria-expanded="false" aria-controls="palette">Add block</button>
