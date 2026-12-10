@@ -726,13 +726,15 @@ function renderNodes() {
                 left.append(makeHandle(n, 'in', input.name), inputName, inlineInput(n, input));
                 const linked = incoming.find(e => e.input === input.name);
                 const hint = linked ? upstreamPreview(state.instances, linked) || 'connected' : n.bindings[input.name] ?? input.default ?? 'unbound';
-                left.title = `${input.name}: ${input.annotation || '?'} = ${hint}`;
+                left.title = `${input.name}: ${input.annotation || 'untyped'} = ${hint}`;
             }
             if (output) {
                 const value = r.ports?.[index];
-                const type = value?.type || output.annotation || '?';
+                // An untyped port used to fall back to a lone `?` on the row, which
+                // reads as a broken port. Unknown means: show the port name.
+                const type = value?.type || output.annotation || '';
                 const preview = value?.text;
-                const shortType = String(type).split('.').pop();
+                const shortType = type ? String(type).split('.').pop() : '';
                 const table = value?.table;
                 const summary = value?.shape
                     ? `${shortType}·${value.shape.join('×')}`
@@ -745,16 +747,19 @@ function renderNodes() {
                 // expressions remain available on hover for diagnostics.
                 const hasValuePreview = Boolean(value?.summary || summary || (preview && preview !== type && !qualifiedType));
                 const notRun = d.kind === 'group' && r.status === 'idle' && !hasValuePreview;
-                const label = value?.summary || summary || (preview && preview !== type && !qualifiedType ? preview : notRun ? 'not run' : shortType || output.name);
+                // The port name is the returned expression, which can be a whole list
+                // comprehension: only a short identifier reads as a label on the card.
+                const readable = /^[A-Za-z_]\w{0,23}$/.test(output.name || '') ? output.name : d.outputs.length > 1 ? `result ${index + 1}` : 'result';
+                const label = value?.summary || summary || (preview && preview !== type && !qualifiedType ? preview : notRun ? 'not run' : shortType || readable);
                 const valueLabel = el('span', 'port-value', label);
                 const detail = notRun
-                    ? `Run ${displayFunctionName(n.function)} to compute ${output.name}`
-                    : String(value?.summary || preview || label);
+                    ? `Run ${displayFunctionName(n.function)} to compute ${readable}`
+                    : String(value?.summary || preview || output.name || label);
                 valueLabel.title = detail;
                 valueLabel.dataset.tooltip = detail;
                 valueLabel.setAttribute('aria-label', detail);
                 right.append(valueLabel, makeHandle(n, 'out', output.name, index));
-                right.title = `${type} · ${output.name}${preview ? ` = ${preview}` : ''}`;
+                right.title = `${type || 'untyped'} · ${output.name}${preview ? ` = ${preview}` : ''}`;
             }
             row.append(left, right);
             body.append(row);
