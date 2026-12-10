@@ -2043,14 +2043,29 @@ $('logs-btn').onclick = () => showDrawer(drawer === 'logs' ? null : 'logs');
 $('logs-filter-runs').onclick = () => { logMode = 'runs'; renderLogs(); };
 $('logs-filter-all').onclick = () => { logMode = 'all'; renderLogs(); };
 $('logs-filter-events').onclick = () => { logMode = 'events'; renderLogs(); };
+function buildGraphExport() {
+    const scope = currentScope();
+    return {
+        name: state?.name || 'Graphimo',
+        scope: scope?.path || null,
+        instances: (state?.instances || []).map(n => {
+            const pos = positions[n.id] || n.position;
+            return {
+                id: n.id,
+                function: n.function,
+                variable: n.variable,
+                bindings: n.bindings || {},
+                position: pos ? { x: pos.x, y: pos.y } : null,
+                size: liveNodeSize(n.id),
+                status: n.runtime?.status || null,
+            };
+        }),
+        edges: (state?.edges || []).map(e => ({ ...e })),
+    };
+}
 $('logs-export').onclick = () => {
     const payload = { project: state?.name || 'Graphimo', exported_at: new Date().toISOString(), events: state?.logs || [] };
-    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'graphimo-logs.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+    void download(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), 'graphimo-logs.json');
 };
 $('source-btn').onclick = () => openSource();
 $('export-python').onclick = async () => {
@@ -2060,6 +2075,13 @@ $('export-python').onclick = async () => {
         toast('Portable Python project downloaded.');
     }
     catch (e) { toast(e.message, true); }
+};
+$('export-graph-json').onclick = async () => {
+    showMenu(false);
+    const stem = (state?.name || 'graphimo').replace(/\.[^.]+$/, '') || 'graphimo';
+    const blob = new Blob([JSON.stringify(buildGraphExport(), null, 2)], { type: 'application/json' });
+    await download(blob, `${stem}-graph.json`);
+    toast('Graph JSON exported.');
 };
 $('code-run').onclick = () => codeTarget && safeAction('run', { id: codeTarget, parallel });
 $('close-source').onclick = () => $('source-dialog').close();
