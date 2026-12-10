@@ -35,6 +35,28 @@ initiative hors périmètre.
    `--muted`, `--line`, `--surface`, `--bg`, `--shadow`, `--radius…`). Aucune
    valeur codée en dur qui ne soit pas un pas de 2 px.
 
+## État au 10 décembre
+
+| Tâche | Commit | Ce qui est vérifié |
+|---|---|---|
+| T1 + T2 chrome du bas | `cbcd3f8` | flèches SVG sans texte, `bottom: 900` et rayon bas 0 sur dock / historique / Logs, `#more-menu` recalculé |
+| tiroir droit | `888ec43` | `#logs` `bottom: 900`, rayon bas 0, hauteur 892 |
+| T3 en-têtes | `32c917a` | onglet `Code` à (1105, 18.5) dans les deux modes, caméra identique |
+| T4 + T5 bloc | `57720c4` | bande intérieure (0 px hors forme), 4 coins à 11 px, plus de glyphe de rôle, `running` animé, états en teinte |
+| T4/T5 suite | `d57d93a` | le mot d'état est `sr-only`, le test lit la teinte |
+| T6 Group Block | `f76faf5`, `74cadb9` | `group_inputs` relié au premier bloc, entrées/sorties réelles, un groupe rend ce que ses blocs produisent |
+| T7 palette | `b9c51b5` | 15 cartes, 5 sections, filtre instantané, état vide, `Entrée` place, récents |
+| T8 redimensionnement | `d84bde2` | poignée 12×12 visible, 0 intersection avec les ports, taille persistée après reload, flèches ±8/±32, Échap |
+| run visible | `5733b30`, `501ae7e` | `phase` et `queued` servis par le moteur, dock « starting the Python kernel » à 43 ms, blocs `queued` puis `valid` |
+| dialogs | `51c3195` | plus aucun `prompt()`/`confirm()` natif (nom de groupe, suppression, reset, MetaBlock) |
+| ports | `844872b` | plus de `?` nu, plus d'expression Python brute sur une ligne de port |
+| **T9 MetaBlock PyTorch** | **en cours** | rendu par famille, formes sur nœuds et arêtes, blocs composés, conflits |
+
+Reste après T9 : les `prompt()` de `meta.js` (inspection live, nom de couche,
+déconnexion d'arête), la mini-carte et le snapping, l'export JSON du graphe, et
+le flake de `test_showcase_root_fit_keeps_three_incoming_wires_ordered` (il lit
+`#edges path` dans la même frame que le `requestAnimationFrame` qui dessine).
+
 ## Tâches, par ordre de priorité
 
 ### T1 — La barre d'historique : des flèches, pas des libellés
