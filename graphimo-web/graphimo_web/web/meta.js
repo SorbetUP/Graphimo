@@ -320,10 +320,8 @@ function fitByUser() {
 }
 function focusConnectionShortcut() {
     const shortcut = $('meta-skip-connections');
-    if (!shortcut.hidden) {
-        shortcut.classList.add('opening-focus');
+    if (!shortcut.hidden)
         shortcut.focus({ preventScroll: true });
-    }
 }
 export async function openMeta(id, instance, notify, refresh) {
     owner = instance;
@@ -1185,7 +1183,7 @@ $('meta-materialize').onclick = () => edit('materialize');
 $('meta-inspect-live').onclick = inspectLiveModel;
 $('meta-skip-connections').onfocus = () => {
     const button = $('meta-skip-connections');
-    if (!button.matches(':focus-visible') && !button.classList.contains('opening-focus'))
+    if (!button.matches(':focus-visible'))
         return;
     requestAnimationFrame(() => {
         if (!button.isConnected || document.activeElement !== button)
@@ -1223,7 +1221,6 @@ $('meta-skip-connections').onfocus = () => {
         button.style.top = `${placement.top}px`;
     });
 };
-$('meta-skip-connections').addEventListener('blur', event => event.currentTarget.classList.remove('opening-focus'));
 $('meta-skip-connections').onclick = () => {
     const renderedEdges = [...$('meta-edges').querySelectorAll('.edge-hit')];
     // SVG paint order is intentionally grouped into residual and main paths,
