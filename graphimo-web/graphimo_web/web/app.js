@@ -7,7 +7,7 @@ import { byId as $, element as el } from './dom.js';
 let state = null, selected = null, selectedIds = new Set(), pending = null, positions = {}, nodeSizes = {}, serverLayoutKeys = {}, pan = { x: 250, y: 100 }, zoom = .95, gesture = null, updating = false, dragging = false, lastGraph = '', lastInspector = '', lastRev = -1, noticeTimer, parallel = false;
 let codeTarget = null, codeSaved = '', codeSaveTimer = null, codeSaveGeneration = 0;
 let scopes = [], resultId = null, customPending = 0;
-let drawer = null, category = 'nodes', tool = 'select', grid = true, wirePoint = null, artifactExpanded = null;
+let drawer = null, category = 'all', tool = 'select', grid = true, wirePoint = null, artifactExpanded = null;
 let addonCatalog = null, addonCatalogLoading = false, presetCatalog = null, presetCatalogLoading = false, logMode = 'runs';
 let artifactItems = [], artifactNext = null, artifactLoaded = false, artifactLoading = false, artifactRequest = 0;
 let viewportKey = null, initialFitPending = false, fitWithDrawer = false, drawerCameraRestore = null, renderedLibraryCategory = null;
@@ -33,6 +33,9 @@ function showDrawer(name) {
     else delete document.body.dataset.drawer;
     for (const id of ['library', 'inspector', 'logs'])
         $(id).classList.toggle('hidden', id !== name);
+    // The dock's Add block button owns the library drawer, so it says whether
+    // that drawer is open.
+    $('add-tool').setAttribute('aria-expanded', String(name === 'library'));
     for (const id of ['panel-tab-code', 'logs-tab-code']) {
         const tab = $(id);
         tab?.setAttribute('aria-pressed', String(name === 'inspector'));
@@ -73,6 +76,8 @@ function setTool(value) {
 function setCategory(value) {
     category = value;
     document.querySelectorAll('[data-category]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.category === value)));
+    $('palette').classList.toggle('hidden', value !== 'all');
+    $('components').classList.toggle('hidden', value === 'all');
     $('new-function').classList.toggle('hidden', value !== 'nodes');
     $('new-group').classList.toggle('hidden', value !== 'presets');
     $('new-meta').classList.toggle('hidden', !['meta', 'presets'].includes(value));
@@ -82,11 +87,6 @@ function setCategory(value) {
 function openLibrary() {
     showDrawer('library');
     $('search').focus();
-}
-function toggleLibrary() {
-    setCategory('nodes');
-    if (drawer === 'library') showDrawer(null);
-    else openLibrary();
 }
 
 async function customWidgetAction(payload) {
@@ -559,6 +559,7 @@ function ensureAddonCatalog() {
     request('addons').then(value => {
         addonCatalog = value;
         if (category === 'meta') renderLibrary();
+        if (category === 'all') renderPalette();
     }).catch(e => toast(e.message, true)).finally(() => { addonCatalogLoading = false; });
 }
 async function loadArtifactPage(append = false) {
@@ -1110,6 +1111,10 @@ function renderLibrary() {
         list.scrollTop = 0;
         renderedLibraryCategory = category;
     }
+    if (category === 'all') {
+        renderPalette();
+        return;
+    }
     list.replaceChildren();
     if (category === 'artifacts') {
         if (!artifactLoaded && !artifactLoading) void loadArtifactPage();
@@ -1212,15 +1217,7 @@ function renderLibrary() {
         return;
     }
     if (category === 'controls') {
-        for (const [label, expression] of Object.entries({
-            Slider: 'w.FloatSlider(value=0.5, min=0, max=1)',
-            'Range Slider': 'w.IntRangeSlider(value=(25, 75), min=0, max=100, description="Range")',
-            'Number Input': 'w.IntText(value=0, description="Number")',
-            Select: 'w.Dropdown(options=["A", "B"])',
-            Checkbox: 'w.Checkbox(value=True)',
-            'Text Input': 'w.Text(value="")',
-            'Run Trigger': 'w.Button(description="Run", button_style="primary")',
-        })) {
+        for (const [label, [expression]] of Object.entries(PALETTE_CONTROLS)) {
             if (!label.toLowerCase().includes(q)) continue;
             const b = button(label, () => placeControl(label, expression), state?.busy, 'component');
             b.setAttribute('aria-label', `Place control · ${label}`);
@@ -1285,6 +1282,294 @@ function renderLibrary() {
     }
     if (!list.childElementCount) list.append(el('p', 'hint', q ? 'No matching components' : 'No components in this category yet.'));
 }
+// ─── The add-block palette ──────────────────────────────────────────────────
+// Adding a block is a search, not a list. One query filters on the block name,
+// its family and its description; the keyboard alone selects and places. Only
+// the types the engine can really create are offered here: a node of the graph,
+// a widget control, a group, a MetaBlock.
+const PALETTE_RECENT_KEY = 'graphimo-palette-recent';
+const PALETTE_RECENT_MAX = 6;
+const PALETTE_FAMILIES = { function: 'Function', control: 'Control', group: 'Group', metablock: 'MetaBlock' };
+const PALETTE_CONTROLS = {
+    Slider: ['w.FloatSlider(value=0.5, min=0, max=1)', 'Float slider 0–1, returns the live value.'],
+    'Range Slider': ['w.IntRangeSlider(value=(25, 75), min=0, max=100, description="Range")', 'Integer range slider 0–100.'],
+    'Number Input': ['w.IntText(value=0, description="Number")', 'Integer field for a fixed number.'],
+    Select: ['w.Dropdown(options=["A", "B"])', 'Dropdown with two options.'],
+    Checkbox: ['w.Checkbox(value=True)', 'Boolean toggle.'],
+    'Text Input': ['w.Text(value="")', 'Free-text field.'],
+    'Run Trigger': ['w.Button(description="Run", button_style="primary")', 'Button that triggers a run.'],
+};
+const PALETTE_SECTIONS = [
+    { id: 'function', title: 'Functions', hint: 'No graph function yet.' },
+    { id: 'control', title: 'Controls', hint: 'No widget control available.' },
+    { id: 'group', title: 'Groups', hint: 'No group yet · select two blocks, then More ▸ Create Group from selection.' },
+    { id: 'metablock', title: 'MetaBlocks', hint: 'No MetaBlock addon installed.' },
+];
+let paletteActive = 0, paletteVisible = [];
+const paletteCollapsed = new Set();
+
+function paletteRecentKeys() {
+    try {
+        const stored = JSON.parse(localStorage.getItem(PALETTE_RECENT_KEY) || '[]');
+        return Array.isArray(stored) ? stored.filter(key => typeof key === 'string').slice(0, PALETTE_RECENT_MAX) : [];
+    }
+    catch {
+        return [];
+    }
+}
+function paletteRemember(entry) {
+    const keys = [entry.key, ...paletteRecentKeys().filter(key => key !== entry.key)].slice(0, PALETTE_RECENT_MAX);
+    try {
+        localStorage.setItem(PALETTE_RECENT_KEY, JSON.stringify(keys));
+    }
+    catch {
+        // Storage may be disabled; the palette still works for this session.
+    }
+}
+function paletteDocLine(source) {
+    // The definition source travels with the state, so a docstring is readable
+    // here without touching the engine.
+    const match = /def\s+[^()]*\([\s\S]*?\)\s*(?:->\s*[^:\n]+)?:\s*(?:\n\s*)?("""|''')([\s\S]*?)\1/.exec(source || '');
+    return match ? (match[2].trim().split('\n')[0] || '').trim() : '';
+}
+function paletteSignature(d) {
+    const inputs = (d.inputs || []).map(port => port.name).join(', ');
+    // An output port without an annotation only carries its return expression,
+    // which is too long for a card: say `value` instead of inventing a type.
+    const outputs = (d.outputs || []).map(port => port.annotation || 'value');
+    return `(${inputs}) → ${outputs.length ? outputs.join(', ') : 'None'}`;
+}
+function palettePlural(count, word) {
+    return `${count} ${word}${count === 1 ? '' : 's'}`;
+}
+function paletteDescription(d, family) {
+    const doc = paletteDocLine(d.source);
+    if (doc)
+        return doc;
+    if (d.diagnostic)
+        return d.diagnostic;
+    if (d.imported && d.source_path)
+        return `Imported from ${d.source_path}`;
+    const ports = `${palettePlural((d.inputs || []).length, 'input')} · ${palettePlural((d.outputs || []).length, 'output')}`;
+    return `${PALETTE_FAMILIES[family]} block · ${ports}`;
+}
+function paletteIdentifier(text) {
+    const slug = String(text).normalize('NFKD').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    if (!slug)
+        return 'Model';
+    return /^[0-9]/.test(slug) ? `Model_${slug}` : slug;
+}
+function palettePoint() {
+    // The palette is closed before placing, so the canvas centre is free; step
+    // away from an existing block instead of dropping the new one on top of it.
+    const point = local(innerWidth / 2, innerHeight / 2);
+    const taken = Object.values(positions).filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y));
+    for (let step = 0; step < 24 && taken.some(p => Math.abs(p.x - point.x) < 40 && Math.abs(p.y - point.y) < 40); step++)
+        Object.assign(point, { x: point.x + 32, y: point.y + 32 });
+    return point;
+}
+async function palettePlaceDefinition(d) {
+    const p = palettePoint();
+    const r = await action('edit/add', { function: d.name, x: p.x, y: p.y });
+    select(r.id);
+}
+async function palettePlaceMetablock(dialect, template) {
+    const r = await action('meta/create', { dialect: dialect.id, name: paletteIdentifier(template), options: { template }, parent: currentScope()?.path });
+    select(r.instance);
+    toast(`${dialect.title} added to the canvas`);
+}
+function paletteEntries() {
+    const entries = [];
+    for (const d of state?.definitions || []) {
+        const family = d.kind === 'group' ? 'group' : d.kind === 'meta' ? 'metablock' : isControl(d) ? 'control' : 'function';
+        entries.push({
+            key: `${family}:${d.name}`,
+            family,
+            name: displayFunctionName(d.name),
+            signature: paletteSignature(d),
+            description: paletteDescription(d, family),
+            place: () => palettePlaceDefinition(d),
+        });
+    }
+    for (const [label, [expression, description]] of Object.entries(PALETTE_CONTROLS)) {
+        entries.push({
+            key: `control-preset:${label}`,
+            family: 'control',
+            name: label,
+            signature: '() → ipywidgets',
+            description,
+            place: () => placeControl(label, expression),
+        });
+    }
+    for (const dialect of addonCatalog || []) {
+        for (const template of dialect.templates || []) {
+            entries.push({
+                key: `metablock:${dialect.id}:${template}`,
+                family: 'metablock',
+                name: template,
+                signature: `meta/create · ${dialect.id}`,
+                description: `${dialect.title} · ready-made layer template`,
+                place: () => palettePlaceMetablock(dialect, template),
+            });
+        }
+    }
+    return entries;
+}
+function paletteSections(query) {
+    const q = query.trim().toLowerCase();
+    const entries = paletteEntries();
+    const matches = entry => !q || `${entry.name} ${PALETTE_FAMILIES[entry.family]} ${entry.signature} ${entry.description}`.toLowerCase().includes(q);
+    const sections = PALETTE_SECTIONS.map(section => ({
+        ...section,
+        entries: entries.filter(entry => entry.family === section.id && matches(entry)),
+    })).filter(section => !q || section.entries.length);
+    if (!q) {
+        const byKey = new Map(entries.map(entry => [entry.key, entry]));
+        sections.unshift({
+            id: 'recent',
+            title: 'Recently used',
+            hint: 'Blocks you place show up here.',
+            entries: paletteRecentKeys().map(key => byKey.get(key)).filter(Boolean),
+        });
+    }
+    return sections;
+}
+function paletteCard(entry, indexable, showFamily) {
+    const card = el('button', 'palette-card');
+    card.type = 'button';
+    card.dataset.paletteEntry = entry.key;
+    card.dataset.family = entry.family;
+    card.dataset.index = String(indexable ? paletteVisible.length : -1);
+    card.setAttribute('aria-label', `${entry.name} · ${PALETTE_FAMILIES[entry.family]} · ${entry.description}`);
+    const body = el('span', 'palette-body');
+    body.append(el('span', 'palette-name', entry.name), el('code', 'palette-signature', entry.signature), el('span', 'palette-description', entry.description));
+    card.append(el('span', 'palette-dot'), body);
+    // The section already names the family; only a mixed list spells it out.
+    if (showFamily)
+        card.append(el('span', 'palette-family', PALETTE_FAMILIES[entry.family]));
+    if (indexable) {
+        paletteVisible.push(entry);
+        card.addEventListener('pointerenter', () => {
+            paletteActive = Number(card.dataset.index);
+            paletteHighlight();
+        });
+    }
+    card.addEventListener('click', () => {
+        paletteRemember(entry);
+        closePalette();
+        Promise.resolve(entry.place()).catch(() => {
+            // action() already reports the service error to the user.
+        });
+    });
+    return card;
+}
+function paletteHighlight(scroll = false) {
+    for (const card of $('palette-sections').querySelectorAll('.palette-card')) {
+        const active = Number(card.dataset.index) === paletteActive && Number(card.dataset.index) >= 0;
+        card.classList.toggle('is-active', active);
+        card.setAttribute('aria-current', String(active));
+        if (active && scroll)
+            card.scrollIntoView({ block: 'nearest' });
+    }
+}
+function renderPalette() {
+    if (category !== 'all')
+        return;
+    const search = $('search').value;
+    const sections = paletteSections(search);
+    const list = $('palette-sections');
+    list.replaceChildren();
+    paletteVisible = [];
+    paletteActive = 0;
+    let total = 0;
+    for (const section of sections) {
+        total += section.entries.length;
+        const collapsed = !search.trim() && paletteCollapsed.has(section.id);
+        const block = el('div', 'palette-section');
+        block.dataset.section = section.id;
+        block.dataset.collapsed = String(collapsed);
+        block.dataset.count = String(section.entries.length);
+        const head = el('button', 'palette-section-head');
+        head.type = 'button';
+        head.setAttribute('aria-expanded', String(!collapsed));
+        head.append(el('span', 'palette-caret', '▾'), el('span', '', section.title), el('span', 'palette-section-count', String(section.entries.length)));
+        head.addEventListener('click', () => {
+            if (collapsed)
+                paletteCollapsed.delete(section.id);
+            else
+                paletteCollapsed.add(section.id);
+            renderPalette();
+            $('search').focus();
+        });
+        block.append(head);
+        if (!collapsed) {
+            const items = el('div', 'palette-items');
+            items.dataset.section = section.id;
+            if (!section.entries.length)
+                items.append(el('p', 'hint palette-hint', section.hint));
+            for (const entry of section.entries)
+                items.append(paletteCard(entry, true, section.id === 'recent'));
+            block.append(items);
+        }
+        list.append(block);
+    }
+    $('palette-count').textContent = total ? `${total} block${total === 1 ? '' : 's'}` : 'No block';
+    const empty = $('palette-empty');
+    empty.classList.toggle('hidden', Boolean(total));
+    empty.textContent = `No block for “${search.trim()}”`;
+    paletteHighlight();
+    const panel = $('palette');
+    panel.dataset.total = String(total);
+    panel.dataset.visible = String(paletteVisible.length);
+}
+function paletteMove(delta) {
+    if (!paletteVisible.length)
+        return;
+    paletteActive = (paletteActive + delta + paletteVisible.length) % paletteVisible.length;
+    paletteHighlight(true);
+}
+function paletteActivate() {
+    const entry = paletteVisible[paletteActive];
+    if (!entry)
+        return;
+    paletteRemember(entry);
+    closePalette();
+    Promise.resolve(entry.place()).catch(() => {
+        // action() already reports the service error to the user.
+    });
+}
+function openPalette() {
+    if (!state)
+        return;
+    ensureAddonCatalog();
+    $('search').value = '';
+    setCategory('all');
+    openLibrary();
+}
+function closePalette() {
+    if (drawer === 'library')
+        showDrawer(null);
+}
+function togglePalette() {
+    if (drawer === 'library') {
+        showDrawer(null);
+        return;
+    }
+    openPalette();
+}
+// The search field is the only input: typing filters, the keyboard places.
+$('search').addEventListener('keydown', e => {
+    if (category !== 'all')
+        return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        paletteMove(e.key === 'ArrowDown' ? 1 : -1);
+    }
+    else if (e.key === 'Enter') {
+        e.preventDefault();
+        paletteActivate();
+    }
+});
 async function refresh(force = false) {
     if (updating) {
         if (!force)
@@ -1534,7 +1819,7 @@ $('refresh-library').onclick = () => refresh(true);
 $('collapse-library').onclick = () => showDrawer(null);
 $('select-tool').onclick = () => setTool('select');
 $('pan-tool').onclick = () => setTool('pan');
-$('add-tool').onclick = toggleLibrary;
+$('add-tool').onclick = togglePalette;
 $('close-inspector').onclick = () => showDrawer(null);
 document.querySelectorAll('[data-category]').forEach(b => b.onclick = () => setCategory(b.dataset.category));
 function showMenu(open) {
@@ -1563,7 +1848,7 @@ $('grid-toggle').onclick = () => {
 $('zoom-reset').onclick = () => setZoom(1);
 $('undo').onclick = () => safeAction('edit/undo', {});
 $('redo').onclick = () => safeAction('edit/redo', {});
-const categoryIcons = {nodes: 'node_instance', controls: 'control', meta: 'metablock', presets: 'preset', artifacts: 'library'};
+const categoryIcons = {all: 'plus', nodes: 'node_instance', controls: 'control', meta: 'metablock', presets: 'preset', artifacts: 'library'};
 for (const tab of document.querySelectorAll('[data-category]')) tab.prepend(icon(categoryIcons[tab.dataset.category]));
 const themes = ['system', 'light', 'dark'];
 let theme = 'system';
@@ -1682,8 +1967,8 @@ window.addEventListener('keydown', e => {
     const key = e.key.toLowerCase();
     if (key === 'v') { e.preventDefault(); setTool('select'); }
     if (key === 'h') { e.preventDefault(); setTool('pan'); }
-    if (key === 'a') { e.preventDefault(); toggleLibrary(); }
-    if (key === 'b') { e.preventDefault(); toggleLibrary(); }
+    if (key === 'a') { e.preventDefault(); togglePalette(); }
+    if (key === 'b') { e.preventDefault(); togglePalette(); }
     if (key === 'enter' && selected && !e.target.closest('button,a,[role="button"],[role="link"]')) {
         e.preventDefault();
         const selectedNode = state?.instances.find(node => node.id === selected);
@@ -1697,6 +1982,7 @@ window.addEventListener('keydown', e => {
 });
 try {
     setTool('select');
+    setCategory(category);
     await initialize();
     await refresh(true);
     setInterval(() => refresh(), 650);
