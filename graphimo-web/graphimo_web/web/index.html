@@ -9,13 +9,20 @@
 <section id="library" class="panel drawer library hidden" aria-label="Component library">
     <div class="panel-heading"><strong>Library</strong><div class="panel-heading-actions"><button id="refresh-library" aria-label="Refresh library" title="Refresh library"></button><button id="collapse-library" aria-label="Close library">×</button></div></div>
     <div id="library-content">
-        <input id="search" type="search" placeholder="Search components…" aria-label="Find function">
+        <input id="search" type="search" placeholder="Search blocks · name, type, description…" aria-label="Search blocks">
         <div class="library-tabs" role="group" aria-label="Library categories">
-        <button data-category="nodes" aria-pressed="true">Nodes</button>
+        <button data-category="all" aria-pressed="true">Blocks</button>
+        <button data-category="nodes" aria-pressed="false">Nodes</button>
         <button data-category="controls" aria-pressed="false">Controls</button>
         <button data-category="meta" aria-pressed="false">MetaBlocks</button>
         <button data-category="presets" aria-pressed="false">Presets</button>
         <button data-category="artifacts" aria-pressed="false">Artifacts</button>
+        </div>
+        <div id="palette" class="palette">
+            <div id="palette-sections" class="palette-sections"></div>
+            <span id="palette-count" class="sr-only" aria-live="polite"></span>
+            <p id="palette-empty" class="palette-empty hidden" role="status"></p>
+            <p class="palette-keys"><kbd>↑</kbd><kbd>↓</kbd> browse<kbd>↵</kbd> place<kbd>esc</kbd> close</p>
         </div>
         <div id="group-interface" class="hidden group-interface"></div>
         <div id="components"></div>
@@ -30,7 +37,7 @@
 </aside>
 <div id="notice" role="status" class="toast hidden"></div>
 <nav class="dock panel" aria-label="Canvas tools">
-    <button id="select-tool" aria-pressed="true">Select</button><button id="pan-tool" aria-pressed="false">Pan</button><button id="add-tool">Add block</button>
+    <button id="select-tool" aria-pressed="true">Select</button><button id="pan-tool" aria-pressed="false">Pan</button><button id="add-tool" aria-expanded="false" aria-controls="palette">Add block</button>
     <span class="separator"></span><button id="more-btn" aria-expanded="false">More actions</button>
 </nav>
 <nav class="history-pill panel" aria-label="Edit history"><button id="undo" aria-label="Undo" title="Undo — ⌘Z" disabled><span class="history-glyph" aria-hidden="true">↶</span><span class="history-label">Undo</span></button><span class="history-divider" aria-hidden="true"></span><button id="redo" aria-label="Redo" title="Redo — ⇧⌘Z" disabled><span class="history-label">Redo</span><span class="history-glyph" aria-hidden="true">↷</span></button></nav><span id="zoom-label" class="sr-only">100%</span>
