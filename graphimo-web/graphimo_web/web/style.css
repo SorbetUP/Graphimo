@@ -573,3 +573,9 @@ dialog::backdrop { background: #10101555; }
    the title, and it only takes the change colour when the outputs really moved. */
 .node-iteration { font: 10px ui-monospace, SFMono-Regular, monospace; color: var(--muted); letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .node-iteration.changed { color: var(--primary); }
+button.node-iteration { display: block; width: fit-content; max-width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 2px; background: transparent; text-align: left; cursor: pointer; }
+button.node-iteration:hover:not(:disabled) { background: transparent; text-decoration: underline; color: var(--primary); }
+button.node-iteration.on { text-decoration: underline; color: var(--primary); }
+.node-compare-panel { flex: 0 0 auto; margin: 0 11px 10px 13px; padding: 8px 8px 6px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 72%, var(--bg)); border-radius: 0 0 6px 6px; }
+.node-compare-head { font: 10px ui-monospace, SFMono-Regular, monospace; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; letter-spacing: .04em; }
+.node-compare-body { max-height: 150px; opacity: .88; }
