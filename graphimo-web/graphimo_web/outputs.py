@@ -2,7 +2,7 @@
 from __future__ import annotations
 import json, copy
 
-MIME_TYPES={'text/plain', 'text/html', 'text/markdown', 'text/latex', 'image/png', 'image/jpeg', 'image/gif', 'image/svg+xml', 'application/json', 'application/vnd.plotly.v1+json', 'application/vnd.vega.v5+json', 'application/vnd.vegalite.v4+json', 'application/vnd.vegalite.v5+json', 'application/vnd.jupyter.widget-view+json', 'application/vnd.graphimo.table+json', 'application/javascript', 'text/javascript', 'application/pdf', 'audio/wav', 'audio/mpeg', 'video/mp4'}
+MIME_TYPES={'text/plain', 'text/html', 'text/markdown', 'text/latex', 'image/png', 'image/jpeg', 'image/gif', 'image/svg+xml', 'application/json', 'application/vnd.plotly.v1+json', 'application/vnd.vega.v5+json', 'application/vnd.vegalite.v4+json', 'application/vnd.vegalite.v5+json', 'application/vnd.jupyter.widget-view+json', 'application/vnd.graphimo.table+json', 'application/vnd.graphimo.control+json', 'application/javascript', 'text/javascript', 'application/pdf', 'audio/wav', 'audio/mpeg', 'video/mp4'}
 MAX_BUNDLE=8*1024*1024
 MAX_OUTPUTS=100
 

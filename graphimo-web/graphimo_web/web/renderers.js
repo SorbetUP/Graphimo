@@ -181,6 +181,34 @@ function plotly() {
         });
     return plotlyPromise;
 }
+function formatControlValue(value, step) {
+    const decimals = Math.max(0, Math.min(6, String(step ?? 0.01).split('.')[1]?.length ?? 2));
+    const number = Number(value);
+    return Number.isFinite(number) ? number.toFixed(decimals) : String(value);
+}
+function control(bundle, ctx) {
+    const box = make('div', 'graphimo-control');
+    const head = make('div', 'graphimo-control-head');
+    const value = make('span', 'graphimo-control-value', formatControlValue(bundle.value, bundle.step));
+    head.append(make('span', 'graphimo-control-label', bundle.label || bundle.name), value);
+    const input = make('input');
+    input.type = 'range';
+    input.min = bundle.min;
+    input.max = bundle.max;
+    input.step = bundle.step;
+    input.value = bundle.value;
+    input.disabled = !!ctx.disabled || !!ctx.historical;
+    input.setAttribute('aria-label', bundle.label || bundle.name);
+    input.title = ctx.historical
+        ? 'A past run: this control is read-only here'
+        : 'Move to update downstream blocks';
+    input.oninput = () => { value.textContent = formatControlValue(input.value, bundle.step); };
+    input.onchange = () => { if (ctx.control) ctx.control(bundle.name, Number(input.value)); };
+    input.onpointerdown = e => e.stopPropagation();
+    input.onclick = e => e.stopPropagation();
+    box.append(head, input);
+    return box;
+}
 function widget(modelId, ctx, depth = 0) {
     const s = ctx.widgets?.[modelId], box = make('div', 'widget');
     if (!s || depth > 8) {
@@ -377,6 +405,10 @@ export function renderMime(o, ctx = {}) {
     }
     if (o['application/vnd.graphimo.table+json']) {
         box.append(renderTable(o['application/vnd.graphimo.table+json'], ctx.expanded));
+        return box;
+    }
+    if (o['application/vnd.graphimo.control+json']) {
+        box.append(control(o['application/vnd.graphimo.control+json'], ctx));
         return box;
     }
     for (const type of ['image/png', 'image/jpeg', 'image/gif', 'image/svg+xml'])
