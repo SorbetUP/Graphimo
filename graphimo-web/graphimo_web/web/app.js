@@ -14,6 +14,8 @@ let viewportKey = null, initialFitPending = false, fitWithDrawer = false, drawer
 let wheelZoomBurst = { at: 0, total: 0, applied: 0 };
 const CARD_WIDTH = 260;
 const MIN_ZOOM = .12;
+const GRID_STEP = 30;
+const snapPos = p => grid ? { x: Math.round(p.x / GRID_STEP) * GRID_STEP, y: Math.round(p.y / GRID_STEP) * GRID_STEP } : p;
 // Same floor and ceiling the project stores for `layout`, so a size the pointer
 // can reach is a size the reload can show back.
 const RESIZE_MIN = { width: 260, height: 150 };
@@ -106,7 +108,8 @@ async function customWidgetAction(payload) {
     }
 }
 const currentScope = () => scopes.at(-1);
-const canvas = $('canvas'), world = $('world'), nodes = $('nodes'), svg = $('edges');
+const canvas = $('canvas'), world = $('world'), nodes = $('nodes'), svg = $('edges'), minimap = $('minimap'), minimapSvg = $('minimap-svg');
+let minimapState = null, minimapDragOrigin = null, minimapDragging = false;
 function toast(msg, error = false) {
     if (!msg)
         return;
@@ -153,6 +156,78 @@ function transform() {
     while (step < 20) step *= 2;
     canvas.style.backgroundSize = `${step}px ${step}px`;
     canvas.style.backgroundPosition = `${pan.x}px ${pan.y}px`;
+    renderMinimap();
+}
+function renderMinimap() {
+    if (!minimapSvg) return;
+    const mw = minimapSvg.clientWidth, mh = minimapSvg.clientHeight;
+    if (!mw || !mh) return;
+    const canvasRect = canvas.getBoundingClientRect();
+    const cw = canvasRect.width || innerWidth, ch = canvasRect.height || innerHeight;
+    const viewLeft = -pan.x / zoom, viewTop = -pan.y / zoom;
+    const viewW = cw / zoom, viewH = ch / zoom;
+    let minX = viewLeft, minY = viewTop, maxX = viewLeft + viewW, maxY = viewTop + viewH;
+    const nodeRects = [];
+    if (state?.instances?.length) {
+        let nMinX = Infinity, nMinY = Infinity, nMaxX = -Infinity, nMaxY = -Infinity;
+        for (const n of state.instances) {
+            const p = positions[n.id];
+            if (!p) continue;
+            const card = $('node-' + n.id);
+            const w = Math.max(card?.offsetWidth || 0, nodeSizes[n.id]?.width || 0, CARD_WIDTH);
+            const h = Math.max(card?.offsetHeight || 0, nodeSizes[n.id]?.height || 0, 120);
+            nodeRects.push({ id: n.id, x: p.x, y: p.y, w, h });
+            nMinX = Math.min(nMinX, p.x);
+            nMinY = Math.min(nMinY, p.y);
+            nMaxX = Math.max(nMaxX, p.x + w);
+            nMaxY = Math.max(nMaxY, p.y + h);
+        }
+        if (nodeRects.length) {
+            minX = Math.min(minX, nMinX - 80);
+            minY = Math.min(minY, nMinY - 80);
+            maxX = Math.max(maxX, nMaxX + 80);
+            maxY = Math.max(maxY, nMaxY + 80);
+        }
+    }
+    const worldW = Math.max(1, maxX - minX), worldH = Math.max(1, maxY - minY);
+    const scale = Math.min(mw / worldW, mh / worldH);
+    const offsetX = (mw - worldW * scale) / 2 - minX * scale;
+    const offsetY = (mh - worldH * scale) / 2 - minY * scale;
+    minimapState = { scale, offsetX, offsetY, cw, ch };
+    minimapSvg.setAttribute('viewBox', `0 0 ${mw} ${mh}`);
+    const ns = 'http://www.w3.org/2000/svg';
+    const items = [];
+    for (const r of nodeRects) {
+        const rect = document.createElementNS(ns, 'rect');
+        rect.setAttribute('class', 'minimap-node' + (selectedIds.has(r.id) ? ' selected' : ''));
+        rect.setAttribute('x', (r.x * scale + offsetX).toFixed(1));
+        rect.setAttribute('y', (r.y * scale + offsetY).toFixed(1));
+        rect.setAttribute('width', Math.max(3, r.w * scale).toFixed(1));
+        rect.setAttribute('height', Math.max(3, r.h * scale).toFixed(1));
+        items.push(rect);
+    }
+    const vp = document.createElementNS(ns, 'rect');
+    vp.setAttribute('class', 'minimap-viewport');
+    vp.setAttribute('x', (viewLeft * scale + offsetX).toFixed(1));
+    vp.setAttribute('y', (viewTop * scale + offsetY).toFixed(1));
+    vp.setAttribute('width', Math.max(6, viewW * scale).toFixed(1));
+    vp.setAttribute('height', Math.max(6, viewH * scale).toFixed(1));
+    items.push(vp);
+    minimapSvg.replaceChildren(...items);
+}
+function panFromMinimap(clientX, clientY) {
+    if (!minimapSvg) return;
+    if (!minimapState) renderMinimap();
+    const mapping = minimapDragOrigin || minimapState;
+    if (!mapping) return;
+    const rect = minimapSvg.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const mx = Math.max(0, Math.min(rect.width, clientX - rect.left));
+    const my = Math.max(0, Math.min(rect.height, clientY - rect.top));
+    const wx = (mx - mapping.offsetX) / mapping.scale;
+    const wy = (my - mapping.offsetY) / mapping.scale;
+    pan = { x: mapping.cw / 2 - wx * zoom, y: mapping.ch / 2 - wy * zoom };
+    transform();
 }
 function saveViewport() {
     if (!viewportKey) return;
@@ -644,6 +719,7 @@ function applyNodeSize(id, size) {
     if (cue)
         cue.textContent = `${Math.round(size.width)} × ${Math.round(size.height)}`;
     drawEdges();
+    renderMinimap();
 }
 function persistNodeSize(id) {
     const size = nodeSizes[id], at = positions[id];
@@ -942,6 +1018,7 @@ function renderNodes() {
         }
     }
     requestAnimationFrame(drawEdges);
+    renderMinimap();
 }
 function updateGroupSelectionControl() {
     const control = $('group-selection');
@@ -1898,6 +1975,7 @@ window.addEventListener('pointermove', e => {
             if (card) { card.style.left = p.x + 'px'; card.style.top = p.y + 'px'; }
         }
         drawEdges();
+        renderMinimap();
     }
     else if (gesture.kind === 'marquee') {
         const left = Math.min(gesture.x, e.clientX), top = Math.min(gesture.y, e.clientY);
@@ -1920,6 +1998,15 @@ window.addEventListener('pointerup', e => {
         dragging = false;
         if (g.moved) {
             fitWithDrawer = false;
+            for (const id of g.ids) {
+                if (grid && positions[id]) {
+                    positions[id] = snapPos(positions[id]);
+                    const card = $('node-' + id);
+                    if (card) { card.style.left = positions[id].x + 'px'; card.style.top = positions[id].y + 'px'; }
+                }
+            }
+            drawEdges();
+            renderMinimap();
             void (async () => { for (const id of g.ids) await action('layout', { id, ...positions[id] }); })();
         }
         else
@@ -1976,7 +2063,32 @@ canvas.addEventListener('wheel', e => {
     wheelZoomBurst.applied = wheelZoomBurst.total;
     if (step) setZoom(zoom * Math.exp(step), e.clientX, e.clientY);
 }, { passive: false });
-window.addEventListener('resize', drawEdges);
+window.addEventListener('resize', () => { drawEdges(); renderMinimap(); });
+minimap?.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    minimapDragging = true;
+    minimapDragOrigin = minimapState ? { ...minimapState } : null;
+    minimap.setPointerCapture(e.pointerId);
+    panFromMinimap(e.clientX, e.clientY);
+});
+minimap?.addEventListener('pointermove', e => {
+    if (!minimapDragging) return;
+    panFromMinimap(e.clientX, e.clientY);
+});
+minimap?.addEventListener('pointerup', () => {
+    if (!minimapDragging) return;
+    minimapDragging = false;
+    minimapDragOrigin = null;
+    fitWithDrawer = false;
+    drawerCameraRestore = null;
+    saveViewport();
+});
+minimap?.addEventListener('pointercancel', () => {
+    minimapDragging = false;
+    minimapDragOrigin = null;
+});
 $('search').addEventListener('input', renderLibrary);
 $('refresh-library').onclick = () => refresh(true);
 $('collapse-library').onclick = () => showDrawer(null);
