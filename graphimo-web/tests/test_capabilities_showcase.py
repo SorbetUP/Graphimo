@@ -6,6 +6,8 @@ import sys
 from io import BytesIO
 from zipfile import ZipFile
 
+import pytest
+
 from graphimo_web.extensions import ExtensionManager
 from graphimo_web.project import Project
 from graphimo_web.python_export import python_project_archive
@@ -291,6 +293,8 @@ def test_capabilities_showcase_keeps_real_groups_and_pytorch_metablocks(tmp_path
 
 
 def test_capabilities_showcase_ordinary_python_runs_are_deterministic(tmp_path):
+    pytest.importorskip("torch")
+    pytest.importorskip("sklearn")
     script = create(tmp_path / "deterministic-showcase")
     plain_runner = script.with_name("run_showcase_python.py")
     outputs = [

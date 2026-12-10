@@ -57,6 +57,10 @@ def test_showcase_root_fit_keeps_three_incoming_wires_ordered(tmp_path):
                 raise
 
             expect(page.locator(".node")).to_have_count(4)
+            expect(page.locator("#edges .edge-halo")).to_have_count(3)
+            page.evaluate(
+                "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+            )
             metrics = page.evaluate("""() => {
                 const canvas = document.querySelector('#canvas').getBoundingClientRect();
                 const nodes = [...document.querySelectorAll('.node')].map(node => ({
