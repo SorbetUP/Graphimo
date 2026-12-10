@@ -412,6 +412,20 @@
     opacity: .24;
 }
 
+/* The tensor shape travels on the wire, in the same monospace as the cards.
+   It is skipped below 60% zoom: at that size it would only soil the graph. */
+#meta-edges text.meta-edge-shape {
+    fill: var(--muted);
+    stroke: var(--bg);
+    paint-order: stroke;
+    stroke-linejoin: round;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    text-anchor: middle;
+    dominant-baseline: middle;
+    pointer-events: none;
+    user-select: none;
+}
+
 .meta-skip-connections {
     position: absolute;
     z-index: 25;
