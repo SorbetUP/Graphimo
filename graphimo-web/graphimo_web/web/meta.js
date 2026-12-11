@@ -11,6 +11,8 @@ const META_FAMILIES = {
     conv: 'conv', convolution: 'conv',
     norm: 'norm', layernorm: 'norm', rmsnorm: 'norm', rms_norm: 'norm',
     relu: 'activation', gelu: 'activation', silu: 'activation', softmax: 'activation',
+    custom_activation: 'activation',
+    custom_layer: 'linear',
     attention: 'attention',
     embedding: 'embedding',
     dropout: 'regularization',
@@ -37,9 +39,9 @@ function metaNodeType(element) {
     if (element.group_id || element.kind === 'group_instance') return 'composite';
     const kind = element.kind;
     if (kind === 'input' || kind === 'output') return 'io';
-    if (kind === 'linear' || kind === 'matmul' || kind === 'embedding') return 'linear';
+    if (kind === 'linear' || kind === 'matmul' || kind === 'embedding' || kind === 'custom_layer') return 'linear';
     if (kind === 'norm' || kind === 'layernorm' || kind === 'rmsnorm' || kind === 'rms_norm') return 'norm';
-    if (kind === 'relu' || kind === 'gelu' || kind === 'silu' || kind === 'softmax') return 'activation';
+    if (kind === 'relu' || kind === 'gelu' || kind === 'silu' || kind === 'softmax' || kind === 'custom_activation') return 'activation';
     if (kind === 'add' || kind === 'multiply' || kind === 'scale') return 'op';
     return 'default';
 }
@@ -64,6 +66,14 @@ function layerDimsSummary(element) {
         const ns = elementParam(element, 'normalized_shape');
         if (ns !== undefined && ns !== null)
             return 'd=' + (Array.isArray(ns) ? ns.join('\u00d7') : String(ns));
+    }
+    else if (element.kind === 'custom_activation') {
+        const expr = elementParam(element, 'expression');
+        if (expr) return String(expr);
+    }
+    else if (element.kind === 'custom_layer') {
+        const initCode = elementParam(element, 'init_code');
+        if (initCode) return String(initCode);
     }
     return '';
 }
@@ -205,16 +215,20 @@ function fitLayers() {
     const height = Number.parseFloat(world.style.height) || 400;
     const horizontalInset = 16;
     const availableWidth = Math.max(1, work.clientWidth - horizontalInset * 2);
-    const safeTop = META_TOP_INSET;
+    const breadcrumbs = document.getElementById('meta-breadcrumbs');
+    const breadcrumbClearance = breadcrumbs && breadcrumbs.childElementCount
+        ? Math.max(44, breadcrumbs.offsetHeight + 16)
+        : 44;
+    const safeTop = META_TOP_INSET + breadcrumbClearance;
     const safeBottom = 60;
     const verticalInset = 16;
     const availableHeight = Math.max(1, work.clientHeight - safeTop - safeBottom - verticalInset * 2);
     const scale = Math.min(1, availableWidth / width, availableHeight / height);
     const renderedWidth = width * scale, renderedHeight = height * scale;
     const x = horizontalInset + (availableWidth - renderedWidth) / 2;
-    // The world starts after the work area's 60 px top padding, so this
-    // translation is relative to that already reserved toolbar space.
-    const y = verticalInset + (availableHeight - renderedHeight) / 2;
+    // The world starts after the work area's 60 px top padding; reserve
+    // breadcrumbClearance below that so the top-left io node clears #meta-breadcrumbs.
+    const y = breadcrumbClearance + verticalInset + (availableHeight - renderedHeight) / 2;
     cameraScale = scale;
     cameraX = x;
     cameraY = y;
@@ -531,12 +545,19 @@ function field(value, handler, kind = 'text', disabled = false) {
     };
     return i;
 }
-function parameter(parent, label, value, handler, disabled = false) {
+function parameter(parent, label, value, handler, disabled = false, plainText = false) {
     const l = el('label', 'meta-small', label);
     const type = typeof value === 'boolean' ? 'checkbox' : typeof value === 'number' ? 'number' : 'text';
     const input = field(value, handler, type, disabled);
-    if (type === 'text')
-        input.value = JSON.stringify(value);
+    if (type === 'text') {
+        if (plainText) {
+            input.value = value ?? '';
+            input.onchange = () => handler(input.value);
+        }
+        else {
+            input.value = JSON.stringify(value);
+        }
+    }
     l.append(input);
     parent.append(l);
 }
@@ -1203,7 +1224,25 @@ function render(fit = false) {
         renderPalette();
     };
     renderPalette();
+    async function quickAddCustom(kind) {
+        const beforeIds = new Set((model?.elements || []).map(item => item.id));
+        await intent('add_element', { kind });
+        const created = (model?.elements || []).find(item => !beforeIds.has(item.id) && item.kind === kind);
+        if (created) {
+            selected = created.id;
+            updateFocusControl();
+            render();
+            showMetaDrawer('inspector');
+        }
+    }
+    const customActions = el('div', 'meta-custom-actions');
+    const addCustomActBtn = button('+ Custom nonlinearity', () => quickAddCustom('custom_activation'));
+    addCustomActBtn.classList.add('meta-custom-add-btn');
+    const addCustomLayerBtn = button('+ Custom layer', () => quickAddCustom('custom_layer'));
+    addCustomLayerBtn.classList.add('meta-custom-add-btn');
+    customActions.append(addCustomActBtn, addCustomLayerBtn);
     layerPanel.append(
+        customActions,
         palette,
         el('div', 'meta-palette-hint', 'Scroll to explore every layer and group'),
         renderFamilyLegend(),
@@ -1257,11 +1296,16 @@ function render(fit = false) {
             );
         }
         else if (nodeType === 'activation') {
-            const label = META_ACTIVATION_LABELS[e.kind] || e.name;
+            const label = e.kind === 'custom_activation'
+                ? (elementParam(e, 'label') || e.name)
+                : (META_ACTIVATION_LABELS[e.kind] || e.name);
             head.append(mark, el('span', 'layer-name', label));
         }
         else {
-            head.append(mark, el('span', 'layer-name', e.name));
+            const label = e.kind === 'custom_layer'
+                ? (elementParam(e, 'label') || e.name)
+                : e.name;
+            head.append(mark, el('span', 'layer-name', label));
         }
         head.title = nodeType === 'op' || nodeType === 'activation' ? `${e.name} (${e.kind})` : e.kind;
         const repeat = Number(e.repeat);
@@ -1444,7 +1488,8 @@ function renderInspector(right) {
     if (e) {
         right.append(el('h4', '', 'Layer'), el('strong', '', e.name), el('p', 'meta-small', e.kind));
         for (const p of e.parameters || []) {
-            parameter(right, p.name + (p.binding ? ' → ' + p.binding : ''), p.value, value => e.group_id ? intent('set_group_repeat', { instance_id: e.id, repeat: value }) : intent('set_element_parameter', { element_id: e.id, parameter: p.name, value }), !!p.binding);
+            const plainText = p.type === 'str' && (e.kind === 'custom_activation' || e.kind === 'custom_layer');
+            parameter(right, p.name + (p.binding ? ' → ' + p.binding : ''), p.value, value => e.group_id ? intent('set_group_repeat', { instance_id: e.id, repeat: value }) : intent('set_element_parameter', { element_id: e.id, parameter: p.name, value }), !!p.binding, plainText);
         }
         if (e.output_shape)
             right.append(el('h4', '', 'Inferred shape'), el('p', 'meta-small', shapeLabel(e.output_shape)));
