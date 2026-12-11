@@ -341,9 +341,9 @@ def _palette() -> list[dict[str, Any]]:
 def _category(kind: str) -> str:
     if kind in {"input", "output"}:
         return "I/O"
-    if kind in {"embedding", "linear", "rms_norm", "dropout"}:
+    if kind in {"embedding", "linear", "rms_norm", "dropout", "custom_layer"}:
         return "Layers"
-    if kind in {"relu", "gelu", "silu", "softmax", "rope", "causal_mask"}:
+    if kind in {"relu", "gelu", "silu", "custom_activation", "softmax", "rope", "causal_mask"}:
         return "Activations and transforms"
     if kind in {"add", "multiply", "matmul", "scale", "concatenate", "cross_entropy"}:
         return "Operations"
