@@ -104,21 +104,21 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             norms_tab = page.locator('#meta-left .meta-category-tabs button', has_text='Norms')
             norms_tab.click()
             expect(norms_tab).to_have_attribute('aria-selected', 'true')
-            expect(page.locator('#meta-left .meta-palette-chip')).to_contain_text(['rms_norm'])
+            expect(page.locator('#meta-left .meta-palette-chip')).to_contain_text(['RMSNorm'])
             expect(page.locator('#meta-left .meta-palette-chip', has_text='relu')).to_have_count(0)
 
             activations_tab = page.locator('#meta-left .meta-category-tabs button', has_text='Activations')
             activations_tab.click()
-            expect(page.locator('#meta-left .meta-palette-chip')).to_contain_text(['relu', 'gelu', 'silu'])
+            expect(page.locator('#meta-left .meta-palette-chip')).to_contain_text(['ReLU', 'GELU', 'SiLU'])
 
             layers_tab = page.locator('#meta-left .meta-category-tabs button', has_text='Layers')
             layers_tab.click()
-            expect(page.locator('#meta-left .meta-palette-chip')).to_contain_text(['linear'])
+            expect(page.locator('#meta-left .meta-palette-chip')).to_contain_text(['Linear'])
 
             page.locator('#meta-left .meta-category-tabs button', has_text='All').click()
             page.locator('#meta-search').fill('softmax')
             expect(page.locator('#meta-left .meta-palette-chip')).to_have_count(1)
-            expect(page.locator('#meta-left .meta-palette-chip')).to_have_text('softmax')
+            expect(page.locator('#meta-left .meta-palette-chip')).to_have_text('Softmax')
             page.locator('#meta-search').fill('')
 
             # 2. Live PyTorch code updates immediately when editing a parameter
@@ -137,9 +137,8 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             updated_val = str(int(original_val) + 8) if original_val.isdigit() else '64'
             first_param_input.fill(updated_val)
             first_param_input.press('Enter')
-            expect(code_pane).not_to_have_text(initial_code)
+            expect(code_pane).to_contain_text(updated_val)
             after_param_code = code_pane.inner_text()
-            assert updated_val in after_param_code
             expect(page.locator('#meta-shape-status')).to_have_text('shapes OK')
 
             # Switch back to Layers tab and add a layer from #meta-left; code pane updates immediately.
@@ -229,6 +228,13 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             expect(linear_card.locator('.meta-layer-detail')).to_be_visible()
             expect(linear_card.locator('.meta-layer-detail')).to_contain_text('params')
 
+            page.set_viewport_size({'width': 800, 'height': 900})
+            expect(page.locator('#meta-code-pane')).to_be_hidden()
+            page.locator('#meta-code-toggle').click()
+            expect(page.locator('#meta-code-pane')).to_be_visible()
+            expect(page.locator('#meta-code-toggle')).to_have_attribute('aria-expanded', 'true')
+            page.locator('#meta-code-toggle').click()
+            expect(page.locator('#meta-code-pane')).to_be_hidden()
             assert errors == []
             browser.close()
     finally:
