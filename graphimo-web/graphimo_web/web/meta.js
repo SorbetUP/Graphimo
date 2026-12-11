@@ -77,37 +77,44 @@ function layerDimsSummary(element) {
     }
     return '';
 }
+function computeElementParamCount(e) {
+    if (!e)
+        return 0;
+    const repeat = Math.max(1, Number(e.repeat) || 1);
+    if (e.kind === 'linear') {
+        const inF = Number(elementParam(e, 'in_features'));
+        const outF = Number(elementParam(e, 'out_features'));
+        if (Number.isFinite(inF) && Number.isFinite(outF)) {
+            const hasBias = elementParam(e, 'bias') !== false;
+            return repeat * (inF * outF + (hasBias ? outF : 0));
+        }
+    }
+    else if (e.kind === 'embedding') {
+        const numE = Number(elementParam(e, 'num_embeddings'));
+        const dim = Number(elementParam(e, 'embedding_dim'));
+        if (Number.isFinite(numE) && Number.isFinite(dim))
+            return repeat * numE * dim;
+    }
+    else if (e.kind === 'norm' || e.kind === 'layernorm' || e.kind === 'rmsnorm' || e.kind === 'rms_norm') {
+        const ns = elementParam(e, 'normalized_shape');
+        const normSize = Array.isArray(ns)
+            ? ns.reduce((acc, v) => acc * (Number(v) || 1), 1)
+            : Number(ns);
+        if (Number.isFinite(normSize) && normSize > 0) {
+            const multiplier = (e.kind === 'layernorm' && elementParam(e, 'elementwise_affine') !== false) ? 2 : 1;
+            return repeat * normSize * multiplier;
+        }
+    }
+    if (Number.isFinite(e.total_parameters))
+        return e.total_parameters;
+    return 0;
+}
 function computeParamCount(modelView) {
     if (Number.isFinite(modelView?.total_parameters))
         return modelView.total_parameters;
     let total = 0;
-    for (const e of modelView?.elements || []) {
-        const repeat = Math.max(1, Number(e.repeat) || 1);
-        if (e.kind === 'linear') {
-            const inF = Number(elementParam(e, 'in_features'));
-            const outF = Number(elementParam(e, 'out_features'));
-            if (Number.isFinite(inF) && Number.isFinite(outF)) {
-                const hasBias = elementParam(e, 'bias') !== false;
-                total += repeat * (inF * outF + (hasBias ? outF : 0));
-            }
-        }
-        else if (e.kind === 'embedding') {
-            const numE = Number(elementParam(e, 'num_embeddings'));
-            const dim = Number(elementParam(e, 'embedding_dim'));
-            if (Number.isFinite(numE) && Number.isFinite(dim))
-                total += repeat * numE * dim;
-        }
-        else if (e.kind === 'norm' || e.kind === 'layernorm' || e.kind === 'rmsnorm' || e.kind === 'rms_norm') {
-            const ns = elementParam(e, 'normalized_shape');
-            const normSize = Array.isArray(ns)
-                ? ns.reduce((acc, v) => acc * (Number(v) || 1), 1)
-                : Number(ns);
-            if (Number.isFinite(normSize) && normSize > 0) {
-                const multiplier = (e.kind === 'layernorm' && elementParam(e, 'elementwise_affine') !== false) ? 2 : 1;
-                total += repeat * normSize * multiplier;
-            }
-        }
-    }
+    for (const e of modelView?.elements || [])
+        total += computeElementParamCount(e);
     return total;
 }
 function formatParamCount(count) {
@@ -167,9 +174,13 @@ let model = null, selected = null, pending = null, owner = null, positions = {},
 };
 const META_TOP_INSET = 60;
 function applyCamera() {
-    const world = $('meta-world'), work = $('meta-work');
+    const world = $('meta-world'), work = $('meta-work'), nodes = $('meta-nodes');
     world.style.transformOrigin = 'top left';
     world.style.transform = `translate(${cameraX}px, ${cameraY}px) scale(${cameraScale})`;
+    const zoomTier = cameraScale < 0.7 ? 'overview' : cameraScale < 1.25 ? 'normal' : 'detail';
+    work.dataset.zoomTier = zoomTier;
+    if (nodes)
+        nodes.dataset.zoomTier = zoomTier;
     $('meta-zoom-level').textContent = Math.round(cameraScale * 100) + '%';
     work.style.overflow = 'hidden';
     requestAnimationFrame(redrawEdges);
@@ -248,6 +259,12 @@ function centerLayerInWork(elementId) {
     cameraY = work.clientHeight / 2 - META_TOP_INSET - y * cameraScale;
     applyCamera();
     return true;
+}
+function zoomToLayer(elementId, targetScale = 1.4) {
+    cameraInteraction++;
+    cameraScale = Math.max(0.03, Math.min(1.5, targetScale));
+    applyCamera();
+    return centerLayerInWork(elementId);
 }
 function cameraNeedsFit() {
     const work = $('meta-work');
@@ -916,11 +933,18 @@ function drawEdgeShapes(svg, labels, obstacles) {
 // absent diagnosis is not a state worth inventing.
 function renderDiagnostics() {
     let banner = document.getElementById('meta-diagnostics');
+    const work = document.getElementById('meta-work');
+    const err = document.getElementById('meta-error');
+    if (err && work && err.parentElement !== work)
+        work.append(err);
     if (!banner) {
         banner = el('div', 'meta-diagnostics');
         banner.id = 'meta-diagnostics';
         banner.setAttribute('role', 'status');
-        document.querySelector('.meta-dialog .meta-shell')?.prepend(banner);
+        work?.prepend(banner);
+    }
+    else if (work && banner.parentElement !== work) {
+        work.prepend(banner);
     }
     banner.replaceChildren();
     const diagnostics = model?.diagnostics || [];
@@ -1332,6 +1356,12 @@ function render(fit = false) {
                 openScope('group:' + e.group_id);
             };
         }
+        else {
+            card.ondblclick = ev => {
+                ev.stopPropagation();
+                zoomToLayer(e.id, 1.4);
+            };
+        }
         card.append(head);
         const dimsSummary = layerDimsSummary(e);
         if (dimsSummary) {
@@ -1339,6 +1369,9 @@ function render(fit = false) {
             dimsEl.title = dimsSummary;
             card.append(dimsEl);
         }
+        const detailEl = buildLayerDetail(e, nodeType);
+        if (detailEl)
+            card.append(detailEl);
         head.onpointerdown = ev => {
             if (ev.button !== 0)
                 return;
@@ -1441,6 +1474,54 @@ function render(fit = false) {
     requestAnimationFrame(fit ? fitLayers : redrawEdges);
     renderInspector(right);
 }
+function buildLayerDetail(e, nodeType) {
+    if (nodeType !== 'linear' && e.kind !== 'embedding' && nodeType !== 'norm' && nodeType !== 'activation' && nodeType !== 'composite')
+        return null;
+    const lines = [];
+    const paramCount = computeElementParamCount(e);
+    if (paramCount > 0)
+        lines.push(formatParamCount(paramCount));
+    const inShapes = [...new Set((model?.edges || [])
+        .filter(edge => edge.target.element_id === e.id)
+        .map(edge => shapeDimsText(edge.shape))
+        .filter(Boolean))];
+    const outShapes = shapeVariantsText(e);
+    if (inShapes.length && outShapes.length)
+        lines.push(`${inShapes.join(', ')} \u2192 ${outShapes.join(' | ')}`);
+    else if (outShapes.length)
+        lines.push(`out: ${outShapes.join(' | ')}`);
+    else if (e.kind === 'linear') {
+        const inF = elementParam(e, 'in_features'), outF = elementParam(e, 'out_features');
+        if (inF !== undefined && outF !== undefined)
+            lines.push(`W: ${outF}\u00d7${inF}`);
+    }
+    else if (e.kind === 'embedding') {
+        const numE = elementParam(e, 'num_embeddings'), dim = elementParam(e, 'embedding_dim');
+        if (numE !== undefined && dim !== undefined)
+            lines.push(`table: ${numE}\u00d7${dim}`);
+    }
+    else if (e.kind === 'custom_activation') {
+        const expr = elementParam(e, 'expression');
+        if (expr)
+            lines.push(String(expr));
+    }
+    else if (nodeType === 'activation') {
+        lines.push(e.kind);
+    }
+    else if (nodeType === 'composite') {
+        const repeat = Math.max(1, Number(e.repeat) || 1);
+        lines.push(repeat > 1 ? `${e.group_id} (\u00d7${repeat})` : (e.group_id || e.kind));
+    }
+    if (!lines.length)
+        return null;
+    const detail = el('div', 'meta-layer-detail');
+    for (const line of lines) {
+        const row = el('span', 'meta-layer-detail-line', line);
+        row.title = line;
+        detail.append(row);
+    }
+    return detail;
+}
 function shapeLabel(value) {
     if (!value) return '';
     const shape = Array.isArray(value) ? value : value.shape;
@@ -1493,6 +1574,7 @@ function renderInspector(right) {
         }
         if (e.output_shape)
             right.append(el('h4', '', 'Inferred shape'), el('p', 'meta-small', shapeLabel(e.output_shape)));
+        right.append(button('Zoom to layer', () => zoomToLayer(e.id, 1.4)));
         if (!e.group_id) {
             right.append(button('Rename', async () => {
                 const name = await ask({ title: 'Rename layer', value: e.name, confirmLabel: 'Rename' });

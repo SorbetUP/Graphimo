@@ -148,6 +148,18 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             expect(page.locator('.meta-layer', has_text='relu')).to_have_count(1)
             expect(code_pane).not_to_have_text(after_param_code)
 
+            # Diagnostic banner sits inside #meta-work below #meta-breadcrumbs and never overlaps #meta-left or #meta-code-pane.
+            diag_banner = page.locator('#meta-diagnostics')
+            expect(diag_banner).to_be_visible()
+            diag_box = diag_banner.bounding_box()
+            left_box = page.locator('#meta-left').bounding_box()
+            code_box = code_pane.bounding_box()
+            crumb_box = page.locator('#meta-breadcrumbs').bounding_box()
+            assert diag_box is not None and left_box is not None and code_box is not None and crumb_box is not None
+            assert diag_box['x'] >= left_box['x'] + left_box['width']
+            assert diag_box['x'] + diag_box['width'] <= code_box['x']
+            assert diag_box['y'] >= crumb_box['y'] + crumb_box['height']
+
             # Undo adding the disconnected layer so the model returns to valid "shapes OK" state.
             page.locator('#meta-undo').click()
             expect(page.locator('.meta-layer', has_text='relu')).to_have_count(0)
@@ -188,6 +200,34 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             breadcrumbs.locator('.meta-crumb-link').click()
             expect(breadcrumbs).to_contain_text('forward')
             expect(param_badge).not_to_have_text(initial_params_text)
+
+            # 7. ByHand semantic zoom tiers: overview (<0.7) -> normal (0.7..1.25) -> detail (>=1.25).
+            work = page.locator('#meta-work')
+            nodes = page.locator('#meta-nodes')
+            for _ in range(8):
+                if work.get_attribute('data-zoom-tier') == 'overview':
+                    break
+                page.locator('#meta-zoom-out').click()
+            expect(work).to_have_attribute('data-zoom-tier', 'overview')
+            expect(nodes).to_have_attribute('data-zoom-tier', 'overview')
+            expect(linear_card.locator('.port-name').first).to_be_hidden()
+            expect(linear_card.locator('.meta-layer-detail')).to_be_hidden()
+
+            for _ in range(8):
+                if work.get_attribute('data-zoom-tier') == 'normal':
+                    break
+                page.locator('#meta-zoom-in').click()
+            expect(work).to_have_attribute('data-zoom-tier', 'normal')
+            expect(nodes).to_have_attribute('data-zoom-tier', 'normal')
+            expect(linear_card.locator('.meta-layer-detail')).to_be_hidden()
+
+            # Double-clicking a non-composite layer zooms to 140% (detail tier) and reveals .meta-layer-detail.
+            linear_card.dblclick()
+            expect(work).to_have_attribute('data-zoom-tier', 'detail')
+            expect(nodes).to_have_attribute('data-zoom-tier', 'detail')
+            expect(page.locator('#meta-zoom-level')).to_have_text('140%')
+            expect(linear_card.locator('.meta-layer-detail')).to_be_visible()
+            expect(linear_card.locator('.meta-layer-detail')).to_contain_text('params')
 
             assert errors == []
             browser.close()
