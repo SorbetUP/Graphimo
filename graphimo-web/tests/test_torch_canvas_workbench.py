@@ -1,0 +1,172 @@
+"""Playwright verification for the Torch Canvas 3-pane workbench."""
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
+
+from graphimo_web.extensions import ExtensionManager
+from graphimo_web.project import Project
+
+
+ROOT = Path(__file__).parents[1]
+
+
+def _start_server(notebook: Path) -> tuple[subprocess.Popen, str]:
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    process = subprocess.Popen(
+        [sys.executable, '-m', 'graphimo_web', str(notebook), '--port', str(port), '--no-browser'],
+        cwd=ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    url = f'http://127.0.0.1:{port}'
+    for _ in range(100):
+        try:
+            urllib.request.urlopen(url, timeout=0.5).close()
+            return process, url
+        except OSError:
+            time.sleep(0.1)
+    process.terminate()
+    process.wait(timeout=5)
+    pytest.fail('Graphimo Web server did not start')
+
+
+def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
+    notebook = tmp_path / 'torch-canvas-workbench.py'
+    shutil.copy(ROOT / 'examples' / 'demo.py', notebook)
+    project = Project(notebook)
+    try:
+        ExtensionManager(project).create(
+            'pytorch.model',
+            'LlamaWorkbench',
+            {'template': 'llama_causal_lm_small'},
+        )
+    finally:
+        project.close()
+
+    process, url = _start_server(notebook)
+    try:
+        with sync_playwright() as playwright:
+            binary = os.environ.get('CHROMIUM_PATH') or shutil.which('chromium')
+            browser = playwright.chromium.launch(
+                executable_path=binary,
+                headless=True,
+                args=['--no-sandbox'] if binary else [],
+            )
+            page = browser.new_page(viewport={'width': 1440, 'height': 900})
+            errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            try:
+                page.goto(url)
+            except PlaywrightError as exc:
+                if 'ERR_BLOCKED_BY_ADMINISTRATOR' in str(exc):
+                    pytest.skip('Browser environment policy blocks localhost navigation; run on desktop.')
+                raise
+
+            meta = page.locator('.node[data-kind="meta"]').first
+            expect(meta).to_be_visible()
+            meta.hover()
+            meta.locator('.node-open').click()
+            expect(page.locator('#meta-dialog')).to_be_visible()
+
+            # 1. 3-pane layout visible on desktop open; #meta-right hidden until Inspector clicked.
+            expect(page.locator('#meta-left')).to_be_visible()
+            expect(page.locator('#meta-work')).to_be_visible()
+            expect(page.locator('#meta-code-pane')).to_be_visible()
+            expect(page.locator('#meta-right')).to_be_hidden()
+
+            # 5. Shape status displays "shapes OK" on a valid model.
+            expect(page.locator('#meta-shape-status')).to_have_text('shapes OK')
+
+            # 3. Search & category tabs filter #meta-left components.
+            norms_tab = page.locator('#meta-left .meta-category-tabs button', has_text='Norms')
+            norms_tab.click()
+            expect(norms_tab).to_have_attribute('aria-selected', 'true')
+            expect(page.locator('#meta-left .meta-palette-chip')).to_contain_text(['rms_norm'])
+            expect(page.locator('#meta-left .meta-palette-chip', has_text='relu')).to_have_count(0)
+
+            activations_tab = page.locator('#meta-left .meta-category-tabs button', has_text='Activations')
+            activations_tab.click()
+            expect(page.locator('#meta-left .meta-palette-chip')).to_contain_text(['relu', 'gelu', 'silu'])
+
+            layers_tab = page.locator('#meta-left .meta-category-tabs button', has_text='Layers')
+            layers_tab.click()
+            expect(page.locator('#meta-left .meta-palette-chip')).to_contain_text(['linear'])
+
+            page.locator('#meta-left .meta-category-tabs button', has_text='All').click()
+            page.locator('#meta-search').fill('softmax')
+            expect(page.locator('#meta-left .meta-palette-chip')).to_have_count(1)
+            expect(page.locator('#meta-left .meta-palette-chip')).to_have_text('softmax')
+            page.locator('#meta-search').fill('')
+
+            # 2. Live PyTorch code updates immediately when editing a parameter
+            #    or adding a layer from #meta-left.
+            code_pane = page.locator('#meta-code-pane')
+            initial_code = code_pane.inner_text()
+            expect(code_pane.locator('.meta-code-line').first).to_be_visible()
+
+            # Edit an external parameter in #meta-left Parameters tab and verify live code updates.
+            page.locator('#meta-left button[role="tab"]', has_text='Parameters').click()
+            param_panel = page.locator('#meta-panel-parameters')
+            expect(param_panel).to_be_visible()
+            first_param_input = param_panel.locator('input').first
+            expect(first_param_input).to_be_visible()
+            original_val = first_param_input.input_value()
+            updated_val = str(int(original_val) + 8) if original_val.isdigit() else '64'
+            first_param_input.fill(updated_val)
+            first_param_input.press('Enter')
+            expect(code_pane).not_to_have_text(initial_code)
+            after_param_code = code_pane.inner_text()
+            assert updated_val in after_param_code
+            expect(page.locator('#meta-shape-status')).to_have_text('shapes OK')
+
+            # Switch back to Layers tab and add a layer from #meta-left; code pane updates immediately.
+            page.locator('#meta-tab-layers').click()
+            page.locator('#meta-left .meta-palette-chip', has_text='relu').first.click()
+            expect(page.locator('.meta-layer', has_text='relu')).to_have_count(1)
+            expect(code_pane).not_to_have_text(after_param_code)
+
+            # Undo adding the disconnected layer so the model returns to valid "shapes OK" state.
+            page.locator('#meta-undo').click()
+            expect(page.locator('.meta-layer', has_text='relu')).to_have_count(0)
+            expect(page.locator('#meta-shape-status')).to_have_text('shapes OK')
+            expect(code_pane.locator('.meta-code-line').first).to_be_visible()
+
+            # Clicking Inspector reveals #meta-right and hides #meta-code-pane.
+            page.locator('#meta-inspector').click()
+            expect(page.locator('#meta-right')).to_be_visible()
+            expect(page.locator('#meta-code-pane')).to_be_hidden()
+
+            # Close Inspector to restore 3-pane view.
+            page.locator('#meta-inspector').click()
+            expect(page.locator('#meta-right')).to_be_hidden()
+            expect(page.locator('#meta-code-pane')).to_be_visible()
+
+            # 4. Breadcrumbs navigate into a group scope and back to forward.
+            breadcrumbs = page.locator('#meta-breadcrumbs')
+            expect(breadcrumbs).to_contain_text('LlamaWorkbench')
+            expect(breadcrumbs).to_contain_text('forward')
+
+            page.locator('.meta-layer .meta-open-group').first.click()
+            back_link = breadcrumbs.locator('.meta-crumb-link')
+            expect(back_link).to_be_visible()
+            expect(breadcrumbs).to_contain_text('group:')
+
+            back_link.click()
+            expect(breadcrumbs.locator('.meta-crumb-link')).to_have_count(0)
+            expect(breadcrumbs).to_contain_text('forward')
+
+            assert errors == []
+            browser.close()
+    finally:
+        process.terminate()
+        process.wait(timeout=5)
