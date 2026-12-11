@@ -749,9 +749,119 @@
 }
 
 /* Torch Canvas + ByHand 3-pane workbench */
+#meta-dialog {
+    --panel: var(--surface);
+    --code-bg: color-mix(in srgb, var(--surface) 88%, var(--bg));
+    --tok-kw: #7a3eb1;
+    --tok-com: #8f8ea0;
+    --tok-str: #2f7d4f;
+    --tok-num: #b4541a;
+    --tok-cls: #2153a8;
+    width: 100vw;
+    height: 100vh;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--bg);
+    overflow: hidden;
+}
+
+:root[data-theme=dark] #meta-dialog {
+    --tok-kw: #c792ea;
+    --tok-com: #8f8ea0;
+    --tok-str: #a5e844;
+    --tok-num: #f78c6c;
+    --tok-cls: #82aaff;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme=light]) #meta-dialog {
+        --tok-kw: #c792ea;
+        --tok-com: #8f8ea0;
+        --tok-str: #a5e844;
+        --tok-num: #f78c6c;
+        --tok-cls: #82aaff;
+    }
+}
+
+#meta-dialog .dialog-head {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 48px;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 12px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    pointer-events: auto;
+}
+
+#meta-dialog .dialog-head > div {
+    background: transparent;
+    backdrop-filter: none;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    box-shadow: none;
+}
+
+#meta-dialog .meta-left {
+    position: absolute;
+    top: 48px;
+    bottom: 0;
+    left: 0;
+    right: auto;
+    width: 244px;
+    z-index: 3;
+    padding: 10px 12px;
+    border: 0;
+    border-right: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--panel);
+    backdrop-filter: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+#meta-dialog .meta-left-tabs {
+    top: -10px;
+    background: var(--panel);
+    backdrop-filter: none;
+}
+
+#meta-dialog .meta-work {
+    position: absolute;
+    top: 48px;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding-top: 60px;
+    padding-bottom: 60px;
+    background-color: var(--bg);
+    background-image: radial-gradient(var(--grid) 1px, transparent 1px);
+    background-size: 18px 18px;
+}
+
+#meta-dialog .meta-work.has-left-drawer {
+    left: 244px;
+}
+
+#meta-dialog .meta-work.has-code-pane,
+#meta-dialog .meta-work.has-right-drawer {
+    right: var(--drawer-width);
+}
+
 #meta-dialog .meta-breadcrumbs {
     position: absolute;
-    top: 62px;
+    top: 10px;
     left: 12px;
     z-index: 3;
     display: inline-flex;
@@ -760,8 +870,7 @@
     padding: 4px 10px;
     border: 1px solid var(--line);
     border-radius: 999px;
-    background: var(--glass);
-    backdrop-filter: blur(12px);
+    background: var(--panel);
     font-size: 11px;
     color: var(--muted);
     pointer-events: auto;
@@ -854,28 +963,27 @@
 }
 
 #meta-dialog .meta-left .meta-palette {
-    height: min(38vh, 340px);
-    min-height: 120px;
-}
-
-#meta-dialog .meta-family-legend {
-    padding-bottom: 10px;
+    height: min(46vh, 400px);
+    min-height: 140px;
 }
 
 /* Torch-Canvas-style typed layer nodes */
 #meta-dialog .meta-layer {
     padding-bottom: 8px;
+    box-shadow: none;
+    background: var(--surface);
+    border: 1px solid var(--line);
 }
 
 #meta-dialog .meta-layer .layer-head {
     height: auto;
-    min-height: 36px;
-    padding: 8px 12px 6px;
+    min-height: 34px;
+    padding: 7px 11px 5px;
     gap: 6px;
 }
 
 #meta-dialog .meta-layer .layer-dims {
-    padding: 0 12px 4px;
+    padding: 0 11px 4px;
     font: 500 10.5px/1.35 ui-monospace, SFMono-Regular, Consolas, monospace;
     color: var(--muted);
     white-space: nowrap;
@@ -883,19 +991,49 @@
     text-overflow: ellipsis;
 }
 
+#meta-dialog .meta-layer.single-io .port-row .port-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+#meta-dialog .meta-layer.single-io .meta-top-socket .port-name,
+#meta-dialog .meta-layer.single-io .meta-bottom-socket .port-name {
+    opacity: 0;
+    pointer-events: none;
+}
+
 #meta-dialog .meta-layer[data-node-type=io] {
     width: auto;
     min-width: 110px;
     max-width: 220px;
     border-radius: 20px;
-    background: color-mix(in srgb, #e8b86d 18%, var(--surface));
-    border-color: color-mix(in srgb, var(--family-io) 42%, var(--line));
-    box-shadow: var(--shadow), inset 3px 0 0 var(--family-io);
+    background: #f7f5f0;
+    border-color: #d8d2c7;
+    box-shadow: none;
+}
+
+:root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=io] {
+    background: color-mix(in srgb, #d8d2c7 12%, var(--surface));
+    border-color: color-mix(in srgb, #d8d2c7 36%, var(--line));
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=io] {
+        background: color-mix(in srgb, #d8d2c7 12%, var(--surface));
+        border-color: color-mix(in srgb, #d8d2c7 36%, var(--line));
+    }
 }
 
 #meta-dialog .meta-layer[data-node-type=io] .meta-io-arrow {
     flex: none;
-    color: var(--family-io);
+    color: var(--muted);
     font: 600 12px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
@@ -904,12 +1042,31 @@
     min-width: 168px;
     max-width: 236px;
     background: #e9f5ed;
-    border-color: color-mix(in srgb, #2f8a52 38%, var(--line));
-    box-shadow: var(--shadow), inset 3px 0 0 var(--family-color);
+    border-color: #86c29a;
+    box-shadow: none;
+}
+
+#meta-dialog .meta-layer[data-node-type=linear] .layer-name {
+    color: #2d6a43;
 }
 
 :root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=linear] {
-    background: color-mix(in srgb, #2f8a52 20%, var(--surface));
+    background: color-mix(in srgb, #2d6a43 22%, var(--surface));
+    border-color: color-mix(in srgb, #86c29a 48%, var(--line));
+}
+
+:root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=linear] .layer-name {
+    color: #a3dcb6;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=linear] {
+        background: color-mix(in srgb, #2d6a43 22%, var(--surface));
+        border-color: color-mix(in srgb, #86c29a 48%, var(--line));
+    }
+    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=linear] .layer-name {
+        color: #a3dcb6;
+    }
 }
 
 #meta-dialog .meta-layer[data-node-type=norm] {
@@ -918,12 +1075,31 @@
     max-width: 190px;
     border-radius: 22px;
     background: #e8eefc;
-    border-color: color-mix(in srgb, #3f6fc4 38%, var(--line));
-    box-shadow: var(--shadow), inset 3px 0 0 var(--family-norm);
+    border-color: #93a9e6;
+    box-shadow: none;
+}
+
+#meta-dialog .meta-layer[data-node-type=norm] .layer-name {
+    color: #33509c;
 }
 
 :root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=norm] {
-    background: color-mix(in srgb, #3f6fc4 22%, var(--surface));
+    background: color-mix(in srgb, #33509c 24%, var(--surface));
+    border-color: color-mix(in srgb, #93a9e6 48%, var(--line));
+}
+
+:root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=norm] .layer-name {
+    color: #b2c2ff;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=norm] {
+        background: color-mix(in srgb, #33509c 24%, var(--surface));
+        border-color: color-mix(in srgb, #93a9e6 48%, var(--line));
+    }
+    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=norm] .layer-name {
+        color: #b2c2ff;
+    }
 }
 
 #meta-dialog .meta-layer[data-node-type=activation] {
@@ -932,44 +1108,103 @@
     max-width: 170px;
     border-radius: 22px;
     background: #fce8d9;
-    border-color: color-mix(in srgb, #c2811b 40%, var(--line));
-    box-shadow: var(--shadow), inset 3px 0 0 var(--family-activation);
+    border-color: #e2a57c;
+    box-shadow: none;
+}
+
+#meta-dialog .meta-layer[data-node-type=activation] .layer-name {
+    color: #994d1d;
 }
 
 :root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=activation] {
-    background: color-mix(in srgb, #c2811b 22%, var(--surface));
+    background: color-mix(in srgb, #994d1d 24%, var(--surface));
+    border-color: color-mix(in srgb, #e2a57c 48%, var(--line));
+}
+
+:root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=activation] .layer-name {
+    color: #f3ba91;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=activation] {
+        background: color-mix(in srgb, #994d1d 24%, var(--surface));
+        border-color: color-mix(in srgb, #e2a57c 48%, var(--line));
+    }
+    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=activation] .layer-name {
+        color: #f3ba91;
+    }
 }
 
 #meta-dialog .meta-layer[data-node-type=op] {
     width: auto;
-    min-width: 96px;
+    min-width: 72px;
     max-width: 168px;
     border-radius: 24px;
-    background: color-mix(in srgb, var(--family-operation) 12%, var(--surface));
-    border-color: color-mix(in srgb, var(--family-operation) 42%, var(--line));
-    box-shadow: var(--shadow);
+    background: #f0eff5;
+    border-color: #b8b7c8;
+    box-shadow: none;
+}
+
+:root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=op] {
+    background: color-mix(in srgb, #b8b7c8 14%, var(--surface));
+    border-color: color-mix(in srgb, #b8b7c8 36%, var(--line));
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=op] {
+        background: color-mix(in srgb, #b8b7c8 14%, var(--surface));
+        border-color: color-mix(in srgb, #b8b7c8 36%, var(--line));
+    }
 }
 
 #meta-dialog .meta-layer[data-node-type=op] .layer-head {
     justify-content: center;
-    padding: 6px 12px 4px;
+    padding: 6px 10px 4px;
     min-height: 30px;
 }
 
 #meta-dialog .meta-layer[data-node-type=op] .meta-op-glyph {
-    font: 700 15px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1px solid #b8b7c8;
+    background: var(--panel);
+    font: 700 13px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
     color: var(--ink);
 }
 
 #meta-dialog .meta-layer[data-node-type=composite] {
-    border-color: color-mix(in srgb, var(--family-composite) 48%, var(--line));
+    background: #f1effa;
+    border-color: #776bc6;
+    box-shadow:
+        0 3px 0 -1px var(--panel),
+        0 3px 0 0 #b8b0e6,
+        0 6px 0 -1px var(--panel),
+        0 6px 0 0 #d5d0f2;
+}
+
+:root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=composite] {
+    background: color-mix(in srgb, #776bc6 20%, var(--surface));
+    border-color: color-mix(in srgb, #776bc6 58%, var(--line));
     box-shadow:
         0 3px 0 -1px var(--surface),
-        0 3px 0 0 color-mix(in srgb, var(--family-composite) 42%, var(--line)),
+        0 3px 0 0 color-mix(in srgb, #776bc6 42%, var(--line)),
         0 6px 0 -1px var(--surface),
-        0 6px 0 0 color-mix(in srgb, var(--family-composite) 28%, var(--line)),
-        var(--shadow),
-        inset 3px 0 0 var(--family-composite);
+        0 6px 0 0 color-mix(in srgb, #776bc6 26%, var(--line));
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=composite] {
+        background: color-mix(in srgb, #776bc6 20%, var(--surface));
+        border-color: color-mix(in srgb, #776bc6 58%, var(--line));
+        box-shadow:
+            0 3px 0 -1px var(--surface),
+            0 3px 0 0 color-mix(in srgb, #776bc6 42%, var(--line)),
+            0 6px 0 -1px var(--surface),
+            0 6px 0 0 color-mix(in srgb, #776bc6 26%, var(--line));
+    }
 }
 
 #meta-dialog .meta-layer.active {
@@ -980,10 +1215,10 @@
 #meta-dialog .meta-palette-chip {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     min-height: 34px;
     max-height: 38px;
-    padding: 5px 8px;
+    padding: 5px 6px;
     border-radius: 7px;
     border: 1px solid var(--line);
     background: var(--surface);
@@ -1019,21 +1254,33 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 11px;
+    font-size: 10.5px;
 }
 
-#meta-dialog .meta-code-pane {
+#meta-dialog .meta-code-pane,
+#meta-dialog .meta-right {
     position: absolute;
-    top: 0;
+    top: 48px;
     right: 0;
+    left: auto;
     bottom: 0;
-    width: 380px;
+    width: var(--drawer-width);
     z-index: 3;
     display: flex;
     flex-direction: column;
-    padding-top: 64px;
-    background: var(--surface);
+    padding-top: 0;
+    background: var(--code-bg);
+    border: 0;
     border-left: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+}
+
+#meta-dialog .meta-right {
+    background: var(--panel);
+    padding: 12px;
+    overflow-y: auto;
 }
 
 #meta-dialog .meta-code-pane.hidden {
@@ -1117,6 +1364,28 @@
     color: var(--ink);
 }
 
+#meta-dialog .tok-kw {
+    color: var(--tok-kw);
+    font-weight: 500;
+}
+
+#meta-dialog .tok-com {
+    color: var(--tok-com);
+    font-style: italic;
+}
+
+#meta-dialog .tok-str {
+    color: var(--tok-str);
+}
+
+#meta-dialog .tok-num {
+    color: var(--tok-num);
+}
+
+#meta-dialog .tok-cls {
+    color: var(--tok-cls);
+}
+
 /* ByHand semantic zoom tiers & diagnostic banner clearance */
 #meta-dialog .meta-layer .meta-layer-detail {
     display: none;
@@ -1156,7 +1425,7 @@
 
 #meta-dialog #meta-work .meta-diagnostics {
     position: absolute;
-    top: 96px;
+    top: 46px;
     left: 12px;
     right: 12px;
     z-index: 6;
@@ -1174,24 +1443,21 @@
 
 @media (min-width: 960px) {
     #meta-dialog .meta-left {
-        width: 228px;
+        width: 244px;
     }
 
     #meta-dialog .meta-work.has-left-drawer {
-        left: 236px;
+        left: 244px;
     }
 
     #meta-dialog .meta-work.has-code-pane,
     #meta-dialog .meta-work.has-right-drawer {
-        right: 356px;
+        right: 368px;
     }
 
-    #meta-dialog .meta-code-pane {
-        width: 356px;
-    }
-
+    #meta-dialog .meta-code-pane,
     #meta-dialog .meta-right {
-        width: 340px;
+        width: 368px;
     }
 }
 
