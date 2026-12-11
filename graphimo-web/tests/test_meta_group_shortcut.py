@@ -81,7 +81,7 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             expect(page.locator('#meta-breadcrumbs')).to_contain_text('ShortcutAttention')
             expect(page.locator('#meta-search')).to_have_attribute('placeholder', 'Search components…')
             page.locator('#meta-left .meta-category-tabs button', has_text='Norms').click()
-            expect(page.locator('#meta-left .meta-palette-chip')).to_contain_text(['rms_norm'])
+            expect(page.locator('#meta-left .meta-palette-chip')).to_contain_text(['RMSNorm'])
             page.locator('#meta-left .meta-category-tabs button', has_text='All').click()
             page.locator('#meta-inspector').click()
             page.get_by_role('button', name='View generated Python').click()
