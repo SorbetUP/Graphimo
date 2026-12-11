@@ -84,8 +84,21 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             expect(page.locator('#meta-code-pane')).to_be_visible()
             expect(page.locator('#meta-right')).to_be_hidden()
 
-            # 5. Shape status displays "shapes OK" on a valid model.
+            # 5. Shape status displays "shapes OK" on a valid model, and parameter count badge is shown.
             expect(page.locator('#meta-shape-status')).to_have_text('shapes OK')
+            param_badge = page.locator('#meta-param-count')
+            expect(param_badge).to_be_visible()
+            expect(param_badge).to_contain_text('params')
+            initial_params_text = param_badge.inner_text()
+
+            # 6. Typed Torch-Canvas layer nodes on root forward graph.
+            expect(page.locator('.meta-layer[data-node-type="io"]').first).to_be_visible()
+            linear_card = page.locator('.meta-layer[data-node-type="linear"]').first
+            expect(linear_card).to_be_visible()
+            expect(linear_card.locator('.layer-dims')).to_be_visible()
+            expect(page.locator('.meta-layer[data-node-type="norm"]').first).to_be_visible()
+            composite_card = page.locator('.meta-layer[data-node-type="composite"]').first
+            expect(composite_card).to_be_visible()
 
             # 3. Search & category tabs filter #meta-left components.
             norms_tab = page.locator('#meta-left .meta-category-tabs button', has_text='Norms')
@@ -164,6 +177,17 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             back_link.click()
             expect(breadcrumbs.locator('.meta-crumb-link')).to_have_count(0)
             expect(breadcrumbs).to_contain_text('forward')
+
+            # Double-clicking a composed block also drills into the group scope.
+            page.locator('.meta-layer[data-node-type="composite"]').first.dblclick()
+            expect(breadcrumbs.locator('.meta-crumb-link')).to_be_visible()
+            expect(breadcrumbs).to_contain_text('group:')
+            expect(page.locator('.meta-layer[data-node-type="activation"][data-kind="silu"]').first).to_contain_text('σ · SiLU')
+            expect(page.locator('.meta-layer[data-node-type="activation"][data-kind="softmax"]').first).to_contain_text('Softmax')
+            expect(page.locator('.meta-layer[data-node-type="op"] .meta-op-glyph').first).to_be_visible()
+            breadcrumbs.locator('.meta-crumb-link').click()
+            expect(breadcrumbs).to_contain_text('forward')
+            expect(param_badge).not_to_have_text(initial_params_text)
 
             assert errors == []
             browser.close()
