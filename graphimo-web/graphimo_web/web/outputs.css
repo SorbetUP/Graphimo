@@ -1117,6 +1117,61 @@
     color: var(--ink);
 }
 
+/* ByHand semantic zoom tiers & diagnostic banner clearance */
+#meta-dialog .meta-layer .meta-layer-detail {
+    display: none;
+    flex-direction: column;
+    gap: 2px;
+    margin: 4px 10px 4px;
+    padding-top: 5px;
+    border-top: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+    font: 500 10px/1.35 ui-monospace, SFMono-Regular, Consolas, monospace;
+    color: var(--muted);
+}
+
+#meta-dialog .meta-layer .meta-layer-detail-line {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#meta-dialog #meta-nodes .meta-layer {
+    user-select: none;
+}
+
+#meta-dialog #meta-work[data-zoom-tier="overview"] .meta-layer .port-name,
+#meta-dialog #meta-work[data-zoom-tier="overview"] .meta-layer .meta-port {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+#meta-dialog #meta-work[data-zoom-tier="overview"] .meta-layer .meta-layer-detail,
+#meta-dialog #meta-work[data-zoom-tier="normal"] .meta-layer .meta-layer-detail {
+    display: none;
+}
+
+#meta-dialog #meta-work[data-zoom-tier="detail"] .meta-layer .meta-layer-detail {
+    display: flex;
+}
+
+#meta-dialog #meta-work .meta-diagnostics {
+    position: absolute;
+    top: 96px;
+    left: 12px;
+    right: 12px;
+    z-index: 6;
+    max-height: min(32vh, 220px);
+}
+
+#meta-dialog #meta-work #meta-error:not(:empty) {
+    position: absolute;
+    z-index: 6;
+    bottom: 58px;
+    left: 12px;
+    right: 12px;
+    max-width: none;
+}
+
 @media (min-width: 960px) {
     #meta-dialog .meta-left {
         width: 228px;
