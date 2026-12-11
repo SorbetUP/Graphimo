@@ -35,6 +35,56 @@ function metaFamily(kind) {
 }
 const META_OP_SYMBOLS = { add: '+', multiply: '⊙', scale: '×' };
 const META_ACTIVATION_LABELS = { silu: 'σ · SiLU', gelu: 'GELU', relu: 'ReLU', softmax: 'Softmax' };
+const META_PALETTE_LABELS = {
+    custom_activation: 'Custom activation',
+    custom_layer: 'Custom layer',
+    split_heads: 'Split heads',
+    merge_heads: 'Merge heads',
+    causal_mask: 'Causal mask',
+    cross_entropy: 'Cross entropy',
+};
+function paletteLabel(kind) {
+    return META_PALETTE_LABELS[kind] || kind;
+}
+const PY_KEYWORDS = new Set([
+    'import', 'from', 'as', 'class', 'def', 'return', 'self', 'super',
+    'True', 'False', 'None', 'if', 'elif', 'else', 'for', 'in', 'not',
+    'and', 'or', 'with', 'pass', 'raise', 'lambda',
+]);
+const PYTORCH_SYMBOLS = new Set([
+    'nn', 'torch', 'F', 'Linear', 'RMSNorm', 'LayerNorm', 'Embedding',
+    'Dropout', 'Module', 'Sequential', 'ModuleList', 'Parameter',
+    'SiLU', 'GELU', 'ReLU', 'Softmax', 'Tensor',
+]);
+const PY_TOKEN_RE = /#.*$|f?r?b?(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')|\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b|\b[A-Za-z_][A-Za-z0-9_]*\b/g;
+function highlightPythonLine(line, container) {
+    if (!line) {
+        container.append(document.createTextNode(' '));
+        return;
+    }
+    let lastIndex = 0;
+    PY_TOKEN_RE.lastIndex = 0;
+    for (const match of line.matchAll(PY_TOKEN_RE)) {
+        if (match.index > lastIndex)
+            container.append(document.createTextNode(line.slice(lastIndex, match.index)));
+        const token = match[0];
+        if (token.startsWith('#'))
+            container.append(el('span', 'tok-com', token));
+        else if (token.startsWith('"') || token.startsWith("'") || /^[frb]+["']/.test(token))
+            container.append(el('span', 'tok-str', token));
+        else if (/^\d/.test(token))
+            container.append(el('span', 'tok-num', token));
+        else if (PY_KEYWORDS.has(token))
+            container.append(el('span', 'tok-kw', token));
+        else if (PYTORCH_SYMBOLS.has(token))
+            container.append(el('span', 'tok-cls', token));
+        else
+            container.append(document.createTextNode(token));
+        lastIndex = match.index + token.length;
+    }
+    if (lastIndex < line.length)
+        container.append(document.createTextNode(line.slice(lastIndex)));
+}
 function metaNodeType(element) {
     if (element.group_id || element.kind === 'group_instance') return 'composite';
     const kind = element.kind;
@@ -1064,7 +1114,8 @@ function renderCodePane() {
             const row = el('div', 'meta-code-line');
             const ln = el('span', 'meta-code-ln', String(i + 1));
             ln.setAttribute('aria-hidden', 'true');
-            const src = el('span', 'meta-code-src', lines[i] || ' ');
+            const src = el('span', 'meta-code-src');
+            highlightPythonLine(lines[i], src);
             row.append(ln, src);
             list.append(row);
         }
@@ -1138,7 +1189,8 @@ function render(fit = false) {
     if (nestedGroups.size && !String(model.scope || '').startsWith('group:')) {
         const [groupId, group] = nestedGroups.entries().next().value;
         const shortcut = $('meta-group-shortcut');
-        shortcut.textContent = `View ${group.name} layers`;
+        const shortcutTarget = /layers?$/i.test(group.name.trim()) ? group.name : `${group.name} layers`;
+        shortcut.textContent = `View ${shortcutTarget}`;
         shortcut.setAttribute('aria-label', `Open layer graph · ${group.name}`);
         shortcut.title = `Inspect ${group.groupName} (${group.name}) layers`;
         shortcut.onclick = () => openScope('group:' + groupId);
@@ -1203,9 +1255,10 @@ function render(fit = false) {
     }
     layerPanel.append(search, catTabs);
     const palette = el('div', 'meta-palette');
-    function makePaletteChip(label, family, onClick) {
+    function makePaletteChip(label, family, onClick, tooltip = label) {
         const chip = el('button', 'meta-palette-chip');
         chip.type = 'button';
+        chip.title = tooltip;
         const dot = el('span', 'meta-chip-dot');
         dot.dataset.family = family;
         dot.setAttribute('aria-hidden', 'true');
@@ -1221,9 +1274,11 @@ function render(fit = false) {
         for (const item of model.palette || []) {
             if (paletteCategory !== 'All' && paletteItemCategory(item.kind) !== paletteCategory)
                 continue;
-            if (query && !item.kind.toLowerCase().includes(query))
+            const label = paletteLabel(item.kind);
+            if (query && !item.kind.toLowerCase().includes(query) && !label.toLowerCase().includes(query))
                 continue;
-            items.push(makePaletteChip(item.kind, metaFamily(item.kind), () => intent('add_element', { kind: item.kind })));
+            const tooltip = label !== item.kind ? `${label} (${item.kind})` : item.kind;
+            items.push(makePaletteChip(label, metaFamily(item.kind), () => intent('add_element', { kind: item.kind }), tooltip));
         }
         for (const g of model.group_templates || []) {
             if (paletteCategory !== 'All' && paletteCategory !== 'Blocks')
@@ -1268,8 +1323,7 @@ function render(fit = false) {
     layerPanel.append(
         customActions,
         palette,
-        el('div', 'meta-palette-hint', 'Scroll to explore every layer and group'),
-        renderFamilyLegend(),
+        el('div', 'meta-palette-hint sr-only', 'Scroll to explore every layer and group'),
     );
     parameterPanel.append(el('h4', 'meta-parameters-heading', 'Model parameters'),
         el('p', 'meta-small', 'Shared configuration used by linked layers and repeated groups.'));
@@ -1290,6 +1344,7 @@ function render(fit = false) {
         const joinsQueryAndKey = e.kind === 'matmul'
             && upstreamKinds.includes('scale') && upstreamKinds.includes('transpose');
         card.classList.toggle('multi-input', sharesInputSide && joinsQueryAndKey);
+        card.classList.toggle('single-io', (e.inputs || []).length <= 1 && (e.outputs || []).length <= 1);
         card.classList.toggle('focus-hidden', !!focusIds && !focusIds.has(e.id));
         const nodeType = metaNodeType(e);
         card.dataset.family = e.group_id ? 'composite' : metaFamily(e.kind);
