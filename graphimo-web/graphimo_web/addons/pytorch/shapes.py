@@ -201,7 +201,34 @@ def _infer_element(
         ):
             raise ValueError("rms_norm normalized_shape does not match the input's last dimension")
         return (source,)
-    if kind in {"dropout", "relu", "gelu", "silu", "softmax", "scale", "rope", "causal_mask"}:
+    if kind == "custom_layer":
+        _expect_count(inputs, ("input",))
+        source = inputs["input"][0]
+        out_dim = params.get("out_dim", 0)
+        if type(out_dim) is int and out_dim > 0:
+            if not source.shape:
+                raise ValueError(
+                    "custom_layer with out_dim > 0 requires input with at least one dimension"
+                )
+            return (
+                TensorSpec(
+                    source.shape[:-1] + (dim(out_dim),),
+                    source.dtype,
+                    source.semantic,
+                ),
+            )
+        return (source,)
+    if kind in {
+        "dropout",
+        "relu",
+        "gelu",
+        "silu",
+        "custom_activation",
+        "softmax",
+        "scale",
+        "rope",
+        "causal_mask",
+    }:
         _expect_count(inputs, ("input",))
         source = inputs["input"][0]
         if kind == "softmax":

@@ -159,6 +159,21 @@ _CATALOG = (
     _kind("relu"),
     _kind("gelu"),
     _kind("silu"),
+    _kind(
+        "custom_activation",
+        params=(
+            _p("label", "str", "Swish"),
+            _p("expression", "str", "x * torch.sigmoid(x)"),
+        ),
+    ),
+    _kind(
+        "custom_layer",
+        params=(
+            _p("label", "str", "CustomLayer"),
+            _p("init_code", "str", "nn.Identity()"),
+            _p("out_dim", "int", 0, 0),
+        ),
+    ),
     _kind("softmax", params=(_p("dim", "int", -1),)),
     _kind("reshape", params=(_p("target_shape", "shape", ()),)),
     _kind("transpose", params=(_p("dim0", "int", 0), _p("dim1", "int", 1))),
