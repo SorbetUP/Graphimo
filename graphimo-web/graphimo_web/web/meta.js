@@ -357,11 +357,13 @@ function cameraNeedsFit() {
             || rect.top < top || rect.bottom > bottom;
     });
 }
+let narrowCodeOpen = false;
 function syncCodePaneVisibility(rightOpen) {
     const work = $('meta-work');
     const codePane = document.getElementById('meta-code-pane');
-    const showCodePane = isDesktopWorkbench() && !rightOpen && !model?.unavailable;
+    const showCodePane = (isDesktopWorkbench() || narrowCodeOpen) && !rightOpen && !model?.unavailable;
     work.classList.toggle('has-code-pane', showCodePane);
+    $('meta-code-toggle').setAttribute('aria-expanded', String(showCodePane));
     if (codePane)
         codePane.classList.toggle('hidden', !showCodePane);
 }
@@ -572,6 +574,7 @@ export async function openMeta(id, instance, notify, refresh) {
     onChange = notify;
     refreshRoot = refresh;
     selected = null;
+    narrowCodeOpen = false;
     pending = null;
     focusIds = null;
     paletteSearch = '';
@@ -1173,6 +1176,7 @@ function renderCodePane() {
                 copyBtn.textContent = 'Copy code';
         }, 1600);
     }, !source);
+    copyBtn.title = 'Copies the complete source, including hidden helpers';
     copyBtn.id = 'meta-code-pane-copy';
     copyBtn.className = 'meta-code-copy-btn';
     actions.append(helpersBtn, copyBtn);
@@ -1890,6 +1894,12 @@ window.addEventListener('resize', () => requestAnimationFrame(() => {
     fitLayers();
 }));
 
+$('meta-code-toggle').onclick = () => {
+    if (isDesktopWorkbench()) return;
+    narrowCodeOpen = !narrowCodeOpen;
+    if (narrowCodeOpen) setMetaDrawers({left: false, right: false});
+    else syncCodePaneVisibility(false);
+};
 $('meta-library').onclick = () => toggleMetaDrawer('library', 'meta-left');
 $('meta-inspector').onclick = () => toggleMetaDrawer('inspector', 'meta-right');
 iconButton($('meta-library'), 'panel', 'Layer library');
