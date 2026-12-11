@@ -256,7 +256,7 @@ export function routeWireAroundBoxes(ax, ay, bx, by, boxes = [], arrowSize = 6.5
     if (!blockers.length && !directCrossings) return { ...direct, lane: null, points: null };
 
     const direction = bx < ax ? -1 : 1;
-    const startX = ax + direction * 22, endX = bx - direction * 22;
+    const startX = ax + direction * 14, endX = bx - direction * 14;
     const bounds = blockers;
     const top = Math.min(...bounds.map(box => box.top)), bottom = Math.max(...bounds.map(box => box.bottom));
     const clearance = Math.max(20, arrowSize * 2 + 8);
