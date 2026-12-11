@@ -1619,3 +1619,6 @@
 .custom-output small {
     white-space: normal;
 }
+
+@media (min-width: 960px) { #meta-dialog #meta-code-toggle { display: none; } }
+@media (max-width: 959px) { #meta-dialog .meta-code-pane { width: min(368px, 85vw); bottom: 60px; } }

@@ -228,6 +228,13 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             expect(linear_card.locator('.meta-layer-detail')).to_be_visible()
             expect(linear_card.locator('.meta-layer-detail')).to_contain_text('params')
 
+            page.set_viewport_size({'width': 800, 'height': 900})
+            expect(page.locator('#meta-code-pane')).to_be_hidden()
+            page.locator('#meta-code-toggle').click()
+            expect(page.locator('#meta-code-pane')).to_be_visible()
+            expect(page.locator('#meta-code-toggle')).to_have_attribute('aria-expanded', 'true')
+            page.locator('#meta-code-toggle').click()
+            expect(page.locator('#meta-code-pane')).to_be_hidden()
             assert errors == []
             browser.close()
     finally:
