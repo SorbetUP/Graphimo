@@ -72,6 +72,17 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             expect(meta.locator('.node-open')).to_have_attribute('aria-label', 'Open model graph for build_ShortcutAttention')
             meta.locator('.node-open').click()
             expect(page.locator('#meta-dialog')).to_be_visible()
+            expect(page.locator('#meta-left')).to_be_visible()
+            expect(page.locator('#meta-right')).to_be_hidden()
+            expect(page.locator('#meta-code-pane')).to_be_visible()
+            expect(page.locator('#meta-code-pane .meta-code-line').first).to_be_visible()
+            expect(page.locator('#meta-code-pane-copy')).to_have_text('Copy code')
+            expect(page.locator('#meta-shape-status')).to_have_text('shapes OK')
+            expect(page.locator('#meta-breadcrumbs')).to_contain_text('ShortcutAttention')
+            expect(page.locator('#meta-search')).to_have_attribute('placeholder', 'Search components…')
+            page.locator('#meta-left .meta-category-tabs button', has_text='Norms').click()
+            expect(page.locator('#meta-left .meta-palette-chip')).to_contain_text(['rms_norm'])
+            page.locator('#meta-left .meta-category-tabs button', has_text='All').click()
             page.locator('#meta-inspector').click()
             page.get_by_role('button', name='View generated Python').click()
             expect(page.locator('#meta-code-title')).to_have_text('Generated PyTorch source')
@@ -138,6 +149,8 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             shortcut.focus()
             shortcut.press('Enter')
             expect(page.locator('#meta-title')).to_contain_text('group:self_attention')
+            expect(page.locator('#meta-breadcrumbs')).to_contain_text('group:self_attention')
+            expect(page.locator('#meta-breadcrumbs .meta-crumb-link')).to_be_visible()
             expect(page.locator('.meta-layer')).to_have_count(17)
             expect(page.locator('#meta-materialized')).to_have_text('Python synchronized')
             skip_connections = page.locator('#meta-skip-connections')
@@ -166,7 +179,7 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             expect(page.locator('#meta-edge-tooltip')).to_have_text('x_alias.output → q_proj.input')
             expect(page.locator('.meta-layer .port-name[title="left"]').first).to_have_attribute('aria-label', 'Input left')
             page.locator('#meta-fit').click()
-            page.wait_for_function("() => new Set([...document.querySelectorAll('.meta-layer')].map(card => card.style.left)).size === 5")
+            page.wait_for_function("() => new Set([...document.querySelectorAll('.meta-layer')].map(card => card.style.left)).size === 4")
             attention_wire_crossings = page.evaluate("""() => {
                 const paths = [...document.querySelectorAll('#meta-edges .meta-wire')];
                 const wires = paths.map(path => {
@@ -238,6 +251,9 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
                     && rect.top >= work.top + 59 && rect.bottom <= work.bottom - 55;
             })""")
             page.locator('#meta-inspector').click()
+            expect(page.locator('#meta-left')).to_be_visible()
+            page.locator('#meta-library').click()
+            expect(page.locator('#meta-left')).to_be_hidden()
             page.locator('#meta-library').click()
             expect(page.locator('#meta-left')).to_be_visible()
             page.wait_for_function("() => new Set([...document.querySelectorAll('.meta-layer')].map(card => card.style.left)).size === 4")
@@ -476,6 +492,9 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             assert wire_crossings['wires'] == 18, wire_crossings
             assert not wire_crossings['crossings'], f"Self-attention graph has crossing cables: {wire_crossings['crossings']}"
             page.locator('.meta-layer').first.click()
+            expect(page.locator('#meta-left')).to_be_visible()
+            page.locator('#meta-library').click()
+            expect(page.locator('#meta-left')).to_be_hidden()
             page.locator('#meta-library').click()
             expect(page.locator('#meta-left')).to_be_visible()
             panel_layout = page.evaluate("""() => {
@@ -568,7 +587,7 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             page.get_by_role('tab', name='Layers · 25').click()
             expect(page.get_by_role('tabpanel', name='Layers · 25')).to_be_visible()
             page.locator('#meta-library').click()
-            page.wait_for_function("() => document.querySelector('#meta-left').classList.contains('hidden') && new Set([...document.querySelectorAll('.meta-layer')].map(card => card.style.left)).size === 5")
+            page.wait_for_function("() => document.querySelector('#meta-left').classList.contains('hidden') && new Set([...document.querySelectorAll('.meta-layer')].map(card => card.style.left)).size === 4")
             expect(page.locator('#meta-group-shortcut')).to_be_hidden()
             pan_point = page.evaluate("""() => {
                 const work = document.querySelector('#meta-work').getBoundingClientRect();

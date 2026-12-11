@@ -53,7 +53,28 @@ function button(text, fn, disabled = false) {
     b.onclick = fn;
     return b;
 }
-let model = null, selected = null, pending = null, owner = null, positions = {}, gesture = null, cameraScale = 1, cameraX = 0, cameraY = 0, panGesture = null, drawerCameraRestore = null, cameraInteraction = 0, drawerGeneration = 0, focusIds = null, libraryTab = 'layers', onChange = () => {
+const META_PALETTE_CATEGORIES = [
+    { id: 'All', label: 'All' },
+    { id: 'I/O', label: 'I/O' },
+    { id: 'Layers', label: 'Layers' },
+    { id: 'Norms', label: 'Norms' },
+    { id: 'Activations', label: 'Activations' },
+    { id: 'Ops', label: 'Ops' },
+    { id: 'Blocks', label: 'Blocks' },
+];
+function paletteItemCategory(kind) {
+    const family = metaFamily(kind);
+    if (family === 'io') return 'I/O';
+    if (family === 'norm') return 'Norms';
+    if (family === 'activation') return 'Activations';
+    if (family === 'operation') return 'Ops';
+    if (family === 'composite') return 'Blocks';
+    return 'Layers';
+}
+function isDesktopWorkbench() {
+    return window.innerWidth >= 960;
+}
+let model = null, selected = null, pending = null, owner = null, positions = {}, gesture = null, cameraScale = 1, cameraX = 0, cameraY = 0, panGesture = null, drawerCameraRestore = null, cameraInteraction = 0, drawerGeneration = 0, focusIds = null, libraryTab = 'layers', paletteSearch = '', paletteCategory = 'All', onChange = () => {
 }, refreshRoot = () => {
 };
 const META_TOP_INSET = 60;
@@ -147,20 +168,30 @@ function cameraNeedsFit() {
             || rect.top < top || rect.bottom > bottom;
     });
 }
-function showMetaDrawer(name, preserveCamera = true) {
+function syncCodePaneVisibility(rightOpen) {
+    const work = $('meta-work');
+    const codePane = document.getElementById('meta-code-pane');
+    const showCodePane = isDesktopWorkbench() && !rightOpen && !model?.unavailable;
+    work.classList.toggle('has-code-pane', showCodePane);
+    if (codePane)
+        codePane.classList.toggle('hidden', !showCodePane);
+}
+function setMetaDrawers({ left, right }, preserveCamera = true) {
     const generation = ++drawerGeneration;
     const work = $('meta-work');
-    const currentName = work.classList.contains('has-left-drawer')
-        ? 'library'
-        : work.classList.contains('has-right-drawer') ? 'inspector' : null;
+    const hadLeft = work.classList.contains('has-left-drawer');
+    const hadRight = work.classList.contains('has-right-drawer');
+    const currentName = hadLeft ? 'library' : hadRight ? 'inspector' : null;
+    const name = right ? 'inspector' : left ? 'library' : null;
     const centerX = (work.clientWidth / 2 - cameraX) / cameraScale;
     const centerY = (work.clientHeight / 2 - META_TOP_INSET - cameraY) / cameraScale;
-    $('meta-work').classList.toggle('has-left-drawer', name === 'library');
-    $('meta-work').classList.toggle('has-right-drawer', name === 'inspector');
-    for (const [id, button, kind] of [['meta-left', 'meta-library', 'library'], ['meta-right', 'meta-inspector', 'inspector']]) {
-        $(id).classList.toggle('hidden', name !== kind);
-        $(button).setAttribute('aria-expanded', String(name === kind));
-    }
+    work.classList.toggle('has-left-drawer', left);
+    work.classList.toggle('has-right-drawer', right);
+    $('meta-left').classList.toggle('hidden', !left);
+    $('meta-library').setAttribute('aria-expanded', String(left));
+    $('meta-right').classList.toggle('hidden', !right);
+    $('meta-inspector').setAttribute('aria-expanded', String(right));
+    syncCodePaneVisibility(right);
     requestAnimationFrame(() => {
         if (generation !== drawerGeneration)
             return;
@@ -169,9 +200,9 @@ function showMetaDrawer(name, preserveCamera = true) {
             fitLayers();
             return;
         }
-        if (currentName === name && !reflowed)
+        if (hadLeft === left && hadRight === right && !reflowed)
             return;
-        if (name === 'inspector') {
+        if (right && !hadRight) {
             if (!currentName && !drawerCameraRestore) {
                 drawerCameraRestore = {
                     scale: cameraScale,
@@ -197,10 +228,6 @@ function showMetaDrawer(name, preserveCamera = true) {
                         interaction: cameraInteraction,
                     };
                 }
-                // A side panel should not shrink a deep model graph to a
-                // thumbnail. Keep the current scale and bring the selected
-                // layer into the usable canvas area; users can explicitly Fit
-                // when they want the entire scope visible at once.
                 if (!centerLayerInWork(selected)) {
                     cameraX = work.clientWidth / 2 - centerX * cameraScale;
                     cameraY = work.clientHeight / 2 - META_TOP_INSET - centerY * cameraScale;
@@ -224,9 +251,6 @@ function showMetaDrawer(name, preserveCamera = true) {
             fitLayers();
             return;
         }
-        // A drawer reduces the usable canvas. Keep the current camera when the
-        // layers still fit; otherwise refit so opening the panel never strands
-        // operators outside the visible work area.
         if (name && cameraNeedsFit()) {
             if (!currentName && !drawerCameraRestore) {
                 drawerCameraRestore = {
@@ -236,9 +260,6 @@ function showMetaDrawer(name, preserveCamera = true) {
                     interaction: cameraInteraction,
                 };
             }
-            // The reflow branch above handles coordinate changes. If the
-            // existing layout is unchanged, still keep the reading zoom and
-            // move the selected card out from under the drawer.
             if (!centerLayerInWork(selected)) {
                 cameraX = work.clientWidth / 2 - centerX * cameraScale;
                 cameraY = work.clientHeight / 2 - META_TOP_INSET - centerY * cameraScale;
@@ -261,6 +282,24 @@ function showMetaDrawer(name, preserveCamera = true) {
         cameraY = work.clientHeight / 2 - META_TOP_INSET - centerY * cameraScale;
         applyCamera();
     });
+}
+function showMetaDrawer(name, preserveCamera = true) {
+    const work = $('meta-work');
+    if (name === 'inspector') {
+        setMetaDrawers({
+            left: isDesktopWorkbench() ? work.classList.contains('has-left-drawer') : false,
+            right: true,
+        }, preserveCamera);
+        return;
+    }
+    if (name === 'library') {
+        setMetaDrawers({
+            left: true,
+            right: isDesktopWorkbench() ? work.classList.contains('has-right-drawer') : false,
+        }, preserveCamera);
+        return;
+    }
+    setMetaDrawers({ left: false, right: false }, preserveCamera);
 }
 function focusSelected() {
     if (!selected || !model)
@@ -311,7 +350,23 @@ function applySelectedLayerFocus() {
     redrawEdges();
 }
 function toggleMetaDrawer(name, id) {
-    showMetaDrawer($(id).classList.contains('hidden') ? name : null);
+    const opening = $(id).classList.contains('hidden');
+    const work = $('meta-work');
+    if (name === 'library') {
+        setMetaDrawers({
+            left: opening,
+            right: isDesktopWorkbench() ? work.classList.contains('has-right-drawer') : false,
+        });
+        return;
+    }
+    if (name === 'inspector') {
+        setMetaDrawers({
+            left: isDesktopWorkbench() ? work.classList.contains('has-left-drawer') : false,
+            right: opening,
+        });
+        return;
+    }
+    showMetaDrawer(opening ? name : null);
 }
 function fitByUser() {
     cameraInteraction++;
@@ -330,6 +385,8 @@ export async function openMeta(id, instance, notify, refresh) {
     selected = null;
     pending = null;
     focusIds = null;
+    paletteSearch = '';
+    paletteCategory = 'All';
     updateFocusControl();
     model = await request('meta/view', { id });
     $('meta-inspect-live').classList.toggle('hidden', !owner || !!model.unavailable);
@@ -343,7 +400,10 @@ export async function openMeta(id, instance, notify, refresh) {
     panGesture = null;
     $('meta-dialog').showModal();
     hideEdgeTooltip();
-    showMetaDrawer(model.unavailable ? 'library' : null, false);
+    setMetaDrawers({
+        left: isDesktopWorkbench() || !!model.unavailable,
+        right: false,
+    }, false);
     render(true);
     focusConnectionShortcut();
 }
@@ -785,6 +845,102 @@ function renderDiagnostics() {
         banner.append(line);
     }
 }
+function renderShapeStatus() {
+    const pill = document.getElementById('meta-shape-status');
+    if (!pill)
+        return;
+    const errors = (model?.diagnostics || []).filter(item => item.severity === 'error');
+    pill.textContent = errors.length
+        ? `${errors.length} shape ${errors.length === 1 ? 'error' : 'errors'}`
+        : 'shapes OK';
+    pill.classList.toggle('has-errors', errors.length > 0);
+}
+function renderBreadcrumbs() {
+    const nav = document.getElementById('meta-breadcrumbs');
+    if (!nav || !model)
+        return;
+    nav.replaceChildren();
+    nav.onpointerdown = ev => ev.stopPropagation();
+    const scope = String(model.scope || '');
+    const inGroup = scope.startsWith('group:');
+    const rootTab = (model.method_tabs || [])[0]?.name || 'forward';
+    const rootScope = 'method:' + rootTab;
+    const rootLabel = `${model.name || 'Model'} · ${inGroup ? rootTab : (scope.replace(/^method:/, '') || rootTab)}`;
+    if (inGroup) {
+        const backBtn = button(rootLabel, () => openScope(rootScope));
+        backBtn.className = 'meta-crumb-link';
+        backBtn.title = `Return to ${rootLabel}`;
+        const sep = el('span', 'meta-crumb-sep', '›');
+        sep.setAttribute('aria-hidden', 'true');
+        const groupId = scope.slice('group:'.length);
+        const groupDef = (model.groups || []).find(g => g.id === groupId);
+        const current = el('span', 'meta-crumb-current', scope);
+        if (groupDef?.name)
+            current.title = groupDef.name;
+        nav.append(backBtn, sep, current);
+    }
+    else {
+        nav.append(el('span', 'meta-crumb-current', rootLabel));
+    }
+}
+function renderCodePane() {
+    const pane = document.getElementById('meta-code-pane');
+    if (!pane)
+        return;
+    pane.replaceChildren();
+    const head = el('div', 'meta-code-pane-head');
+    const titleWrap = el('div', 'meta-code-pane-title');
+    const title = el('strong', '', 'PyTorch nn.Module');
+    const source = model?.generated_source || '';
+    const lines = source ? source.split('\n') : [];
+    const meta = el('span', 'meta-small', lines.length ? `${lines.length} lines` : 'Empty');
+    titleWrap.append(title, meta);
+    const copyBtn = button('Copy code', async () => {
+        if (!source)
+            return;
+        try {
+            await navigator.clipboard.writeText(source);
+            copyBtn.textContent = 'Copied';
+        }
+        catch {
+            const fallback = document.createElement('textarea');
+            fallback.value = source;
+            fallback.style.position = 'fixed';
+            fallback.style.opacity = '0';
+            document.body.append(fallback);
+            fallback.select();
+            const copied = document.execCommand('copy');
+            fallback.remove();
+            copyBtn.textContent = copied ? 'Copied' : 'Copy failed';
+        }
+        setTimeout(() => {
+            if (copyBtn.isConnected)
+                copyBtn.textContent = 'Copy code';
+        }, 1600);
+    }, !source);
+    copyBtn.id = 'meta-code-pane-copy';
+    copyBtn.className = 'meta-code-copy-btn';
+    head.append(titleWrap, copyBtn);
+    const body = el('div', 'meta-code-pane-body');
+    if (!source) {
+        body.append(el('p', 'meta-small meta-code-empty', 'No generated PyTorch source yet.'));
+    }
+    else {
+        const list = el('div', 'meta-code-lines');
+        list.setAttribute('role', 'region');
+        list.setAttribute('aria-label', 'Generated nn.Module source');
+        for (let i = 0; i < lines.length; i++) {
+            const row = el('div', 'meta-code-line');
+            const ln = el('span', 'meta-code-ln', String(i + 1));
+            ln.setAttribute('aria-hidden', 'true');
+            const src = el('span', 'meta-code-src', lines[i] || ' ');
+            row.append(ln, src);
+            list.append(row);
+        }
+        body.append(list);
+    }
+    pane.append(head, body);
+}
 function renderFamilyLegend() {
     const legend = el('div', 'meta-family-legend');
     legend.setAttribute('aria-label', 'Layer families');
@@ -808,7 +964,11 @@ function render(fit = false) {
     $('meta-group-shortcut').classList.add('hidden');
     $('meta-title').textContent = model.name + ' · ' + model.scope;
     $('meta-error').textContent = '';
+    renderShapeStatus();
     renderDiagnostics();
+    renderBreadcrumbs();
+    renderCodePane();
+    syncCodePaneVisibility($('meta-work').classList.contains('has-right-drawer'));
     if (model.unavailable) {
         left.append(el('p', '', 'Addon unavailable. State retained.'));
         return;
@@ -888,20 +1048,61 @@ function render(fit = false) {
     left.append(tabs, layerPanel, parameterPanel);
     layerPanel.append(el('h4', 'meta-palette-heading', 'Add a layer'));
     const search = el('input');
-    search.placeholder = 'Filter layers';
-    search.setAttribute('aria-label', 'Filter layers');
-    layerPanel.append(search);
+    search.id = 'meta-search';
+    search.type = 'search';
+    search.value = paletteSearch;
+    search.placeholder = 'Search components…';
+    search.setAttribute('aria-label', 'Search components');
+    const catTabs = el('div', 'meta-category-tabs');
+    catTabs.setAttribute('role', 'tablist');
+    catTabs.setAttribute('aria-label', 'Component categories');
+    const catButtons = new Map();
+    for (const cat of META_PALETTE_CATEGORIES) {
+        const b = button(cat.label, () => {
+            paletteCategory = cat.id;
+            for (const [id, btn] of catButtons)
+                btn.setAttribute('aria-selected', String(id === paletteCategory));
+            renderPalette();
+        });
+        b.setAttribute('role', 'tab');
+        b.setAttribute('aria-selected', String(cat.id === paletteCategory));
+        catButtons.set(cat.id, b);
+        catTabs.append(b);
+    }
+    layerPanel.append(search, catTabs);
     const palette = el('div', 'meta-palette');
+    function makePaletteChip(label, family, onClick) {
+        const chip = el('button', 'meta-palette-chip');
+        chip.type = 'button';
+        const dot = el('span', 'meta-chip-dot');
+        dot.dataset.family = family;
+        dot.setAttribute('aria-hidden', 'true');
+        const name = el('span', 'meta-chip-name', label);
+        chip.append(dot, name);
+        chip.onclick = onClick;
+        return chip;
+    }
     function renderPalette() {
         palette.replaceChildren();
+        const query = paletteSearch.trim().toLowerCase();
         const items = [];
         for (const item of model.palette || []) {
-            if (!item.kind.toLowerCase().includes(search.value.toLowerCase()))
+            if (paletteCategory !== 'All' && paletteItemCategory(item.kind) !== paletteCategory)
                 continue;
-            items.push(button(item.kind, () => intent('add_element', { kind: item.kind })));
+            if (query && !item.kind.toLowerCase().includes(query))
+                continue;
+            items.push(makePaletteChip(item.kind, metaFamily(item.kind), () => intent('add_element', { kind: item.kind })));
         }
         for (const g of model.group_templates || []) {
-            items.push(button('Group · ' + g.name, () => intent('add_group_instance', { group_id: g.id })));
+            if (paletteCategory !== 'All' && paletteCategory !== 'Blocks')
+                continue;
+            if (query && !g.name.toLowerCase().includes(query) && !'group'.includes(query))
+                continue;
+            items.push(makePaletteChip('Group · ' + g.name, 'composite', () => intent('add_group_instance', { group_id: g.id })));
+        }
+        if (!items.length) {
+            palette.append(el('p', 'meta-small', 'No matching components.'));
+            return;
         }
         for (let index = 0; index < items.length; index += 2) {
             const row = el('div', 'meta-palette-row');
@@ -910,7 +1111,10 @@ function render(fit = false) {
             palette.append(row);
         }
     }
-    search.oninput = renderPalette;
+    search.oninput = () => {
+        paletteSearch = search.value;
+        renderPalette();
+    };
     renderPalette();
     layerPanel.append(
         palette,
@@ -1278,7 +1482,7 @@ $('meta-zoom-in').onclick = () => setCameraScale(cameraScale * 1.2);
 
 const metaWork = $('meta-work');
 metaWork.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || event.target.closest('.meta-layer, #meta-edges, .meta-left, .meta-right, .meta-toolbar, .meta-dock, .meta-skip-connections, .dialog-head'))
+    if (event.button !== 0 || event.target.closest('.meta-layer, #meta-edges, .meta-left, .meta-right, .meta-code-pane, .meta-breadcrumbs, .meta-toolbar, .meta-dock, .meta-skip-connections, .dialog-head'))
         return;
     panGesture = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, cameraX, cameraY };
     cameraInteraction++;
@@ -1303,6 +1507,7 @@ metaWork.addEventListener('pointerup', finishMetaPan);
 metaWork.addEventListener('pointercancel', finishMetaPan);
 
 window.addEventListener('resize', () => requestAnimationFrame(() => {
+    syncCodePaneVisibility($('meta-work').classList.contains('has-right-drawer'));
     reflowMetaLayout();
     fitLayers();
 }));
