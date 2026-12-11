@@ -31,6 +31,84 @@ const META_FAMILY_LABELS = [
 function metaFamily(kind) {
     return META_FAMILIES[kind] || 'operation';
 }
+const META_OP_SYMBOLS = { add: '+', multiply: '⊙', scale: '×' };
+const META_ACTIVATION_LABELS = { silu: 'σ · SiLU', gelu: 'GELU', relu: 'ReLU', softmax: 'Softmax' };
+function metaNodeType(element) {
+    if (element.group_id || element.kind === 'group_instance') return 'composite';
+    const kind = element.kind;
+    if (kind === 'input' || kind === 'output') return 'io';
+    if (kind === 'linear' || kind === 'matmul' || kind === 'embedding') return 'linear';
+    if (kind === 'norm' || kind === 'layernorm' || kind === 'rmsnorm' || kind === 'rms_norm') return 'norm';
+    if (kind === 'relu' || kind === 'gelu' || kind === 'silu' || kind === 'softmax') return 'activation';
+    if (kind === 'add' || kind === 'multiply' || kind === 'scale') return 'op';
+    return 'default';
+}
+function elementParam(element, key) {
+    if (element.params && element.params[key] !== undefined && element.params[key] !== null)
+        return element.params[key];
+    const found = (element.parameters || []).find(p => p.name === key);
+    return found ? found.value : undefined;
+}
+function layerDimsSummary(element) {
+    if (element.kind === 'linear') {
+        const inF = elementParam(element, 'in_features');
+        const outF = elementParam(element, 'out_features');
+        if (inF !== undefined && outF !== undefined) return `${inF} \u2192 ${outF}`;
+    }
+    else if (element.kind === 'embedding') {
+        const numE = elementParam(element, 'num_embeddings');
+        const dim = elementParam(element, 'embedding_dim');
+        if (numE !== undefined && dim !== undefined) return `${numE} \u00d7 ${dim}`;
+    }
+    else if (element.kind === 'norm' || element.kind === 'layernorm' || element.kind === 'rmsnorm' || element.kind === 'rms_norm') {
+        const ns = elementParam(element, 'normalized_shape');
+        if (ns !== undefined && ns !== null)
+            return 'd=' + (Array.isArray(ns) ? ns.join('\u00d7') : String(ns));
+    }
+    return '';
+}
+function computeParamCount(modelView) {
+    if (Number.isFinite(modelView?.total_parameters))
+        return modelView.total_parameters;
+    let total = 0;
+    for (const e of modelView?.elements || []) {
+        const repeat = Math.max(1, Number(e.repeat) || 1);
+        if (e.kind === 'linear') {
+            const inF = Number(elementParam(e, 'in_features'));
+            const outF = Number(elementParam(e, 'out_features'));
+            if (Number.isFinite(inF) && Number.isFinite(outF)) {
+                const hasBias = elementParam(e, 'bias') !== false;
+                total += repeat * (inF * outF + (hasBias ? outF : 0));
+            }
+        }
+        else if (e.kind === 'embedding') {
+            const numE = Number(elementParam(e, 'num_embeddings'));
+            const dim = Number(elementParam(e, 'embedding_dim'));
+            if (Number.isFinite(numE) && Number.isFinite(dim))
+                total += repeat * numE * dim;
+        }
+        else if (e.kind === 'norm' || e.kind === 'layernorm' || e.kind === 'rmsnorm' || e.kind === 'rms_norm') {
+            const ns = elementParam(e, 'normalized_shape');
+            const normSize = Array.isArray(ns)
+                ? ns.reduce((acc, v) => acc * (Number(v) || 1), 1)
+                : Number(ns);
+            if (Number.isFinite(normSize) && normSize > 0) {
+                const multiplier = (e.kind === 'layernorm' && elementParam(e, 'elementwise_affine') !== false) ? 2 : 1;
+                total += repeat * normSize * multiplier;
+            }
+        }
+    }
+    return total;
+}
+function formatParamCount(count) {
+    if (!Number.isFinite(count) || count <= 0)
+        return '0 params';
+    if (count >= 1e6)
+        return `${(count / 1e6).toFixed(2).replace(/\.?0+$/, '')}M params`;
+    if (count >= 1e3)
+        return `${(count / 1e3).toFixed(1).replace(/\.0$/, '')}K params`;
+    return `${Math.round(count)} params`;
+}
 // Short tensor shape: 2x4x8 with U+00D7 and no padding. A shape with an
 // unknown or empty dimension is not painted at all: no "?", no "None".
 function shapeDimsText(value) {
@@ -855,6 +933,14 @@ function renderShapeStatus() {
         : 'shapes OK';
     pill.classList.toggle('has-errors', errors.length > 0);
 }
+function renderParamCount() {
+    const pill = document.getElementById('meta-param-count');
+    if (!pill)
+        return;
+    const total = computeParamCount(model);
+    pill.textContent = formatParamCount(total);
+    pill.title = `${total.toLocaleString()} parameters in current scope`;
+}
 function renderBreadcrumbs() {
     const nav = document.getElementById('meta-breadcrumbs');
     if (!nav || !model)
@@ -965,6 +1051,7 @@ function render(fit = false) {
     $('meta-title').textContent = model.name + ' · ' + model.scope;
     $('meta-error').textContent = '';
     renderShapeStatus();
+    renderParamCount();
     renderDiagnostics();
     renderBreadcrumbs();
     renderCodePane();
@@ -1141,8 +1228,10 @@ function render(fit = false) {
             && upstreamKinds.includes('scale') && upstreamKinds.includes('transpose');
         card.classList.toggle('multi-input', sharesInputSide && joinsQueryAndKey);
         card.classList.toggle('focus-hidden', !!focusIds && !focusIds.has(e.id));
+        const nodeType = metaNodeType(e);
         card.dataset.family = e.group_id ? 'composite' : metaFamily(e.kind);
         card.dataset.kind = e.kind;
+        card.dataset.nodeType = nodeType;
         card.style.left = p.x + 'px';
         card.style.top = p.y + 'px';
         const head = el('div', 'layer-head');
@@ -1151,8 +1240,30 @@ function render(fit = false) {
         // words for assistive tech: nothing about it is drawn any more.
         const mark = el('span', 'role-mark sr-only');
         mark.append(icon('metablock'));
-        head.append(mark, el('span', 'layer-name', e.name));
-        head.title = e.kind;
+        if (nodeType === 'op') {
+            card.title = `${e.name} (${e.kind})`;
+            card.setAttribute('aria-label', e.name);
+            head.append(
+                mark,
+                el('span', 'layer-name sr-only', e.name),
+                el('span', 'meta-op-glyph', META_OP_SYMBOLS[e.kind] || e.kind),
+            );
+        }
+        else if (nodeType === 'io') {
+            head.append(
+                mark,
+                el('span', 'meta-io-arrow', e.kind === 'input' ? '\u2192' : '\u2190'),
+                el('span', 'layer-name', e.name),
+            );
+        }
+        else if (nodeType === 'activation') {
+            const label = META_ACTIVATION_LABELS[e.kind] || e.name;
+            head.append(mark, el('span', 'layer-name', label));
+        }
+        else {
+            head.append(mark, el('span', 'layer-name', e.name));
+        }
+        head.title = nodeType === 'op' || nodeType === 'activation' ? `${e.name} (${e.kind})` : e.kind;
         const repeat = Number(e.repeat);
         if (e.kind === 'group_instance' && repeat > 1) {
             const badge = el('span', 'meta-repeat-badge', '\u00d7' + repeat);
@@ -1172,8 +1283,18 @@ function render(fit = false) {
                 openScope('group:' + e.group_id);
             };
             head.append(open);
+            card.ondblclick = ev => {
+                ev.stopPropagation();
+                openScope('group:' + e.group_id);
+            };
         }
         card.append(head);
+        const dimsSummary = layerDimsSummary(e);
+        if (dimsSummary) {
+            const dimsEl = el('div', 'layer-dims', dimsSummary);
+            dimsEl.title = dimsSummary;
+            card.append(dimsEl);
+        }
         head.onpointerdown = ev => {
             if (ev.button !== 0)
                 return;
@@ -1246,7 +1367,7 @@ function render(fit = false) {
         }
         for (const [slot, { port }] of topInputs.entries()) {
             const socket = el('div', 'meta-top-socket');
-            socket.style.left = `calc(var(--card-width) * ${(slot + 1) / (topInputs.length + 1)})`;
+            socket.style.left = `${((slot + 1) / (topInputs.length + 1)) * 100}%`;
             socket.append(portName(port, 'Input'), portHandle(e, 'in', port));
             card.append(socket);
         }
