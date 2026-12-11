@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import keyword
@@ -197,11 +198,38 @@ class CrossEntropyOp(nn.Module):
 """.strip()
 
 
+def _validate_python_expr(expr: str, label: str, element_id: str | None) -> str:
+    cleaned = expr.strip()
+    if not cleaned:
+        raise PyTorchCompilationError(
+            (Diagnostic("pytorch_param_invalid", f"{label} must not be empty", element_id=element_id),)
+        )
+    try:
+        ast.parse(cleaned, mode="eval")
+    except SyntaxError as exc:
+        raise PyTorchCompilationError(
+            (
+                Diagnostic(
+                    "pytorch_param_invalid",
+                    f"invalid {label} {cleaned!r}: {exc.msg}",
+                    element_id=element_id,
+                ),
+            )
+        ) from exc
+    return cleaned
+
+
 def _module_expression(element: ElementRecord, by_id: Mapping[str, JsonScalar]) -> str:
     params = _resolved_params(element, by_id)
     kind = element.kind
-    if kind in {"input", "output"}:
+    if kind in {"input", "output", "custom_activation"}:
         return "nn.Identity()"
+    if kind == "custom_layer":
+        return _validate_python_expr(
+            str(params.get("init_code", "nn.Identity()")),
+            "custom_layer init_code",
+            element.id,
+        )
     if kind == "embedding":
         return f"nn.Embedding({params['num_embeddings']}, {params['embedding_dim']})"
     if kind == "linear":
@@ -386,6 +414,16 @@ def _emit_graph(
                     lines.append(
                         f"{indent}{output_var} = self.forward({', '.join(_identifier(item, 'input') for item in call_args)})"
                     )
+                elif element.kind == "custom_activation":
+                    params = _resolved_params(element, by_id)
+                    expression = _validate_python_expr(
+                        str(params.get("expression", "x * torch.sigmoid(x)")),
+                        "custom_activation expression",
+                        element.id,
+                    )
+                    input_var = args[0] if args else "x"
+                    rendered = re.sub(r"\bx\b", input_var, expression)
+                    lines.append(f"{indent}{output_var} = {rendered}")
                 else:
                     lines.append(
                         f"{indent}{output_var} = {(access or f'self.layers[{_quote(module_key)}]')}({', '.join(args)})"
@@ -774,6 +812,8 @@ def compile_model(
         import torch
 
         del torch
+    except PyTorchCompilationError:
+        raise
     except Exception as exc:  # noqa: BLE001 - generated-source defects become structured addon diagnostics
         diagnostic = Diagnostic(
             "pytorch_codegen_failed",
