@@ -1135,8 +1135,16 @@
     text-overflow: ellipsis;
 }
 
+#meta-dialog #meta-nodes .meta-layer {
+    user-select: none;
+}
+
 #meta-dialog #meta-work[data-zoom-tier="overview"] .meta-layer .port-name,
-#meta-dialog #meta-work[data-zoom-tier="overview"] .meta-layer .meta-port,
+#meta-dialog #meta-work[data-zoom-tier="overview"] .meta-layer .meta-port {
+    visibility: hidden;
+    pointer-events: none;
+}
+
 #meta-dialog #meta-work[data-zoom-tier="overview"] .meta-layer .meta-layer-detail,
 #meta-dialog #meta-work[data-zoom-tier="normal"] .meta-layer .meta-layer-detail {
     display: none;
