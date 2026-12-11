@@ -58,8 +58,9 @@ initiative hors périmètre.
 | polish UI | `bd8eb9f` | flèches SVG dans le dock MetaBlock, icône `arrow` pour `.node-open`, `Skip to connections` masqué hors focus clavier |
 | comparaison | `fc6f876` | clic sur `×n · durée · changed` déplie/replie le résultat du run précédent (`/api/snapshot`) |
 | contrôles affichables | `ca63ca6` | `from graphimo_web.controls import slider` affiché dans les sorties du bloc, valeur lue en aval sans relancer le bloc déclarant |
+| Torch Canvas + ByHand | `9957e84`, `505f505`, `7688fda`, `b8bc621` | workbench 3 volets avec code PyTorch en direct, nœuds typés compacts + `params` + `shapes OK`, couches & non-linéarités personnalisées (`custom_layer` / `custom_activation`), zoom sémantique ByHand (`overview`/`normal`/`detail`) & breadcrumbs |
 
-Gate verte : `136 passed, 7 skipped, 0 failed`.
+Gate verte : `142 passed, 7 skipped, 0 failed`.
 
 ## Tâches, par ordre de priorité
 
