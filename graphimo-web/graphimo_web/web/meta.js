@@ -723,7 +723,7 @@ function portName(port, direction) {
     return label;
 }
 function portHandle(e, kind, port) {
-    const handle = el('button', 'handle ' + kind + (pending?.id === e.id && pending?.port === port.name ? ' pending' : ''));
+    const handle = el('button', 'handle meta-port ' + kind + (pending?.id === e.id && pending?.port === port.name ? ' pending' : ''));
     handle.id = portId(e.id, kind, port.name);
     handle.title = `${kind} ${port.name}`;
     handle.setAttribute('aria-label', handle.title);
@@ -844,7 +844,7 @@ function redrawEdges() {
         const ax = (ar.x + ar.width / 2 - wr.x) / cameraScale, ay = (ar.y + ar.height / 2 - wr.y) / cameraScale;
         const bx = (br.x + br.width / 2 - wr.x) / cameraScale, by = (br.y + br.height / 2 - wr.y) / cameraScale;
         const obstacles = cards.filter(card => card.id !== e.source.element_id && card.id !== e.target.element_id);
-        const route = routeWireAroundBoxes(ax, ay, bx, by, obstacles, 8 / cameraScale, usedLanes, usedPaths);
+        const route = routeWireAroundBoxes(ax, ay, bx, by, obstacles, 5.5 / cameraScale, usedLanes, usedPaths);
         const {curve: d, arrow, lane} = route;
         const relatedToSelection = selected === e.source.element_id || selected === e.target.element_id;
         const focusTone = selected ? (relatedToSelection ? ' related' : ' unrelated') : '';
@@ -865,15 +865,15 @@ function redrawEdges() {
         const edgeLayer = quiet ? residualEdges : mainEdges;
         const edgeDescription = `${e.source.element_id}.${e.source.port} → ${e.target.element_id}.${e.target.port}`;
         const halo = edgePath(edgeLayer, d, 'edge-halo' + (tone ? ` ${tone}` : '') + focusTone);
-        halo.style.strokeWidth = `${(relatedToSelection ? 7 : fanOut ? 0.75 : residual ? 1.5 : 2.4) / cameraScale}px`;
+        halo.style.strokeWidth = `${(relatedToSelection ? 5 : 4) / cameraScale}px`;
         const wire = edgePath(edgeLayer, d, 'meta-wire' + (tone ? ` ${tone}` : '') + focusTone);
         wire.dataset.edgeId = e.id;
         wire.dataset.source = `${e.source.element_id}.${e.source.port}`;
         wire.dataset.target = `${e.target.element_id}.${e.target.port}`;
         wire.setAttribute('aria-label', edgeDescription);
-        wire.style.strokeWidth = `${(relatedToSelection ? 3.1 : quiet ? 0.65 : 1.0) / cameraScale}px`;
+        wire.style.strokeWidth = `${(relatedToSelection ? 1.8 : quiet ? 1.1 : 1.25) / cameraScale}px`;
         const head = edgePath(edgeLayer, arrow, 'meta-arrow' + (tone ? ` ${tone}` : '') + focusTone);
-        head.style.strokeWidth = `${(relatedToSelection ? 2.8 : quiet ? 1.3 : 1.8) / cameraScale}px`;
+        head.style.strokeWidth = `${(relatedToSelection ? 1.8 : 1.25) / cameraScale}px`;
         // The shape the wire carries is written at its midpoint, in the same
         // small monospace as the cards. Below 60% zoom it is dropped instead of
         // soiling the graph with unreadable text.
@@ -1132,6 +1132,77 @@ function filterModelSource(source, showHelpers) {
         kept.pop();
     return kept.join('\n');
 }
+function elementCodeMatchers(element) {
+    if (!element)
+        return null;
+    const tokens = new Set();
+    if (element.name) {
+        tokens.add(`__${element.name}`);
+        tokens.add(`v_${element.name}`);
+        tokens.add(element.name);
+    }
+    if (element.id)
+        tokens.add(element.id);
+    if (!tokens.size)
+        return null;
+    const escaped = [...tokens].map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    return new RegExp(`(?:^|[^A-Za-z0-9_])(?:${escaped.join('|')})(?:$|[^A-Za-z0-9_])`);
+}
+function elementsForCodeLine(lineText) {
+    if (!lineText || !model?.elements?.length)
+        return [];
+    const primary = [];
+    const secondary = [];
+    for (const element of model.elements) {
+        const re = elementCodeMatchers(element);
+        if (!re || !re.test(lineText))
+            continue;
+        const primaryTokens = [];
+        if (element.name) {
+            primaryTokens.push(`self.__${element.name}`, `self.${element.name}`, `v_${element.name} =`);
+        }
+        if (element.id) {
+            primaryTokens.push(`self.__${element.id}`, `self.${element.id}`, `v_${element.id} =`, element.id);
+        }
+        const isPrimary = primaryTokens.some(tok => lineText.includes(tok));
+        if (isPrimary)
+            primary.push(element.id);
+        else
+            secondary.push(element.id);
+    }
+    return primary.length ? primary : secondary;
+}
+function highlightCodeForElement(elementId) {
+    const pane = document.getElementById('meta-code-pane');
+    if (!pane)
+        return;
+    const rows = pane.querySelectorAll('.meta-code-line');
+    for (const row of rows)
+        row.classList.remove('is-highlighted');
+    const element = (model?.elements || []).find(item => item.id === elementId);
+    const re = elementCodeMatchers(element);
+    if (!re)
+        return;
+    let firstMatch = null;
+    for (const row of rows) {
+        const text = row.dataset.codeLine ?? row.textContent ?? '';
+        if (re.test(text)) {
+            row.classList.add('is-highlighted');
+            if (!firstMatch)
+                firstMatch = row;
+        }
+    }
+    if (firstMatch && typeof firstMatch.scrollIntoView === 'function')
+        firstMatch.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function setCodeHoveredElements(ids) {
+    const idSet = new Set(ids);
+    const nodes = $('meta-nodes');
+    if (!nodes)
+        return;
+    for (const card of nodes.children)
+        card.classList.toggle('is-code-hovered', idSet.has(card.dataset.element));
+}
 function renderCodePane() {
     const pane = document.getElementById('meta-code-pane');
     if (!pane)
@@ -1189,18 +1260,26 @@ function renderCodePane() {
         const list = el('div', 'meta-code-lines');
         list.setAttribute('role', 'region');
         list.setAttribute('aria-label', 'Generated nn.Module source');
+        list.addEventListener('pointerleave', () => setCodeHoveredElements([]));
         for (let i = 0; i < lines.length; i++) {
+            const lineText = lines[i];
             const row = el('div', 'meta-code-line');
+            row.dataset.codeLine = lineText;
             const ln = el('span', 'meta-code-ln', String(i + 1));
             ln.setAttribute('aria-hidden', 'true');
             const src = el('span', 'meta-code-src');
-            highlightPythonLine(lines[i], src);
+            highlightPythonLine(lineText, src);
             row.append(ln, src);
+            const syncHover = () => setCodeHoveredElements(elementsForCodeLine(lineText));
+            row.addEventListener('pointerenter', syncHover);
+            row.addEventListener('click', syncHover);
             list.append(row);
         }
         body.append(list);
     }
     pane.append(head, body);
+    if (selected)
+        highlightCodeForElement(selected);
 }
 function renderFamilyLegend() {
     const legend = el('div', 'meta-family-legend');
@@ -1534,6 +1613,7 @@ function render(fit = false) {
                 c.classList.toggle('active', c.dataset.element === selected);
             redrawEdges();
             renderInspector(right);
+            highlightCodeForElement(selected);
             showMetaDrawer('inspector');
         };
         const topInputs = [], bottomOutputs = [];
