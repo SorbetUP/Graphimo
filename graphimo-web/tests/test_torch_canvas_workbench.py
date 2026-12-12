@@ -228,6 +228,17 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             expect(linear_card.locator('.meta-layer-detail')).to_be_visible()
             expect(linear_card.locator('.meta-layer-detail')).to_contain_text('params')
 
+            # 8. Bidirectional Code <-> Diagram highlighting.
+            linear_card.click()
+            highlighted_lines = code_pane.locator('.meta-code-line.is-highlighted')
+            expect(highlighted_lines.first).to_be_attached()
+            page.locator('#meta-inspector').click()
+            expect(code_pane).to_be_visible()
+            expect(highlighted_lines.first).to_be_visible()
+            highlighted_lines.first.hover()
+            expect(page.locator('.meta-layer.is-code-hovered').first).to_be_visible()
+            assert linear_card.evaluate('el => el.classList.contains("is-code-hovered")')
+
             page.set_viewport_size({'width': 800, 'height': 900})
             expect(page.locator('#meta-code-pane')).to_be_hidden()
             page.locator('#meta-code-toggle').click()
