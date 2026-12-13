@@ -871,9 +871,9 @@ function redrawEdges() {
         wire.dataset.source = `${e.source.element_id}.${e.source.port}`;
         wire.dataset.target = `${e.target.element_id}.${e.target.port}`;
         wire.setAttribute('aria-label', edgeDescription);
-        wire.style.strokeWidth = `${(relatedToSelection ? 1.8 : quiet ? 1.1 : 1.25) / cameraScale}px`;
+        wire.style.strokeWidth = `${(relatedToSelection ? 1.8 : quiet ? 1.2 : 1.4) / cameraScale}px`;
         const head = edgePath(edgeLayer, arrow, 'meta-arrow' + (tone ? ` ${tone}` : '') + focusTone);
-        head.style.strokeWidth = `${(relatedToSelection ? 1.8 : 1.25) / cameraScale}px`;
+        head.style.strokeWidth = `${(relatedToSelection ? 1.8 : 1.4) / cameraScale}px`;
         // The shape the wire carries is written at its midpoint, in the same
         // small monospace as the cards. Below 60% zoom it is dropped instead of
         // soiling the graph with unreadable text.

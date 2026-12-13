@@ -321,10 +321,10 @@
 }
 
 #meta-edges path {
-    stroke: #8e8d9e;
-    stroke-width: 1.25;
+    stroke: var(--bh-muted, #737373);
+    stroke-width: 1.4;
     fill: none;
-    opacity: .85;
+    opacity: 1;
     pointer-events: none;
     transition: opacity .12s ease, stroke .12s ease;
 }
@@ -335,23 +335,23 @@
 }
 
 #meta-edges path.meta-arrow {
-    stroke: #8e8d9e;
-    stroke-width: 1.25;
-    opacity: .9;
+    stroke: var(--bh-muted, #737373);
+    stroke-width: 1.4;
+    opacity: 1;
     stroke-linecap: round;
     stroke-linejoin: round;
 }
 
 #meta-edges path.meta-wire.residual {
-    stroke: #a5a4b3;
-    stroke-width: 1.1;
+    stroke: var(--bh-muted, #737373);
+    stroke-width: 1.2;
     stroke-dasharray: 4 4;
-    opacity: .65;
+    opacity: .75;
 }
 
 #meta-edges path.meta-arrow.residual {
-    stroke: #a5a4b3;
-    opacity: .72;
+    stroke: var(--bh-muted, #737373);
+    opacity: .8;
 }
 
 #meta-edges path.edge-halo.residual {
@@ -359,14 +359,14 @@
 }
 
 #meta-edges path.meta-wire.fanout {
-    stroke: #8e8d9e;
+    stroke: var(--bh-muted, #737373);
     stroke-dasharray: 3 3;
-    opacity: .7;
+    opacity: .8;
 }
 
 #meta-edges path.meta-arrow.fanout {
-    stroke: #8e8d9e;
-    opacity: .75;
+    stroke: var(--bh-muted, #737373);
+    opacity: .85;
 }
 
 #meta-edges path.edge-halo.fanout {
@@ -383,13 +383,13 @@
 }
 
 #meta-edges path.edge-halo.related {
-    stroke: color-mix(in srgb, var(--primary) 16%, transparent);
+    stroke: color-mix(in srgb, var(--bh-act, #2f6fd6) 14%, transparent);
     opacity: 1;
 }
 
 #meta-edges path.meta-wire.related,
 #meta-edges path.meta-arrow.related {
-    stroke: var(--primary);
+    stroke: var(--bh-act, #2f6fd6);
     opacity: 1;
 }
 
@@ -400,14 +400,14 @@
 }
 
 #meta-edges path.edge-halo.hovered {
-    stroke: color-mix(in srgb, var(--primary) 18%, transparent);
+    stroke: color-mix(in srgb, var(--bh-fg, #0b0b0b) 12%, transparent);
     opacity: 1;
 }
 
 #meta-edges path.meta-wire.hovered,
 #meta-edges path.meta-arrow.hovered {
     opacity: 1;
-    stroke: var(--primary);
+    stroke: var(--bh-fg, #0b0b0b);
 }
 
 #meta-edges path.edge-hit {
@@ -428,8 +428,8 @@
 /* The tensor shape travels on the wire, in the same monospace as the cards.
    It is skipped below 60% zoom: at that size it would only soil the graph. */
 #meta-edges text.meta-edge-shape {
-    fill: var(--muted);
-    stroke: var(--bg);
+    fill: var(--bh-muted, var(--muted));
+    stroke: var(--bh-surface, var(--bg));
     paint-order: stroke;
     stroke-linejoin: round;
     font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -763,42 +763,171 @@
 
 /* Torch Canvas + ByHand 3-pane workbench */
 #meta-dialog {
-    --panel: var(--surface);
-    --code-bg: color-mix(in srgb, var(--surface) 88%, var(--bg));
-    --sel: var(--primary);
-    --hl: #fff4c7;
-    --tok-kw: #7a3eb1;
-    --tok-com: #8f8ea0;
-    --tok-str: #2f7d4f;
-    --tok-num: #b4541a;
-    --tok-cls: #2153a8;
+    --bh-bg: #fff;
+    --bh-surface: #fff;
+    --bh-fg: #0b0b0b;
+    --bh-muted: #737373;
+    --bh-line: #e5e5e5;
+    --bh-line-soft: #f0f0f0;
+    --bh-rule: #cfcfcf;
+    --bh-op: #f5f5f5;
+    --bh-hover: #f5f5f5;
+    --bh-hot: #ececec;
+    --bh-hot-line: #bdbdbd;
+    --bh-accent: #ffc83d;
+    --bh-accent-soft: #fff3c4;
+    --bh-accent-ink: #8a5a00;
+    --bh-on-accent: #0b0b0b;
+    --bh-on-fg: #fff;
+    --bh-pane-head: #fafafa;
+    --bh-fam-group: #fafafa;
+    --bh-fam-embedding: #c4466a;
+    --bh-fam-embedding-soft: #fcdde3;
+    --bh-fam-attention: #7c4dba;
+    --bh-fam-attention-soft: #ece4f7;
+    --bh-fam-norm: #9a958a;
+    --bh-fam-norm-soft: transparent;
+    --bh-fam-ff: #2f7fb5;
+    --bh-fam-ff-soft: #d3eaf7;
+    --bh-fam-conv: #4c8a34;
+    --bh-fam-conv-soft: #e4f2dc;
+    --bh-fam-recurrent: #8a5a3c;
+    --bh-fam-recurrent-soft: #f0e5dd;
+    --bh-fam-output: #23877b;
+    --bh-fam-output-soft: #d4efe9;
+    --bh-fam-structure: #7a7a7a;
+    --bh-fam-structure-soft: #ececec;
+    --bh-fam-router: #d0661f;
+    --bh-fam-router-soft: #fbe9dc;
+    --bh-carry: #0b0b0b;
+    --bh-weight: #b97a74;
+    --bh-error: #d93025;
+    --bh-error-soft: #fdeceb;
+    --bh-added: #2e9e5b;
+    --bh-added-soft: #e8f6ee;
+    --bh-act: #2f6fd6;
+    --bh-act-ink: #1f5bb8;
+    --bh-act-soft: #dbe7fb;
+    --bh-ghost: #b8b8b8;
+    --bh-sans: "IBM Plex Sans", system-ui, -apple-system, 'Segoe UI', Inter, sans-serif;
+    --bh-mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+    --panel: var(--bh-pane-head);
+    --code-bg: var(--bh-surface);
+    --sel: var(--bh-fg);
+    --hl: var(--bh-accent-soft);
+    --tok-com: var(--bh-muted);
+    --tok-kw: var(--bh-accent-ink);
+    --tok-str: var(--bh-weight);
+    --tok-num: var(--bh-fg);
+    --tok-cls: var(--bh-act-ink);
     width: 100vw;
     height: 100vh;
     margin: 0;
     padding: 0;
     border: 0;
     border-radius: 0;
-    background: var(--bg);
+    background: var(--bh-bg);
+    color: var(--bh-fg);
     overflow: hidden;
 }
 
 :root[data-theme=dark] #meta-dialog {
-    --hl: rgba(245, 196, 81, 0.22);
-    --tok-kw: #c792ea;
-    --tok-com: #8f8ea0;
-    --tok-str: #a5e844;
-    --tok-num: #f78c6c;
-    --tok-cls: #82aaff;
+    --bh-bg: #141418;
+    --bh-surface: #141418;
+    --bh-fg: #f2f2f5;
+    --bh-muted: #9a9aa6;
+    --bh-line: #2a2a32;
+    --bh-line-soft: #222229;
+    --bh-rule: #34343e;
+    --bh-op: #1d1d24;
+    --bh-hover: #1f1f27;
+    --bh-hot: #262630;
+    --bh-hot-line: #4d4d5c;
+    --bh-accent: #f5c451;
+    --bh-accent-soft: rgba(245, 196, 81, 0.22);
+    --bh-accent-ink: #f5c451;
+    --bh-on-accent: #0b0b0b;
+    --bh-on-fg: #141418;
+    --bh-pane-head: #19191f;
+    --bh-fam-group: #19191f;
+    --bh-fam-embedding: #e06c8e;
+    --bh-fam-embedding-soft: rgba(196, 70, 106, 0.22);
+    --bh-fam-attention: #9f75dc;
+    --bh-fam-attention-soft: rgba(124, 77, 186, 0.22);
+    --bh-fam-norm: #9a958a;
+    --bh-fam-norm-soft: transparent;
+    --bh-fam-ff: #5ca6d6;
+    --bh-fam-ff-soft: rgba(47, 127, 181, 0.22);
+    --bh-fam-conv: #71b558;
+    --bh-fam-conv-soft: rgba(76, 138, 52, 0.22);
+    --bh-fam-recurrent: #b58365;
+    --bh-fam-recurrent-soft: rgba(138, 90, 60, 0.22);
+    --bh-fam-output: #4eb5a8;
+    --bh-fam-output-soft: rgba(35, 135, 123, 0.22);
+    --bh-fam-structure: #9a9aa6;
+    --bh-fam-structure-soft: rgba(122, 122, 122, 0.2);
+    --bh-fam-router: #ea8845;
+    --bh-fam-router-soft: rgba(208, 102, 31, 0.22);
+    --bh-carry: #f2f2f5;
+    --bh-weight: #d99c96;
+    --bh-error: #f26b63;
+    --bh-error-soft: rgba(217, 48, 37, 0.2);
+    --bh-added: #52c27d;
+    --bh-added-soft: rgba(46, 158, 91, 0.2);
+    --bh-act: #6398eb;
+    --bh-act-ink: #82aaff;
+    --bh-act-soft: rgba(47, 111, 214, 0.22);
+    --bh-ghost: #555562;
 }
 
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme=light]) #meta-dialog {
-        --hl: rgba(245, 196, 81, 0.22);
-        --tok-kw: #c792ea;
-        --tok-com: #8f8ea0;
-        --tok-str: #a5e844;
-        --tok-num: #f78c6c;
-        --tok-cls: #82aaff;
+        --bh-bg: #141418;
+        --bh-surface: #141418;
+        --bh-fg: #f2f2f5;
+        --bh-muted: #9a9aa6;
+        --bh-line: #2a2a32;
+        --bh-line-soft: #222229;
+        --bh-rule: #34343e;
+        --bh-op: #1d1d24;
+        --bh-hover: #1f1f27;
+        --bh-hot: #262630;
+        --bh-hot-line: #4d4d5c;
+        --bh-accent: #f5c451;
+        --bh-accent-soft: rgba(245, 196, 81, 0.22);
+        --bh-accent-ink: #f5c451;
+        --bh-on-accent: #0b0b0b;
+        --bh-on-fg: #141418;
+        --bh-pane-head: #19191f;
+        --bh-fam-group: #19191f;
+        --bh-fam-embedding: #e06c8e;
+        --bh-fam-embedding-soft: rgba(196, 70, 106, 0.22);
+        --bh-fam-attention: #9f75dc;
+        --bh-fam-attention-soft: rgba(124, 77, 186, 0.22);
+        --bh-fam-norm: #9a958a;
+        --bh-fam-norm-soft: transparent;
+        --bh-fam-ff: #5ca6d6;
+        --bh-fam-ff-soft: rgba(47, 127, 181, 0.22);
+        --bh-fam-conv: #71b558;
+        --bh-fam-conv-soft: rgba(76, 138, 52, 0.22);
+        --bh-fam-recurrent: #b58365;
+        --bh-fam-recurrent-soft: rgba(138, 90, 60, 0.22);
+        --bh-fam-output: #4eb5a8;
+        --bh-fam-output-soft: rgba(35, 135, 123, 0.22);
+        --bh-fam-structure: #9a9aa6;
+        --bh-fam-structure-soft: rgba(122, 122, 122, 0.2);
+        --bh-fam-router: #ea8845;
+        --bh-fam-router-soft: rgba(208, 102, 31, 0.22);
+        --bh-carry: #f2f2f5;
+        --bh-weight: #d99c96;
+        --bh-error: #f26b63;
+        --bh-error-soft: rgba(217, 48, 37, 0.2);
+        --bh-added: #52c27d;
+        --bh-added-soft: rgba(46, 158, 91, 0.2);
+        --bh-act: #6398eb;
+        --bh-act-ink: #82aaff;
+        --bh-act-soft: rgba(47, 111, 214, 0.22);
+        --bh-ghost: #555562;
     }
 }
 
@@ -814,8 +943,8 @@
     justify-content: space-between;
     gap: 10px;
     padding: 0 12px;
-    background: var(--panel);
-    border-bottom: 1px solid var(--line);
+    background: var(--bh-pane-head);
+    border-bottom: 1px solid var(--bh-line);
     border-radius: 0;
     pointer-events: auto;
 }
@@ -839,10 +968,10 @@
     z-index: 3;
     padding: 10px 12px;
     border: 0;
-    border-right: 1px solid var(--line);
+    border-right: 1px solid var(--bh-line);
     border-radius: 0;
     box-shadow: none;
-    background: var(--panel);
+    background: var(--bh-pane-head);
     backdrop-filter: none;
     overflow-y: auto;
     overflow-x: hidden;
@@ -850,7 +979,7 @@
 
 #meta-dialog .meta-left-tabs {
     top: -10px;
-    background: var(--panel);
+    background: var(--bh-pane-head);
     backdrop-filter: none;
 }
 
@@ -862,21 +991,7 @@
     right: 0;
     padding-top: 60px;
     padding-bottom: 60px;
-    background-color: #fbfbfd;
-    background-image: radial-gradient(rgba(20, 20, 28, 0.09) 1px, transparent 1px);
-    background-size: 24px 24px;
-}
-
-:root[data-theme=dark] #meta-dialog .meta-work {
-    background-color: #141418;
-    background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
-}
-
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme=light]) #meta-dialog .meta-work {
-        background-color: #141418;
-        background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
-    }
+    background: var(--bh-surface);
 }
 
 #meta-dialog .meta-work.has-left-drawer {
@@ -897,11 +1012,11 @@
     align-items: center;
     gap: 6px;
     padding: 4px 10px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--bh-line);
     border-radius: 999px;
-    background: var(--panel);
+    background: var(--bh-pane-head);
     font-size: 11px;
-    color: var(--muted);
+    color: var(--bh-muted);
     pointer-events: auto;
     max-width: calc(100% - 24px);
     overflow: hidden;
@@ -913,7 +1028,7 @@
     background: transparent;
     padding: 0;
     margin: 0;
-    color: var(--primary);
+    color: var(--bh-act-ink);
     font-size: 11px;
     font-weight: 500;
     cursor: pointer;
@@ -926,11 +1041,11 @@
 }
 
 #meta-dialog .meta-crumb-sep {
-    color: var(--muted);
+    color: var(--bh-muted);
 }
 
 #meta-dialog .meta-crumb-current {
-    color: var(--ink);
+    color: var(--bh-fg);
     font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -949,9 +1064,9 @@
     margin: 0;
     padding: 3px 8px;
     border-radius: 999px;
-    border: 1px solid var(--line);
-    background: transparent;
-    color: var(--muted);
+    border: 1px solid var(--bh-line);
+    background: var(--bh-surface);
+    color: var(--bh-muted);
     font-size: 10.5px;
     line-height: 1.3;
     text-align: center;
@@ -959,9 +1074,9 @@
 }
 
 #meta-dialog .meta-category-tabs button[aria-selected="true"] {
-    border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
-    background: var(--primary-soft);
-    color: var(--primary);
+    border-color: var(--bh-act);
+    background: var(--bh-act-soft);
+    color: var(--bh-act-ink);
     font-weight: 600;
 }
 
@@ -976,20 +1091,21 @@
     width: 100%;
     min-width: 0;
     margin: 0;
-    padding: 5px 6px;
-    border-radius: var(--radius);
-    border: 1px dashed color-mix(in srgb, var(--primary) 45%, var(--line));
-    background: var(--surface);
-    color: var(--primary);
+    padding: 5px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--bh-line);
+    background: var(--bh-surface);
+    color: var(--bh-fg);
     font-size: 10.5px;
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1.25;
     text-align: center;
     cursor: pointer;
 }
 
 #meta-dialog .meta-custom-add-btn:hover {
-    background: var(--primary-soft);
+    background: var(--bh-hover);
+    border-color: var(--bh-hot-line);
 }
 
 #meta-dialog .meta-left .meta-palette {
@@ -1000,12 +1116,13 @@
 /* Torch-Canvas-style typed layer nodes (ByHand paper-figure boxes) */
 #meta-dialog .meta-layer {
     padding-bottom: 8px;
-    border-radius: 6px;
+    border-radius: 8px;
     box-shadow: none;
-    background-color: var(--surface);
+    background-color: var(--bh-surface);
     background-image: none;
-    border: 1px solid var(--line);
-    transition: border-color .12s ease, box-shadow .12s ease, background-color .12s ease;
+    border: 1px solid var(--bh-line);
+    color: var(--bh-fg);
+    transition: border-color .12s ease, background-color .12s ease;
 }
 
 #meta-dialog .meta-layer .layer-head {
@@ -1013,21 +1130,22 @@
     min-height: 32px;
     padding: 7px 11px 4px;
     gap: 6px;
-    border-radius: 5px 5px 0 0;
+    border-radius: 7px 7px 0 0;
 }
 
 #meta-dialog .meta-layer .layer-name,
 #meta-dialog .meta-layer .meta-layer-title {
-    font-family: "IBM Plex Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: var(--bh-sans);
     font-size: 12px;
     font-weight: 500;
     line-height: 1.3;
+    color: var(--bh-fg);
 }
 
 #meta-dialog .meta-layer .layer-dims {
     padding: 0 11px 4px;
-    font: 500 10.5px/1.3 ui-monospace, SFMono-Regular, Consolas, monospace;
-    color: var(--muted);
+    font: 500 10.5px/1.3 var(--bh-mono);
+    color: var(--bh-muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1038,8 +1156,8 @@
     width: 6px;
     height: 6px;
     border-width: 1px;
-    border-color: #8e8d9e;
-    background: var(--surface);
+    border-color: var(--bh-muted);
+    background: var(--bh-surface);
     transition: transform .12s ease, border-color .12s ease, background-color .12s ease;
 }
 
@@ -1066,16 +1184,16 @@
 }
 
 #meta-dialog .meta-layer .handle.in.bound {
-    border-color: #8e8d9e;
-    background: #8e8d9e;
+    border-color: var(--bh-muted);
+    background: var(--bh-muted);
 }
 
 #meta-dialog .meta-layer:hover .handle,
 #meta-dialog .meta-layer.active .handle,
 #meta-dialog .meta-layer .handle:hover:not(:disabled),
 #meta-dialog .meta-layer .handle.pending {
-    border-color: var(--primary);
-    background: var(--primary);
+    border-color: var(--bh-act);
+    background: var(--bh-act);
 }
 
 #meta-dialog .meta-layer .port-row .handle:hover:not(:disabled),
@@ -1222,60 +1340,59 @@
     min-width: 112px;
     max-width: 220px;
     border-radius: 6px;
-    background: #f7f6f2;
-    border-color: #c8c4b8;
+    background: transparent;
+    border: 1.4px solid transparent;
     box-shadow: none;
 }
 
-:root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=io] {
-    background: color-mix(in srgb, #c8c4b8 12%, var(--surface));
-    border-color: color-mix(in srgb, #c8c4b8 36%, var(--line));
+#meta-dialog .meta-layer[data-node-type=io]:hover:not(.active) {
+    background: var(--bh-hover);
+    border-color: transparent;
 }
 
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=io] {
-        background: color-mix(in srgb, #c8c4b8 12%, var(--surface));
-        border-color: color-mix(in srgb, #c8c4b8 36%, var(--line));
-    }
+#meta-dialog .meta-layer[data-node-type=io] .layer-name,
+#meta-dialog .meta-layer[data-node-type=io] .meta-layer-title {
+    font-style: italic;
+    font-weight: 400;
+    color: var(--bh-fg);
 }
 
 #meta-dialog .meta-layer[data-node-type=io] .meta-io-arrow {
     flex: none;
-    color: var(--muted);
-    font: 600 12px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+    color: var(--bh-muted);
+    font: 600 12px/1 var(--bh-mono);
 }
 
 #meta-dialog .meta-layer[data-node-type=linear] {
     width: auto;
     min-width: 168px;
     max-width: 236px;
-    border-radius: 6px;
-    background: #f2f7f4;
-    border-color: #86c29a;
+    border-radius: 8px;
+    background: var(--bh-fam-ff-soft);
+    border: 1.4px solid var(--bh-fam-ff);
     box-shadow: none;
 }
 
-#meta-dialog .meta-layer[data-node-type=linear] .layer-name {
-    color: #2d6a43;
+#meta-dialog .meta-layer[data-node-type=linear] .layer-name,
+#meta-dialog .meta-layer[data-node-type=linear] .meta-layer-title {
+    color: var(--bh-fg);
+    font-weight: 500;
 }
 
-:root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=linear] {
-    background: color-mix(in srgb, #2d6a43 22%, var(--surface));
-    border-color: color-mix(in srgb, #86c29a 48%, var(--line));
+#meta-dialog .meta-layer[data-kind=embedding] {
+    width: auto;
+    min-width: 168px;
+    max-width: 236px;
+    border-radius: 8px;
+    background: var(--bh-fam-embedding-soft);
+    border: 1.4px solid var(--bh-fam-embedding);
+    box-shadow: none;
 }
 
-:root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=linear] .layer-name {
-    color: #a3dcb6;
-}
-
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=linear] {
-        background: color-mix(in srgb, #2d6a43 22%, var(--surface));
-        border-color: color-mix(in srgb, #86c29a 48%, var(--line));
-    }
-    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=linear] .layer-name {
-        color: #a3dcb6;
-    }
+#meta-dialog .meta-layer[data-kind=embedding] .layer-name,
+#meta-dialog .meta-layer[data-kind=embedding] .meta-layer-title {
+    color: var(--bh-fg);
+    font-weight: 600;
 }
 
 #meta-dialog .meta-layer[data-node-type=norm] {
@@ -1283,87 +1400,42 @@
     min-width: 112px;
     max-width: 190px;
     border-radius: 6px;
-    background: #eff4fc;
-    border-color: #93a9e6;
+    background: var(--bh-surface);
+    border: 1px solid var(--bh-fam-norm);
     box-shadow: none;
 }
 
-#meta-dialog .meta-layer[data-node-type=norm] .layer-name {
-    color: #33509c;
+#meta-dialog .meta-layer[data-node-type=norm] .layer-name,
+#meta-dialog .meta-layer[data-node-type=norm] .meta-layer-title {
+    color: var(--bh-fg);
+    font-weight: 500;
 }
 
-:root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=norm] {
-    background: color-mix(in srgb, #33509c 24%, var(--surface));
-    border-color: color-mix(in srgb, #93a9e6 48%, var(--line));
-}
-
-:root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=norm] .layer-name {
-    color: #b2c2ff;
-}
-
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=norm] {
-        background: color-mix(in srgb, #33509c 24%, var(--surface));
-        border-color: color-mix(in srgb, #93a9e6 48%, var(--line));
-    }
-    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=norm] .layer-name {
-        color: #b2c2ff;
-    }
-}
-
-#meta-dialog .meta-layer[data-node-type=activation] {
+#meta-dialog .meta-layer[data-node-type=activation],
+#meta-dialog .meta-layer.single-io[data-node-type=activation] {
     width: auto;
     min-width: 112px;
-    max-width: 170px;
-    border-radius: 6px;
-    background: #fdf2ea;
-    border-color: #e2a57c;
+    max-width: 180px;
+    border-radius: 999px;
+    background: var(--bh-act-soft);
+    border: 1.4px solid var(--bh-act);
     box-shadow: none;
 }
 
-#meta-dialog .meta-layer[data-node-type=activation] .layer-name {
-    color: #994d1d;
-}
-
-:root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=activation] {
-    background: color-mix(in srgb, #994d1d 24%, var(--surface));
-    border-color: color-mix(in srgb, #e2a57c 48%, var(--line));
-}
-
-:root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=activation] .layer-name {
-    color: #f3ba91;
-}
-
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=activation] {
-        background: color-mix(in srgb, #994d1d 24%, var(--surface));
-        border-color: color-mix(in srgb, #e2a57c 48%, var(--line));
-    }
-    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=activation] .layer-name {
-        color: #f3ba91;
-    }
+#meta-dialog .meta-layer[data-node-type=activation] .layer-name,
+#meta-dialog .meta-layer[data-node-type=activation] .meta-layer-title {
+    color: var(--bh-fg);
+    font-weight: 600;
 }
 
 #meta-dialog .meta-layer[data-node-type=op] {
     width: auto;
     min-width: 72px;
     max-width: 168px;
-    border-radius: 24px;
-    background: #f0eff5;
-    border-color: #b8b7c8;
+    border-radius: 999px;
+    background: var(--bh-surface);
+    border: 1.3px solid var(--bh-fg);
     box-shadow: none;
-}
-
-:root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=op] {
-    background: color-mix(in srgb, #b8b7c8 14%, var(--surface));
-    border-color: color-mix(in srgb, #b8b7c8 36%, var(--line));
-}
-
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=op] {
-        background: color-mix(in srgb, #b8b7c8 14%, var(--surface));
-        border-color: color-mix(in srgb, #b8b7c8 36%, var(--line));
-    }
 }
 
 #meta-dialog .meta-layer[data-node-type=op] .layer-head {
@@ -1378,50 +1450,70 @@
     width: 24px;
     height: 24px;
     border-radius: 50%;
-    border: 1px solid #b8b7c8;
-    background: var(--panel);
-    font: 700 13px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
-    color: var(--ink);
+    border: 0;
+    background: transparent;
+    font: 600 14px/1 var(--bh-sans);
+    color: var(--bh-fg);
 }
 
 #meta-dialog .meta-layer[data-node-type=composite] {
-    border-radius: 6px;
-    background: #f4f3fa;
-    border-color: #776bc6;
+    border-radius: 8px;
+    background: var(--bh-fam-structure-soft);
+    border: 1.4px solid var(--bh-fam-structure);
     box-shadow: none;
+}
+
+#meta-dialog .meta-layer[data-node-type=composite] .layer-head {
+    justify-content: center;
+    flex-wrap: wrap;
+    text-align: center;
+}
+
+#meta-dialog .meta-layer[data-node-type=composite] .layer-name,
+#meta-dialog .meta-layer[data-node-type=composite] .meta-layer-title {
+    color: var(--bh-fg);
+    font-weight: 600;
+    text-align: center;
+}
+
+#meta-dialog .meta-layer[data-node-type=composite] .meta-repeat-badge {
+    font: 500 11px/1.2 var(--bh-mono);
+    color: var(--bh-muted);
+    background: transparent;
+    border: 0;
+    padding: 0 2px;
+}
+
+#meta-dialog .meta-layer[data-node-type=composite] .meta-open-group {
+    font-size: 10.5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--bh-line);
+    background: var(--bh-surface);
+    color: var(--bh-fg);
+}
+
+#meta-dialog .meta-layer[data-node-type=composite] .meta-open-group:hover {
+    background: var(--bh-hover);
+    border-color: var(--bh-hot-line);
 }
 
 #meta-dialog .meta-layer[data-family=composite]::after {
-    inset: 4px;
-    border-width: 1px;
-    border-radius: 4px;
-    border-color: color-mix(in srgb, #776bc6 32%, transparent);
+    display: none;
 }
 
-:root[data-theme=dark] #meta-dialog .meta-layer[data-node-type=composite] {
-    background: color-mix(in srgb, #776bc6 20%, var(--surface));
-    border-color: color-mix(in srgb, #776bc6 58%, var(--line));
-    box-shadow: none;
-}
-
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme=light]) #meta-dialog .meta-layer[data-node-type=composite] {
-        background: color-mix(in srgb, #776bc6 20%, var(--surface));
-        border-color: color-mix(in srgb, #776bc6 58%, var(--line));
-        box-shadow: none;
-    }
-}
-
-#meta-dialog .meta-layer.active {
-    border-color: var(--sel);
+#meta-dialog .meta-layer.active,
+#meta-dialog .meta-layer[data-node-type].active {
+    background: var(--bh-accent-soft);
+    border-color: var(--bh-fg);
     outline: none;
-    box-shadow: 0 0 0 2px var(--sel);
+    box-shadow: 0 0 0 1px var(--bh-fg);
 }
 
-#meta-dialog .meta-layer.is-code-hovered {
-    border-color: var(--primary);
-    background-color: var(--hl);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 45%, transparent);
+#meta-dialog .meta-layer.is-code-hovered:not(.active) {
+    border-color: var(--bh-fg);
+    background-color: var(--bh-hot);
+    box-shadow: none;
 }
 
 #meta-dialog .meta-dock {
@@ -1443,14 +1535,15 @@
     max-height: 38px;
     padding: 5px 8px;
     border-radius: 7px;
-    border: 1px solid var(--line);
-    background: var(--surface);
-    color: var(--ink);
+    border: 1px solid var(--bh-line);
+    background: var(--bh-surface);
+    color: var(--bh-fg);
     cursor: pointer;
 }
 
 #meta-dialog .meta-palette-chip:hover {
-    border-color: var(--primary);
+    background: var(--bh-hover);
+    border-color: var(--bh-hot-line);
 }
 
 #meta-dialog .meta-chip-dot {
@@ -1458,19 +1551,19 @@
     height: 7px;
     border-radius: 50%;
     flex: none;
-    background: var(--family-color, var(--primary));
+    background: var(--family-color, var(--bh-act));
 }
 
-.meta-chip-dot[data-family=linear] { --family-color: var(--family-linear); }
-.meta-chip-dot[data-family=conv] { --family-color: var(--family-conv); }
-.meta-chip-dot[data-family=norm] { --family-color: var(--family-norm); }
-.meta-chip-dot[data-family=activation] { --family-color: var(--family-activation); }
-.meta-chip-dot[data-family=attention] { --family-color: var(--family-attention); }
-.meta-chip-dot[data-family=embedding] { --family-color: var(--family-embedding); }
-.meta-chip-dot[data-family=regularization] { --family-color: var(--family-regularization); }
-.meta-chip-dot[data-family=operation] { --family-color: var(--family-operation); }
-.meta-chip-dot[data-family=io] { --family-color: var(--family-io); }
-.meta-chip-dot[data-family=composite] { --family-color: var(--family-composite); }
+#meta-dialog .meta-chip-dot[data-family=linear] { --family-color: var(--bh-fam-ff); }
+#meta-dialog .meta-chip-dot[data-family=conv] { --family-color: var(--bh-fam-conv); }
+#meta-dialog .meta-chip-dot[data-family=norm] { --family-color: var(--bh-fam-norm); }
+#meta-dialog .meta-chip-dot[data-family=activation] { --family-color: var(--bh-act); }
+#meta-dialog .meta-chip-dot[data-family=attention] { --family-color: var(--bh-fam-attention); }
+#meta-dialog .meta-chip-dot[data-family=embedding] { --family-color: var(--bh-fam-embedding); }
+#meta-dialog .meta-chip-dot[data-family=regularization] { --family-color: var(--bh-fam-output); }
+#meta-dialog .meta-chip-dot[data-family=operation] { --family-color: var(--bh-fg); }
+#meta-dialog .meta-chip-dot[data-family=io] { --family-color: var(--bh-muted); }
+#meta-dialog .meta-chip-dot[data-family=composite] { --family-color: var(--bh-fam-structure); }
 
 #meta-dialog .meta-chip-name {
     min-width: 0;
@@ -1492,16 +1585,16 @@
     display: flex;
     flex-direction: column;
     padding-top: 0;
-    background: var(--code-bg);
+    background: var(--bh-surface);
     border: 0;
-    border-left: 1px solid var(--line);
+    border-left: 1px solid var(--bh-rule);
     border-radius: 0;
     box-shadow: none;
     backdrop-filter: none;
 }
 
 #meta-dialog .meta-right {
-    background: var(--panel);
+    background: var(--bh-pane-head);
     padding: 12px;
     overflow-y: auto;
 }
@@ -1516,7 +1609,8 @@
     justify-content: space-between;
     gap: 8px;
     padding: 10px 12px;
-    border-bottom: 1px solid var(--line);
+    background: var(--bh-pane-head);
+    border-bottom: 1px solid var(--bh-line);
 }
 
 #meta-dialog .meta-code-pane-title {
@@ -1586,36 +1680,41 @@
 }
 
 #meta-dialog .meta-code-line:hover {
-    background: color-mix(in srgb, var(--ink) 4%, transparent);
+    background: var(--bh-hot);
 }
 
 #meta-dialog .meta-code-line.is-highlighted,
 #meta-dialog .meta-code-line.is-highlighted:hover {
-    background: var(--hl);
+    background: var(--bh-accent-soft);
+    border-left: 3px solid var(--bh-accent);
 }
 
 #meta-dialog .meta-code-line.is-highlighted .meta-code-ln {
     opacity: 1;
     font-weight: 600;
-    color: var(--ink);
+    color: var(--bh-fg);
+    background: var(--bh-accent-soft);
+    border-left-color: var(--bh-accent);
 }
 
 #meta-dialog .meta-code-ln {
     display: table-cell;
     width: 1%;
     min-width: 34px;
-    padding: 0 10px 0 12px;
+    padding: 0 10px 0 9px;
+    border-left: 3px solid transparent;
     text-align: right;
-    color: var(--muted);
+    color: var(--bh-muted);
+    background: var(--bh-surface);
     user-select: none;
-    opacity: 0.7;
+    opacity: 0.75;
 }
 
 #meta-dialog .meta-code-src {
     display: table-cell;
     padding-right: 12px;
     white-space: pre;
-    color: var(--ink);
+    color: var(--bh-fg);
 }
 
 #meta-dialog .tok-kw {
