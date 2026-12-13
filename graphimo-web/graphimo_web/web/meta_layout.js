@@ -71,9 +71,67 @@ export function assignMetaPositions(model, viewportWidth, cache = {}) {
     return { positions, maxDepth, widestStage, verticalFlow, compactBranchedFlow, wrapColumns };
 }
 
-export function inputPortSide(model, positions, element, inputIndex) {
+export function assignByhandVerticalPositions(model, sizes = {}, cache = {}) {
+    const elements = model.elements || [], edges = model.edges || [], depths = {};
+    for (const element of elements)
+        depths[element.id] = 0;
+    for (let i = 0; i < elements.length; i++) {
+        let updated = false;
+        for (const edge of edges) {
+            const source = edge.source.element_id, target = edge.target.element_id;
+            if (source in depths && target in depths && depths[target] < depths[source] + 1 && depths[source] < elements.length - 1) {
+                depths[target] = depths[source] + 1;
+                updated = true;
+            }
+        }
+        if (!updated)
+            break;
+    }
+    const byDepth = {};
+    for (const element of elements)
+        (byDepth[depths[element.id]] ??= []).push(element);
+    const maxDepth = Math.max(0, ...Object.values(depths));
+    const widestStage = Math.max(0, ...Object.values(byDepth).map(row => row.length));
+    const hGap = 32;
+    const rowWidths = {};
+    let maxRowWidth = 0;
+    for (let d = 0; d <= maxDepth; d++) {
+        const row = byDepth[d] || [];
+        const width = row.reduce((sum, el) => sum + (sizes[el.id]?.width || 148), 0) + Math.max(0, row.length - 1) * hGap;
+        rowWidths[d] = width;
+        if (width > maxRowWidth)
+            maxRowWidth = width;
+    }
+    const centerX = Math.max(240, maxRowWidth / 2 + 24);
+    const positions = { ...cache };
+    const saved = model.layout || {};
+    let y = 24;
+    for (let d = 0; d <= maxDepth; d++) {
+        const row = byDepth[d] || [];
+        let x = centerX - (rowWidths[d] || 0) / 2;
+        let maxHeight = 0;
+        for (const element of row) {
+            const w = sizes[element.id]?.width || 148;
+            const h = sizes[element.id]?.height || 46;
+            if (h > maxHeight)
+                maxHeight = h;
+            const automatic = { x: Math.round(x), y: Math.round(y) };
+            positions[element.id] ??= saved[element.id] || automatic;
+            x += w + hGap;
+        }
+        y += Math.max(108, maxHeight + 56);
+    }
+    return { positions, maxDepth, widestStage, verticalFlow: true, compactBranchedFlow: false, wrapColumns: 0, depths };
+}
+
+export function inputPortSide(model, positions, element, inputIndex, vertical = false) {
     const input = element.inputs?.[inputIndex];
-    if (!input) return 'left';
+    if (!input) return vertical ? 'top' : 'left';
+    if (vertical) {
+        if ((element.inputs || []).length <= 1)
+            return 'top';
+        return inputIndex === 0 ? 'left' : 'right';
+    }
     const incoming = (model.edges || []).filter(item => item.target.element_id === element.id);
     const edge = incoming.find(item =>
         item.target.element_id === element.id && item.target.port === input.name);
@@ -103,9 +161,15 @@ export function inputPortSide(model, positions, element, inputIndex) {
     return element.outputs?.[inputIndex] ? 'left' : 'right';
 }
 
-export function outputPortSide(model, positions, element, outputIndex) {
+export function outputPortSide(model, positions, element, outputIndex, vertical = false) {
     const output = element.outputs?.[outputIndex];
     const source = positions[element.id];
+    if (vertical) {
+        if (!output) return 'bottom';
+        if ((element.outputs || []).length <= 1)
+            return 'bottom';
+        return outputIndex === 0 ? 'left' : 'right';
+    }
     if (!output || !source)
         return 'right';
     const outgoing = (model.edges || []).filter(edge =>

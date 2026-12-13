@@ -266,7 +266,10 @@ def test_custom_nonlinearity_and_layer_workbench_playwright(tmp_path):
             assert crumbs_box is not None and io_box is not None
             assert io_box["y"] >= crumbs_box["y"] + crumbs_box["height"] - 1
 
-            # Verify quick-add buttons exist in #meta-left.
+            # Verify #meta-left is hidden by default, then open via #meta-library for quick-add buttons.
+            expect(page.locator("#meta-left")).to_be_hidden()
+            page.locator("#meta-library").click()
+            expect(page.locator("#meta-left")).to_be_visible()
             expect(page.locator("#meta-left button", has_text="+ Custom nonlinearity")).to_be_visible()
             expect(page.locator("#meta-left button", has_text="+ Custom layer")).to_be_visible()
 
