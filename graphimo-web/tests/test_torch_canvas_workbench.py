@@ -78,8 +78,9 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             meta.locator('.node-open').click()
             expect(page.locator('#meta-dialog')).to_be_visible()
 
-            # 1. 3-pane layout visible on desktop open; #meta-right hidden until Inspector clicked.
-            expect(page.locator('#meta-left')).to_be_visible()
+            # 1. 2-pane ByHand layout visible on desktop open; #meta-left and #meta-right hidden by default.
+            expect(page.locator('#meta-left')).to_be_hidden()
+            expect(page.locator('#meta-library')).to_have_attribute('aria-expanded', 'false')
             expect(page.locator('#meta-work')).to_be_visible()
             expect(page.locator('#meta-code-pane')).to_be_visible()
             expect(page.locator('#meta-right')).to_be_hidden()
@@ -89,7 +90,7 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             param_badge = page.locator('#meta-param-count')
             expect(param_badge).to_be_visible()
             expect(param_badge).to_contain_text('params')
-            initial_params_text = param_badge.inner_text()
+            initial_params_title = param_badge.get_attribute('title')
 
             # 6. Typed Torch-Canvas layer nodes on root forward graph.
             expect(page.locator('.meta-layer[data-node-type="io"]').first).to_be_visible()
@@ -100,7 +101,9 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             composite_card = page.locator('.meta-layer[data-node-type="composite"]').first
             expect(composite_card).to_be_visible()
 
-            # 3. Search & category tabs filter #meta-left components.
+            # 3. Click + Add (#meta-library) to open #meta-left, then search & category tabs filter components.
+            page.locator('#meta-library').click()
+            expect(page.locator('#meta-left')).to_be_visible()
             norms_tab = page.locator('#meta-left .meta-category-tabs button', has_text='Norms')
             norms_tab.click()
             expect(norms_tab).to_have_attribute('aria-selected', 'true')
@@ -196,9 +199,10 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             expect(page.locator('.meta-layer[data-node-type="activation"][data-kind="silu"]').first).to_contain_text('σ · SiLU')
             expect(page.locator('.meta-layer[data-node-type="activation"][data-kind="softmax"]').first).to_contain_text('Softmax')
             expect(page.locator('.meta-layer[data-node-type="op"] .meta-op-glyph').first).to_be_visible()
+            expect(param_badge).not_to_have_attribute('title', initial_params_title)
             breadcrumbs.locator('.meta-crumb-link').click()
+            expect(breadcrumbs.locator('.meta-crumb-link')).to_have_count(0)
             expect(breadcrumbs).to_contain_text('forward')
-            expect(param_badge).not_to_have_text(initial_params_text)
 
             # 7. ByHand semantic zoom tiers: overview (<0.7) -> normal (0.7..1.25) -> detail (>=1.25).
             work = page.locator('#meta-work')
