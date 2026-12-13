@@ -336,7 +336,11 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
                 f'[data-target="{hover_point["target"]}"]'
             )
             page.wait_for_function(
-                f"() => document.querySelector('{hovered_selector}')?.classList.contains('hovered')"
+                f"""() => {{
+                    const wire = document.querySelector('{hovered_selector}');
+                    const other = document.querySelector('#meta-edges .meta-wire:not(.hovered)');
+                    return wire?.classList.contains('hovered') && other && Number(getComputedStyle(other).opacity) < 0.5;
+                }}"""
             )
             expect(page.locator('#meta-edges .edge-halo.hovered')).to_have_count(1)
             edge_tooltip = page.locator('#meta-edge-tooltip')
