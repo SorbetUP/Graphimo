@@ -427,7 +427,8 @@
 
 /* The tensor shape travels on the wire, in the same monospace as the cards.
    It is skipped below 60% zoom: at that size it would only soil the graph. */
-#meta-edges text.meta-edge-shape {
+#meta-edges text.meta-edge-shape,
+#meta-edges text.meta-shape-label {
     fill: var(--bh-muted, var(--muted));
     stroke: var(--bh-surface, var(--bg));
     paint-order: stroke;
@@ -437,6 +438,20 @@
     dominant-baseline: middle;
     pointer-events: none;
     user-select: none;
+}
+
+#meta-edges .meta-junction-dot {
+    fill: var(--bh-fg, #0b0b0b);
+    pointer-events: none;
+}
+
+#meta-work:not([data-zoom-tier="detail"]) #meta-edges .meta-shape-label:not(.hovered) {
+    opacity: 0;
+}
+
+#meta-work[data-zoom-tier="detail"] #meta-edges .meta-shape-label,
+#meta-edges .meta-shape-label.hovered {
+    opacity: 1;
 }
 
 .meta-skip-connections {
@@ -761,8 +776,19 @@
     color: var(--muted);
 }
 
-/* Torch Canvas + ByHand 3-pane workbench */
+/* Torch Canvas + ByHand 2-pane workbench */
 #meta-dialog {
+    --pane-width: 368px;
+    width: calc(100vw - 16px);
+    height: calc(100vh - 16px);
+    max-width: none;
+    max-height: none;
+    margin: 8px;
+    padding: 0;
+    border: 1px solid var(--bh-rule);
+    border-radius: 12px;
+    background: var(--bh-surface);
+    overflow: hidden;
     --bh-bg: #fff;
     --bh-surface: #fff;
     --bh-fg: #0b0b0b;
@@ -931,41 +957,139 @@
     }
 }
 
-#meta-dialog .dialog-head {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 48px;
-    z-index: 5;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 0 12px;
-    background: var(--bh-pane-head);
-    border-bottom: 1px solid var(--bh-line);
-    border-radius: 0;
-    pointer-events: auto;
+#meta-dialog .meta-shell {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
 }
 
-#meta-dialog .dialog-head > div {
-    background: transparent;
-    backdrop-filter: none;
+#meta-dialog .meta-pill {
+    position: absolute;
+    top: 10px;
+    z-index: 5;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 6px;
+    border: 1px solid var(--bh-line);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--bh-surface) 92%, transparent);
+    backdrop-filter: blur(8px);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .05);
+    pointer-events: auto;
+    max-width: calc(50% - 16px);
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: none;
+}
+#meta-dialog .meta-pill::-webkit-scrollbar { display: none; }
+#meta-dialog .meta-pill-tl { left: 12px; }
+#meta-dialog .meta-pill-tr { right: 12px; }
+
+#meta-dialog .meta-pill .pill-sep {
+    width: 1px;
+    height: 14px;
+    background: var(--bh-line);
+    flex: none;
+    margin: 0 2px;
+}
+
+#meta-dialog .meta-pill button {
+    height: 24px;
+    min-height: 24px;
+    padding: 0 8px;
+    border-radius: 999px;
     border: 0;
-    border-radius: 0;
+    background: transparent;
+    color: var(--bh-fg);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+#meta-dialog .meta-pill [hidden],
+#meta-dialog [hidden] {
+    display: none;
+}
+
+#meta-dialog .meta-pill button:hover:not(:disabled) {
+    background: var(--bh-hover);
+}
+#meta-dialog .meta-pill button[aria-expanded="true"] {
+    background: var(--bh-hot);
+}
+#meta-dialog .meta-pill button.primary {
+    background: var(--bh-fg);
+    color: var(--bh-on-fg);
+}
+#meta-dialog .meta-pill button.primary:hover:not(:disabled) {
+    opacity: .9;
+}
+#meta-dialog .meta-pill #meta-undo,
+#meta-dialog .meta-pill #meta-redo {
+    width: 24px;
     padding: 0;
-    box-shadow: none;
+    justify-content: center;
+}
+#meta-dialog .meta-pill #meta-undo:disabled,
+#meta-dialog .meta-pill #meta-redo:disabled {
+    color: var(--bh-muted);
+    opacity: .45;
+    cursor: default;
+}
+#meta-dialog .meta-pill .history-arrow {
+    width: 14px;
+    height: 14px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+#meta-dialog .meta-zoom-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    border: 1px solid var(--bh-line);
+    border-radius: 999px;
+    padding: 0 2px;
+    height: 24px;
+    background: var(--bh-pane-head);
+}
+#meta-dialog .meta-zoom-group #meta-zoom-out,
+#meta-dialog .meta-zoom-group #meta-zoom-in {
+    width: 20px;
+    height: 20px;
+    min-height: 20px;
+    padding: 0;
+    justify-content: center;
+}
+#meta-dialog .meta-zoom-group #meta-zoom-level {
+    font: 500 11px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
+    padding: 0 4px;
+    color: var(--bh-muted);
+}
+#meta-dialog .meta-pill #meta-close {
+    width: 24px;
+    padding: 0;
+    justify-content: center;
+    font-size: 15px;
+    color: var(--bh-muted);
 }
 
 #meta-dialog .meta-left {
     position: absolute;
-    top: 48px;
+    top: 0;
     bottom: 0;
     left: 0;
     right: auto;
     width: 244px;
-    z-index: 3;
+    z-index: 4;
     padding: 10px 12px;
     border: 0;
     border-right: 1px solid var(--bh-line);
@@ -985,12 +1109,12 @@
 
 #meta-dialog .meta-work {
     position: absolute;
-    top: 48px;
+    top: 0;
     bottom: 0;
     left: 0;
     right: 0;
     padding-top: 60px;
-    padding-bottom: 60px;
+    padding-bottom: 24px;
     background: var(--bh-surface);
 }
 
@@ -1003,22 +1127,43 @@
     right: var(--drawer-width);
 }
 
-#meta-dialog .meta-breadcrumbs {
+#meta-dialog .meta-divider {
     position: absolute;
-    top: 10px;
-    left: 12px;
-    z-index: 3;
+    top: 0;
+    bottom: 0;
+    right: var(--pane-width, 368px);
+    width: 1px;
+    background: var(--bh-rule);
+    cursor: col-resize;
+    touch-action: none;
+    z-index: 4;
+}
+#meta-dialog .meta-divider::after {
+    content: '';
+    position: absolute;
+    inset: 0 -4px;
+}
+#meta-dialog .meta-divider:hover,
+#meta-dialog .meta-divider:focus-visible {
+    background: var(--bh-accent-ink);
+    outline: none;
+}
+#meta-dialog .meta-work:not(.has-code-pane):not(.has-right-drawer) ~ .meta-divider {
+    display: none;
+}
+
+#meta-dialog .meta-breadcrumbs {
+    position: static;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border: 1px solid var(--bh-line);
-    border-radius: 999px;
-    background: var(--bh-pane-head);
+    gap: 5px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     font-size: 11px;
     color: var(--bh-muted);
     pointer-events: auto;
-    max-width: calc(100% - 24px);
     overflow: hidden;
     white-space: nowrap;
 }
@@ -1576,7 +1721,7 @@
 #meta-dialog .meta-code-pane,
 #meta-dialog .meta-right {
     position: absolute;
-    top: 48px;
+    top: 0;
     right: 0;
     left: auto;
     bottom: 0;
@@ -1772,6 +1917,15 @@
     display: none;
 }
 
+#meta-dialog #meta-work[data-vertical="true"]:not([data-zoom-tier="detail"]) .meta-layer:not(:hover) .layer-shape {
+    display: none;
+}
+
+#meta-dialog #meta-work[data-zoom-tier="detail"] .meta-layer .layer-shape,
+#meta-dialog .meta-layer:hover .layer-shape {
+    display: block;
+}
+
 #meta-dialog #meta-work[data-zoom-tier="detail"] .meta-layer .meta-layer-detail {
     display: flex;
 }
@@ -1788,7 +1942,7 @@
 #meta-dialog #meta-work #meta-error:not(:empty) {
     position: absolute;
     z-index: 6;
-    bottom: 58px;
+    bottom: 12px;
     left: 12px;
     right: 12px;
     max-width: none;
@@ -1805,12 +1959,12 @@
 
     #meta-dialog .meta-work.has-code-pane,
     #meta-dialog .meta-work.has-right-drawer {
-        right: 368px;
+        right: var(--pane-width, 368px);
     }
 
     #meta-dialog .meta-code-pane,
     #meta-dialog .meta-right {
-        width: 368px;
+        width: var(--drawer-width);
     }
 }
 
@@ -1843,4 +1997,4 @@
 }
 
 @media (min-width: 960px) { #meta-dialog #meta-code-toggle { display: none; } }
-@media (max-width: 959px) { #meta-dialog .meta-code-pane { width: min(368px, 85vw); bottom: 60px; } }
+@media (max-width: 959px) { #meta-dialog .meta-code-pane { width: min(var(--pane-width, 368px), 85vw); bottom: 0; } }

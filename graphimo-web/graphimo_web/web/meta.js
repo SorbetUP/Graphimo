@@ -1,7 +1,7 @@
-import { icon, iconButton, routeWireAroundBoxes, sampleWireGeometry, edgePath } from './appearance.js';
+import { icon, routeWireAroundBoxes, sampleWireGeometry, edgePath } from './appearance.js';
 import { request } from './api.js';
 import { byId as $, element as el, ask } from './dom.js';
-import { assignMetaPositions, inputPortSide, outputPortSide } from './meta_layout.js';
+import { assignMetaPositions, assignByhandVerticalPositions, inputPortSide, outputPortSide } from './meta_layout.js';
 // A MetaBlock layer is read by its family, the way a paper figure is read:
 // linear, convolution, normalization, activation, attention, embedding,
 // regularization, operation, input/output and composed blocks each own a
@@ -593,7 +593,7 @@ export async function openMeta(id, instance, notify, refresh) {
     $('meta-dialog').showModal();
     hideEdgeTooltip();
     setMetaDrawers({
-        left: isDesktopWorkbench() || !!model.unavailable,
+        left: !!model.unavailable,
         right: false,
     }, false);
     render(true);
@@ -668,10 +668,28 @@ function showCodeDocument(title, content, filename) {
     $('meta-code-status').textContent = `${content.split('\n').length} lines`;
     $('meta-code-dialog').showModal();
 }
-function depthPositions() {
+let lastLayoutMeta = null;
+function measureCardSizes() {
+    const nodes = $('meta-nodes');
+    const sizes = {};
+    if (!nodes)
+        return sizes;
+    for (const card of nodes.children) {
+        if (card.dataset.element && card.offsetWidth > 0 && card.offsetHeight > 0)
+            sizes[card.dataset.element] = { width: card.offsetWidth, height: card.offsetHeight };
+    }
+    return sizes;
+}
+function depthPositions(sizes = measureCardSizes()) {
     const key = model.id + ':' + model.scope;
-    const workWidth = $('meta-work').clientWidth || window.innerWidth;
-    const result = assignMetaPositions(model, workWidth, model.layout || {});
+    const vertical = (model.elements || []).length < 17;
+    const result = vertical
+        ? assignByhandVerticalPositions(model, sizes, model.layout || {})
+        : assignMetaPositions(model, Math.max(320, $('meta-work')?.clientWidth || window.innerWidth), model.layout || {});
+    lastLayoutMeta = result;
+    const work = $('meta-work');
+    if (work)
+        work.dataset.vertical = result.verticalFlow ? 'true' : 'false';
     positions[key] = result.positions;
     return positions[key];
 }
@@ -792,7 +810,7 @@ function showEdgeTooltip(event, edgeId, description, avoidCards = false) {
             clamp(safe.right - rect.width, safe.bottom - rect.height),
             clamp((safe.left + safe.right - rect.width) / 2, safe.top),
         ];
-        const occupied = [...document.querySelectorAll('.meta-layer:not(.focus-hidden), .meta-dialog .dialog-head, .meta-dialog .meta-dock, .meta-left:not(.hidden), .meta-right:not(.hidden)')]
+        const occupied = [...document.querySelectorAll('.meta-layer:not(.focus-hidden), .meta-dialog .meta-pill, .meta-left:not(.hidden), .meta-right:not(.hidden)')]
             .filter(element => !element.hidden)
             .map(element => element.getBoundingClientRect());
         const free = candidates.find(point => occupied.every(box =>
@@ -812,6 +830,89 @@ function showEdgeTooltipForTarget(target, edgeId, description) {
     const point = new DOMPoint(midpoint.x, midpoint.y).matrixTransform(matrix);
     showEdgeTooltip({clientX: point.x, clientY: point.y}, edgeId, description, true);
 }
+function buildRoundedOrthogonalPath(points, radius = 8) {
+    if (!points.length)
+        return '';
+    if (points.length <= 2)
+        return `M ${points[0][0]} ${points[0][1]} L ${points[points.length - 1][0]} ${points[points.length - 1][1]}`;
+    const parts = [`M ${points[0][0]} ${points[0][1]}`];
+    for (let i = 1; i < points.length - 1; i++) {
+        const [px, py] = points[i - 1], [cx, cy] = points[i], [nx, ny] = points[i + 1];
+        const dx1 = cx - px, dy1 = cy - py, dx2 = nx - cx, dy2 = ny - cy;
+        const len1 = Math.hypot(dx1, dy1), len2 = Math.hypot(dx2, dy2);
+        const r = Math.min(radius, len1 / 2, len2 / 2);
+        if (r < 0.5 || !len1 || !len2) {
+            parts.push(`L ${cx} ${cy}`);
+            continue;
+        }
+        const sx = cx - (dx1 / len1) * r, sy = cy - (dy1 / len1) * r;
+        const ex = cx + (dx2 / len2) * r, ey = cy + (dy2 / len2) * r;
+        parts.push(`L ${sx} ${sy} Q ${cx} ${cy} ${ex} ${ey}`);
+    }
+    const [lx, ly] = points[points.length - 1];
+    parts.push(`L ${lx} ${ly}`);
+    return parts.join(' ');
+}
+function buildArrowhead(points, size) {
+    if (points.length < 2)
+        return '';
+    const [px, py] = points[points.length - 2], [bx, by] = points[points.length - 1];
+    const len = Math.hypot(bx - px, by - py) || 1;
+    const ux = (bx - px) / len, uy = (by - py) / len;
+    const x1 = bx - ux * size - uy * size * 0.65, y1 = by - uy * size + ux * size * 0.65;
+    const x2 = bx - ux * size + uy * size * 0.65, y2 = by - uy * size - ux * size * 0.65;
+    return `M ${x1} ${y1} L ${bx} ${by} L ${x2} ${y2}`;
+}
+function pathClearOfBoxes(points, boxes, pad = 6) {
+    for (let i = 0; i < points.length - 1; i++) {
+        const [x1, y1] = points[i], [x2, y2] = points[i + 1];
+        const minX = Math.min(x1, x2) - pad, maxX = Math.max(x1, x2) + pad;
+        const minY = Math.min(y1, y2) - pad, maxY = Math.max(y1, y2) + pad;
+        for (const box of boxes) {
+            if (maxX > box.left && minX < box.right && maxY > box.top && minY < box.bottom)
+                return false;
+        }
+    }
+    return true;
+}
+function routeByhandVerticalEdge(ax, ay, bx, by, targetSide, obstacles, isSkip, skipIndex) {
+    const pad = 6;
+    const spanTop = Math.min(ay, by) - 16, spanBottom = Math.max(ay, by) + 16;
+    const spanBoxes = obstacles.filter(box => box.bottom >= spanTop && box.top <= spanBottom);
+    const maxRight = Math.max(ax, bx, ...spanBoxes.map(box => box.right));
+    const bypassX = maxRight + 22 + skipIndex * 16;
+    if (!isSkip && by >= ay - 2) {
+        let candidate = null;
+        if (targetSide === 'left') {
+            candidate = ax <= bx - 4
+                ? [[ax, ay], [ax, by], [bx, by]]
+                : [[ax, ay], [ax, ay + 12], [bx - 16, ay + 12], [bx - 16, by], [bx, by]];
+        }
+        else if (targetSide === 'right') {
+            candidate = ax >= bx + 4
+                ? [[ax, ay], [ax, by], [bx, by]]
+                : [[ax, ay], [ax, ay + 12], [bx + 16, ay + 12], [bx + 16, by], [bx, by]];
+        }
+        else if (Math.abs(bx - ax) < 1.5) {
+            candidate = [[ax, ay], [bx, by]];
+        }
+        else {
+            const midY = (ay + by) / 2;
+            candidate = [[ax, ay], [ax, midY], [bx, midY], [bx, by]];
+        }
+        if (pathClearOfBoxes(candidate, obstacles, pad))
+            return { points: candidate, bypassed: false };
+    }
+    const y1 = ay + 12;
+    if (targetSide === 'right')
+        return { points: [[ax, ay], [ax, y1], [bypassX, y1], [bypassX, by], [bx, by]], bypassed: true };
+    if (targetSide === 'left') {
+        const y2 = by - 14;
+        return { points: [[ax, ay], [ax, y1], [bypassX, y1], [bypassX, y2], [bx - 16, y2], [bx - 16, by], [bx, by]], bypassed: true };
+    }
+    const y2 = by - 12;
+    return { points: [[ax, ay], [ax, y1], [bypassX, y1], [bypassX, y2], [bx, y2], [bx, by]], bypassed: true };
+}
 function redrawEdges() {
     const svg = $('meta-edges'), world = $('meta-world');
     if (!svg || !model)
@@ -829,9 +930,13 @@ function redrawEdges() {
             bottom: (rect.bottom - wr.top) / cameraScale,
         };
     });
+    const verticalFlow = !!lastLayoutMeta?.verticalFlow;
+    const depths = lastLayoutMeta?.depths || {};
+    const shapeLabels = [];
+    const junctionDrawn = new Set();
     const usedLanes = [];
     const usedPaths = [];
-    const shapeLabels = [];
+    let skipLaneIndex = 0;
     const residualEdges = document.createElementNS(svg.namespaceURI, 'g');
     const mainEdges = document.createElementNS(svg.namespaceURI, 'g');
     for (const e of model.edges || []) {
@@ -844,20 +949,32 @@ function redrawEdges() {
         const ax = (ar.x + ar.width / 2 - wr.x) / cameraScale, ay = (ar.y + ar.height / 2 - wr.y) / cameraScale;
         const bx = (br.x + br.width / 2 - wr.x) / cameraScale, by = (br.y + br.height / 2 - wr.y) / cameraScale;
         const obstacles = cards.filter(card => card.id !== e.source.element_id && card.id !== e.target.element_id);
-        const route = routeWireAroundBoxes(ax, ay, bx, by, obstacles, 5.5 / cameraScale, usedLanes, usedPaths);
-        const {curve: d, arrow, lane} = route;
+        let d, arrow, residual;
+        if (verticalFlow) {
+            const depthDiff = (depths[e.target.element_id] ?? 0) - (depths[e.source.element_id] ?? 0);
+            const isSkip = depthDiff > 1 || by < ay - 2;
+            const inputWrap = b.closest('.port.input');
+            const targetSide = inputWrap ? (inputWrap.classList.contains('incoming-right') ? 'right' : 'left') : 'top';
+            const routed = routeByhandVerticalEdge(ax, ay, bx, by, targetSide, obstacles, isSkip, skipLaneIndex);
+            if (routed.bypassed)
+                skipLaneIndex++;
+            d = buildRoundedOrthogonalPath(routed.points, 8);
+            arrow = buildArrowhead(routed.points, 4.5 / cameraScale);
+            residual = isSkip || routed.bypassed;
+        }
+        else {
+            const route = routeWireAroundBoxes(ax, ay, bx, by, obstacles, 5.5 / cameraScale, usedLanes, usedPaths);
+            d = route.curve;
+            arrow = route.arrow;
+            if (route.lane)
+                usedLanes.push(route.lane);
+            if (route.points)
+                usedPaths.push(route.points);
+            const distance = Math.hypot(bx - ax, by - ay);
+            residual = distance > 420 || (route.points?.length > 5);
+        }
         const relatedToSelection = selected === e.source.element_id || selected === e.target.element_id;
         const focusTone = selected ? (relatedToSelection ? ' related' : ' unrelated') : '';
-        if (lane !== null && route.points?.length >= 4) {
-            usedLanes.push({
-                lane,
-                left: Math.min(route.points[2][0], route.points[3][0]),
-                right: Math.max(route.points[2][0], route.points[3][0]),
-            });
-        }
-        usedPaths.push(route.points || sampleWireGeometry(ax, ay, bx, by));
-        const distance = Math.hypot(bx - ax, by - ay);
-        const residual = distance > 420 || (route.points?.length > 5);
         const fanOut = (model.edges || []).filter(edge =>
             edge.source.element_id === e.source.element_id && edge.source.port === e.source.port).length > 1;
         const quiet = residual || fanOut;
@@ -874,11 +991,20 @@ function redrawEdges() {
         wire.style.strokeWidth = `${(relatedToSelection ? 1.8 : quiet ? 1.2 : 1.4) / cameraScale}px`;
         const head = edgePath(edgeLayer, arrow, 'meta-arrow' + (tone ? ` ${tone}` : '') + focusTone);
         head.style.strokeWidth = `${(relatedToSelection ? 1.8 : 1.4) / cameraScale}px`;
-        // The shape the wire carries is written at its midpoint, in the same
-        // small monospace as the cards. Below 60% zoom it is dropped instead of
-        // soiling the graph with unreadable text.
+        if (fanOut) {
+            const sourceKey = `${e.source.element_id}.${e.source.port}`;
+            if (!junctionDrawn.has(sourceKey)) {
+                junctionDrawn.add(sourceKey);
+                const dot = document.createElementNS(svg.namespaceURI, 'circle');
+                dot.setAttribute('class', 'meta-junction-dot');
+                dot.setAttribute('cx', String(ax));
+                dot.setAttribute('cy', String(ay + 10));
+                dot.setAttribute('r', String(3 / Math.max(0.75, cameraScale)));
+                mainEdges.append(dot);
+            }
+        }
         const edgeShape = shapeDimsText(e.shape);
-        if (edgeShape && cameraScale >= 0.6)
+        if (edgeShape)
             shapeLabels.push({ wire, text: edgeShape, edgeId: e.id });
         for (const hit of [false, true]) {
             const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -900,6 +1026,7 @@ function redrawEdges() {
                     halo.classList.add('hovered');
                     wire.classList.add('hovered');
                     head.classList.add('hovered');
+                    mainEdges.querySelector(`.meta-shape-label[data-edge-id="${CSS.escape(e.id)}"]`)?.classList.add('hovered');
                     if (Number.isFinite(event?.clientX) && Number.isFinite(event?.clientY))
                         showEdgeTooltip(event, e.id, edgeDescription);
                     else
@@ -911,6 +1038,7 @@ function redrawEdges() {
                     halo.classList.remove('hovered');
                     wire.classList.remove('hovered');
                     head.classList.remove('hovered');
+                    mainEdges.querySelector(`.meta-shape-label[data-edge-id="${CSS.escape(e.id)}"]`)?.classList.remove('hovered');
                     hideEdgeTooltip(e.id);
                 };
                 p.onpointerenter = reveal;
@@ -938,7 +1066,7 @@ function redrawEdges() {
     }
     // Keep the forward path visually continuous above long skip/residual routes.
     svg.append(residualEdges, mainEdges);
-    drawEdgeShapes(svg, shapeLabels, cards);
+    drawEdgeShapes(mainEdges, shapeLabels, cards);
 }
 function drawEdgeShapes(svg, labels, obstacles) {
     // Measuring text needs a rendered dialog: a closed MetaBlock has no layout.
@@ -952,7 +1080,7 @@ function drawEdgeShapes(svg, labels, obstacles) {
         if (!Number.isFinite(length) || length <= 0)
             continue;
         const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        label.setAttribute('class', 'meta-edge-shape');
+        label.setAttribute('class', 'meta-edge-shape meta-shape-label');
         label.dataset.edgeId = edgeId;
         label.style.fontSize = `${fontSize}px`;
         label.style.strokeWidth = `${haloWidth}px`;
@@ -1494,7 +1622,8 @@ function render(fit = false) {
     for (const e of model.elements || []) {
         const p = pos[e.id], card = el('article', 'meta-layer' + (selected === e.id ? ' active' : ''));
         card.dataset.element = e.id;
-        const inputSides = (e.inputs || []).map((_, index) => inputPortSide(model, pos, e, index));
+        const vertical = !!lastLayoutMeta?.verticalFlow;
+        const inputSides = (e.inputs || []).map((_, index) => inputPortSide(model, pos, e, index, vertical));
         const sharesInputSide = inputSides.length > 1 && inputSides.every(side => side === inputSides[0]);
         const upstreamKinds = (model.edges || [])
             .filter(edge => edge.target.element_id === e.id)
@@ -1622,10 +1751,11 @@ function render(fit = false) {
             // If a terminal input is fed from a branch on the right, put its
             // socket on the right edge too. This lets a value branch enter its
             // merge vertically without routing around the whole operator graph.
-            const inputSide = inputPort ? inputPortSide(model, pos, e, index) : 'left';
+            const verticalPort = !!lastLayoutMeta?.verticalFlow;
+            const inputSide = inputPort ? inputPortSide(model, pos, e, index, verticalPort) : (verticalPort ? 'top' : 'left');
             const inputFromRight = inputSide === 'right';
             const inputVisible = !!inputPort && inputSide !== 'top';
-            const outputSide = outputPort ? outputPortSide(model, pos, e, index) : 'right';
+            const outputSide = outputPort ? outputPortSide(model, pos, e, index, verticalPort) : (verticalPort ? 'bottom' : 'right');
             const outputAtBottom = !!outputPort && outputSide === 'bottom';
             const outputFromLeft = !!outputPort && outputSide === 'left';
             const outputVisible = !!outputPort && !outputAtBottom;
@@ -1680,6 +1810,19 @@ function render(fit = false) {
         nodes.append(card);
         maxX = Math.max(maxX, p.x + card.offsetWidth);
         maxY = Math.max(maxY, p.y + card.offsetHeight);
+    }
+    const measured = measureCardSizes();
+    const refined = depthPositions(measured);
+    maxX = 500;
+    maxY = 400;
+    for (const card of nodes.children) {
+        const next = refined[card.dataset.element];
+        if (next) {
+            card.style.left = next.x + 'px';
+            card.style.top = next.y + 'px';
+            maxX = Math.max(maxX, next.x + card.offsetWidth);
+            maxY = Math.max(maxY, next.y + card.offsetHeight);
+        }
     }
     world.style.width = maxX + 'px';
     world.style.height = maxY + 'px';
@@ -1860,7 +2003,7 @@ $('meta-skip-connections').onfocus = () => {
         const maxLeft = Math.max(8, bounds.width - width - 8);
         const maxTop = Math.max(8, bounds.height - height - 8);
         const occupied = [...document.querySelectorAll(
-            '.meta-layer:not(.focus-hidden), .meta-dialog .dialog-head, .meta-dialog .meta-dock, .meta-left:not(.hidden), .meta-right:not(.hidden)'
+            '.meta-layer:not(.focus-hidden), .meta-dialog .meta-pill, .meta-left:not(.hidden), .meta-right:not(.hidden)'
         )].filter(element => !element.hidden).map(element => element.getBoundingClientRect());
         const clamp = (value, max) => Math.max(8, Math.min(value, max));
         const horizontal = new Set([8, maxLeft]);
@@ -1944,7 +2087,7 @@ $('meta-zoom-in').onclick = () => setCameraScale(cameraScale * 1.2);
 
 const metaWork = $('meta-work');
 metaWork.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || event.target.closest('.meta-layer, #meta-edges, .meta-left, .meta-right, .meta-code-pane, .meta-breadcrumbs, .meta-toolbar, .meta-dock, .meta-skip-connections, .dialog-head'))
+    if (event.button !== 0 || event.target.closest('.meta-layer, #meta-edges, .meta-left, .meta-right, .meta-code-pane, .meta-breadcrumbs, .meta-pill, .meta-divider, .meta-skip-connections'))
         return;
     panGesture = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, cameraX, cameraY };
     cameraInteraction++;
@@ -1982,5 +2125,37 @@ $('meta-code-toggle').onclick = () => {
 };
 $('meta-library').onclick = () => toggleMetaDrawer('library', 'meta-left');
 $('meta-inspector').onclick = () => toggleMetaDrawer('inspector', 'meta-right');
-iconButton($('meta-library'), 'panel', 'Layer library');
-iconButton($('meta-inspector'), 'settings', 'Layer inspector');
+$('meta-library').title = 'Layer library';
+$('meta-inspector').title = 'Layer inspector';
+
+const metaDivider = $('meta-divider');
+if (metaDivider) {
+    let dividerDrag = null;
+    metaDivider.addEventListener('pointerdown', event => {
+        if (event.button !== 0)
+            return;
+        const dialog = $('meta-dialog');
+        const shell = document.querySelector('#meta-dialog .meta-shell');
+        if (!dialog || !shell)
+            return;
+        dividerDrag = { pointerId: event.pointerId, shell, dialog };
+        metaDivider.setPointerCapture(event.pointerId);
+        event.preventDefault();
+    });
+    metaDivider.addEventListener('pointermove', event => {
+        if (!dividerDrag || dividerDrag.pointerId !== event.pointerId)
+            return;
+        const rect = dividerDrag.shell.getBoundingClientRect();
+        const width = Math.round(Math.max(240, Math.min(rect.width - 280, rect.right - event.clientX)));
+        dividerDrag.dialog.style.setProperty('--pane-width', `${width}px`);
+        requestAnimationFrame(redrawEdges);
+    });
+    const finishDividerDrag = event => {
+        if (dividerDrag?.pointerId !== event.pointerId)
+            return;
+        dividerDrag = null;
+        requestAnimationFrame(redrawEdges);
+    };
+    metaDivider.addEventListener('pointerup', finishDividerDrag);
+    metaDivider.addEventListener('pointercancel', finishDividerDrag);
+}
