@@ -18,9 +18,7 @@ Objectif : conserver les contrats fonctionnels de Graphimo, en réduisant les ch
 | Canvas, interaction utilisateur | `web/app.js` |
 | Rendu des sorties | `web/renderers.js` |
 | Hôte de widgets JavaScript et document sandboxé | `web/custom-widgets.js`, `web/widget-frame.js` |
-| Interface MetaBlock | `web/meta.js` |
 | Fonctions DOM communes (hors sandbox) | `web/dom.js` |
-| Compilation et inspection PyTorch | `addons/pytorch/` |
 
 ## Changements
 
@@ -54,4 +52,4 @@ Les tests de maintenance couvrent la transaction de connexion, les positions de 
 
 ## Limites conservées
 
-Le support complet du gestionnaire JupyterLab/AMD, les widgets AnyWidget complexes, l'exécution sélective et le versionnement de chaque sous-bloc, la parité complète du MetaBlock PyTorch, SSH/MCP/Zeron, ainsi que l'interface et MPS sur macOS restent à valider ou à compléter. Le passage à React Flow ou Perspective n'a pas été engagé dans cette version de maintenance. L'objectif est de stabiliser les fondations sans agrandir le périmètre ni multiplier les abstractions.
+Le support complet du gestionnaire JupyterLab/AMD, les widgets AnyWidget complexes, l'exécution sélective et le versionnement de chaque sous-bloc, SSH/MCP/Zeron, ainsi que l'interface et MPS sur macOS restent à valider ou à compléter. Le passage à React Flow ou Perspective n'a pas été engagé dans cette version de maintenance. L'objectif est de stabiliser les fondations sans agrandir le périmètre ni multiplier les abstractions.

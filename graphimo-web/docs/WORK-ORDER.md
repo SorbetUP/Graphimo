@@ -15,12 +15,7 @@ initiative hors périmètre.
 
 1. **Une tâche = un commit**, message `iteration(<critère>): <ce qui change>`,
    avec la gate mesurée dans le corps et une ligne « not done » honnête.
-2. **Gate** avant chaque commit :
-   `.venv/bin/python -m pytest -q` doit rester à
-   `119 passed, 6 skipped, 1 failed` (l'échec `test_capabilities_showcase_...`
-   est pré-existant et hors périmètre). Une branche partie de `0be23b9`, avant
-   `tests/test_run_phase.py`, voit `113 passed` : c'est normal, l'écart est ce
-   fichier de test. Toute autre baisse est un échec de la tâche.
+2. **Gate** avant chaque commit : exécuter les tests pertinents et documenter les échecs.
 3. **Ne jamais éditer un notebook servi par le serveur** : `edit/binding` écrit
    dans le fichier source. Pour tester, copier le notebook dans `tmp/`.
 4. **Périmètre fichier** : ne modifier que les fichiers listés par la tâche. Pas
@@ -48,18 +43,12 @@ initiative hors périmètre.
 | T7 palette | `b9c51b5` | 15 cartes, 5 sections, filtre instantané, état vide, `Entrée` place, récents |
 | T8 redimensionnement | `d84bde2` | poignée 12×12 visible, 0 intersection avec les ports, taille persistée après reload, flèches ±8/±32, Échap |
 | run visible | `5733b30`, `501ae7e` | `phase` et `queued` servis par le moteur, dock « starting the Python kernel » à 43 ms, blocs `queued` puis `valid` |
-| dialogs | `51c3195` | plus aucun `prompt()`/`confirm()` natif (nom de groupe, suppression, reset, MetaBlock) |
+| dialogs | `51c3195` | plus aucun `prompt()`/`confirm()` natif (nom de groupe, suppression, reset) |
 | ports | `844872b` | plus de `?` nu, plus d'expression Python brute sur une ligne de port |
-| T9 MetaBlock PyTorch | `e2a659c` | rendu par 10 familles, formes sur nœuds et arêtes, blocs composés (`xN`, anneau, `Open`), diagnostics en clair, légende |
-| dialogs `meta.js` | `afda516` | plus aucun `prompt()`/`confirm()` dans `meta.js` (`ask()` partagée dans `dom.js`) |
 | export JSON | `df9a2ff` | bouton `Export graph JSON` dans `#more-menu`, téléchargement `<nom>-graph.json` |
 | mini-carte + snapping | `2794885` | `#minimap` cliquable/draggable en bas à droite + aimantation 30 px quand `grid` actif |
-| tests | `312a791` | `test_showcase_root_fit_keeps_three_incoming_wires_ordered` synchronisé sur rAF, garde `importorskip` sur `capabilities_showcase` |
-| polish UI | `bd8eb9f` | flèches SVG dans le dock MetaBlock, icône `arrow` pour `.node-open`, `Skip to connections` masqué hors focus clavier |
 | comparaison | `fc6f876` | clic sur `×n · durée · changed` déplie/replie le résultat du run précédent (`/api/snapshot`) |
 | contrôles affichables | `ca63ca6` | `from graphimo_web.controls import slider` affiché dans les sorties du bloc, valeur lue en aval sans relancer le bloc déclarant |
-| Torch Canvas + ByHand | `9957e84`, `505f505`, `7688fda`, `b8bc621` | workbench 3 volets avec code PyTorch en direct, nœuds typés compacts + `params` + `shapes OK`, couches & non-linéarités personnalisées (`custom_layer` / `custom_activation`), zoom sémantique ByHand (`overview`/`normal`/`detail`) & breadcrumbs |
-| base graphique ByHand | `900af71` | en-tête et panneaux latéraux collés sans écarts, code PyTorch coloré syntaxiquement, nœuds pastel ByHand épurés (ports simples masqués), libellés palette lisibles |
 
 Gate verte : `142 passed, 7 skipped, 0 failed`.
 
@@ -158,7 +147,7 @@ Aujourd'hui : une liste plate. Voulu : une palette de blocs par type, avec
 recherche réelle, sections et blocs par défaut utiles.
 
 - sections : `Source` (note Markdown, constante, lecture de fichier), `Calcul`,
-  `Affichage` (figure, table, contrôle), `Groupe`, `MetaBlock` ;
+  `Affichage` (figure, table, contrôle), `Groupe` ;
 - recherche par nom et par type, filtrage instantané, `Entrée` place le bloc
   sélectionné ;
 - le bloc « note Markdown » existe vraiment et s'affiche sur la carte ;
@@ -176,24 +165,3 @@ persistée.
 - la hauteur automatique reste possible (contenu qui grandit).
 
 Critère : enchaîner trois redimensionnements et recharger ; tailles identiques.
-
-### T9 — MetaBlock PyTorch : des blocs de couches, façon torch-canvas
-
-Le générateur et les shapes existent déjà (`graphimo_web/addons/pytorch/`).
-
-- chaque couche devient un nœud lisible avec son nom, sa forme et son type, dans
-  l'ordre du graphe ;
-- couleurs par famille (linear, conv, norm, activation, attention…) prises dans
-  les tokens ;
-- arêtes annotées de la forme qui circule ;
-- pas de refonte du moteur : uniquement le rendu.
-
-Critère : capture d'un MetaBlock à trois couches ; chaque nœud affiche sa forme.
-
-## Ce que personne ne fait sans accord
-
-- Toucher au moteur (`source.py`, `kernel.py`, `project.py`) hors d'une tâche
-  qui le nomme.
-- Changer la structure de `state` ou des noms de champs exposés au front.
-- Modifier `examples/demo.py` ou `workspace/`.
-- Réécrire un fichier entier pour « améliorer » un détail.

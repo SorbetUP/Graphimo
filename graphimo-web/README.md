@@ -1,10 +1,10 @@
 # Graphimo Web — 1.0.0-rc.4
 
-RC5 : reprise du portage visuel 0.3.35 (palette bleue, verre dépoli, tiroirs bord à bord, aperçus des ports connectés et correction des icônes MetaBlock). Aucun changement du moteur Python. Voir [le portage visuel](docs/APPEARANCE.md).
+RC5 : reprise du portage visuel 0.3.35 (palette bleue, verre dépoli, tiroirs bord à bord, aperçus des ports connectés). Aucun changement du moteur Python. Voir [le portage visuel](docs/APPEARANCE.md).
 
 RC4 : portage de l’apparence de Graphimo natif 0.3.35 vers le frontend web. Le backend RC3 reste identique (sauf numéro de version). Voir [le portage visuel](docs/APPEARANCE.md). RC3 : refactorisation de maintenance, sans nouveau framework ni changement du format projet. Voir [le guide de maintenance](docs/MAINTENANCE.md).
 
-Candidat V1 indépendant de marimo. Version de test, non certifiée production. Le fichier Python est la source de vérité ; IPykernel conserve les objets vivants ; les Group Blocks sont des fonctions importables ; les MetaBlocks utilisent un SDK de dialectes. Le frontend web ne nécessite pas Node.js.
+Candidat V1 indépendant de marimo. Version de test, non certifiée production. Le fichier Python est la source de vérité ; IPykernel conserve les objets vivants ; les Group Blocks sont des fonctions importables. Le frontend web ne nécessite pas Node.js.
 
 ## Démarrer sur ton Mac
 
@@ -25,21 +25,18 @@ PYTHON_BIN=python3.12 ./launch.command
 # Installer manuellement dans un environnement ML existant
 python -m pip install -e '.[full]'
 python -m graphimo_web /chemin/vers/experiment.py
-# TorchLens optionnel (compatibilité à tester)
-.venv/bin/python -m pip install -e '.[torchlens]'
 ```
 
-Pour une installation sans PyTorch : `GRAPHIMO_LIGHT=1 ./launch.command`. Les blocs PyTorch du showcase nécessitent alors l'installation ultérieure de torch. Le code est local et exécute tes fonctions avec tes droits utilisateur. Ne lance que des projets et des snapshots fiables.
+Pour une installation sans PyTorch : `GRAPHIMO_LIGHT=1 ./launch.command`. Le code est local et exécute tes fonctions avec tes droits utilisateur. Ne lance que des projets et des snapshots fiables.
 
 ## Parcours de test V1
 
-1. **Run graph**. Le showcase contient un DataFrame, un rapport notebook (Markdown, HTML, LaTeX, tableau et Matplotlib), un graphique Plotly, une image PIL, un groupe, des widgets et un modèle PyTorch. Clique sur l’icône **Fit graph** (en bas à gauche) pour recentrer les blocs.
-2. Les sorties sont visibles dans les blocs ; L’icône **Expand output** ouvre leur version agrandie. Les tableaux issus de DataFrames peuvent être filtrés, triés, paginés et exportés en CSV (aperçu borné à 1000 lignes et 100 colonnes). Les sorties HTML sont filtrées par défaut ; les scripts sont exécutables après autorisation dans une iframe isolée.
-3. Dans le bloc `notebook_widgets`, change le slider, le texte, la liste déroulante et la checkbox : le callback Python doit modifier le label dans le même bloc. Le protocole Jupyter comm est utilisé ; le bloc `custom_widget` montre aussi un widget AnyWidget avec callback Python et une sortie JavaScript libre. Clique sur **Enable JS (offline)** pour les activer ; **Enable JS + HTTPS** est réservé aux modules qui nécessitent Internet.
-4. Change un paramètre dans le bloc ou l'inspecteur (sélection du bloc, puis icône Code ou Entrée). Les descendants deviennent obsolètes. Relance le nœud ou le graphe. Les snapshots sont accessibles dans l'inspecteur.
-5. **Library → Groups → New group** crée un module Python importable. Le bouton ↗ ouvre le sous-graphe. Relie les ports des blocs de frontière `Group inputs` / `Group outputs` aux blocs internes. Tu peux modifier les fonctions, ajouter des instances, créer des groupes imbriqués ou des MetaBlocks. La signature et les expressions de retour peuvent être modifiées dans Source. Les appels internes sont instrumentés à l'exécution ; le bouton Run dans le groupe relance le groupe extérieur, pas un sous-bloc en isolation.
-6. **Library → MetaBlocks → New MetaBlock** crée un dialecte PyTorch avec un template (MLP, attention, couche Llama ou petit Llama). Ouvre son canvas ↗, ouvre **Layer library** pour ajouter des couches, connecte les ports, modifie les paramètres externes et consulte les diagnostics de formes. Clique **Materialize Python** lorsque le brouillon est valide ; le fichier dans `graphimo_models/` est alors généré. L'édition ne remplace jamais silencieusement le dernier module valide. Undo/redo en session et positions persistantes sont disponibles. Pour le modèle racine, lance le bloc puis **Inspect live model** : le modèle déjà présent dans le noyau est exécuté sur une entrée synthétique et ses couches sont inspectées. TorchLens est une tentative optionnelle, distincte des hooks PyTorch.
-7. Ouvre **More actions → Python source** : les définitions et les appels restent du Python ordinaire, sans import Graphimo obligatoire. Ouvre le même fichier dans VS Code ou exécute-le depuis le terminal. Les dépendances métier telles que torch ou ipywidgets restent nécessaires aux fonctions qui les utilisent.
+1. **Run graph** exécute le showcase, composé d’un DataFrame et d’un groupe de prétraitement. Utilise **Fit graph** pour recentrer les blocs.
+2. Sélectionne un bloc et ouvre **Code** pour modifier ses fonctions ou ses paramètres, puis relance le graphe. Les snapshots sont accessibles dans l’inspecteur.
+3. **Library → Groups → New group** crée un module Python importable. Le bouton ↗ ouvre le sous-graphe ; connecte les ports aux blocs de frontière et modifie les fonctions ou les groupes imbriqués.
+4. **More actions → Python source** montre les définitions et les appels en Python ordinaire. Les dépendances métier restent nécessaires aux fonctions qui les utilisent.
+
+Les anciens fichiers et modules générés pour un MetaBlock PyTorch restent dans les projets existants ; le dialecte et son éditeur ne sont plus inclus.
 
 ## Contrat Python
 
@@ -82,7 +79,6 @@ Le fichier parent peut importer `preprocess` en marquant son import. Les sous-gr
 ```bash
 ./launch.command examples/demo.py
 ./launch.command examples/table_demo.py
-./launch.command examples/torch_demo.py
 .venv/bin/python -m graphimo_web.new workspace/my_experiment.py
 .venv/bin/python -m graphimo_web.export workspace/showcase.py workspace/showcase.ipynb
 .venv/bin/python -m pip install -e '.[full,test]'
@@ -94,7 +90,6 @@ Le fichier parent peut importer `preprocess` en marquant son import. Les sous-gr
 
 - Core Python : exécution sélective, cache vivant, graphe, ports, instances, états, parallélisme opt-in via subshells IPykernel, historique et restauration des résultats via ArtifactStore. La restauration n'annule pas les effets externes et ne garantit pas la préservation des alias entre objets mutables.
 - Group Blocks : édition des scopes et frontières, imbrication, réutilisation et exécution dans le même noyau. Historique par instance externe ; exécution/snapshot indépendant de chaque sous-bloc non terminé. Une modification de groupe recharge le noyau, plutôt que de conserver des références incohérentes.
-- MetaBlocks : SDK générique, état opaque versionné, palette, édition d'un graphe PyTorch, sous-groupes issus des templates, paramètres, diagnostics, génération de Python, inspection de modèles vivants, placement et sauvegarde des sorties via le mécanisme de snapshots. Le compilateur, les schémas, le catalogue et les modèles sont repris de la version 0.3.35. Toutes les fonctions historiques de l'add-on (télémétrie avancée, reprise d'optimiseur, interventions TorchLens, migration de poids et création libre de tous les groupes internes PyTorch) ne sont pas encore portées.
 - Rendus notebook : MIME PNG/JPEG/GIF/SVG, HTML filtré, Markdown, LaTeX simple via MathText, texte, JSON interactif, Plotly, aperçu Vega statique avec vl-convert, média/PDF, widgets standard ipywidgets (sliders, texte, dropdown, checkbox, boutons, boîtes, onglets, progression, etc.). Les outputs sont bornés et persistés avec les snapshots ; les widgets historiques nécessitent une nouvelle exécution. Le protocole comm a été testé avec un vrai noyau. Le paquet ipywidgets et vl-convert n'étaient pas disponibles dans l'environnement de construction ; leur intégration complète reste à tester sur Mac. RC2 ajoute un hôte AFM AnyWidget et les sorties JavaScript/HTML scriptées. Le gestionnaire complet des extensions AMD/JupyterLab, les widgets composés via `host.getWidget`, les RPC expérimentales et la sémantique complète des modèles Jupyter ne sont pas implémentés. Les contrôles de widget sont envoyés lorsque le noyau est disponible.
 - Frontend : HTML/CSS/JS + canvas SVG, sans build. React Flow/Perspective n'ont pas été adoptés car le registre npm n'était pas joignable. Le choix n'affecte pas le Core. Les tests navigateur sont inclus mais le navigateur de construction bloque localhost. Aucune validation visuelle Mac ou MPS n'a été effectuée.
 - Les add-ons SSH, MCP, intégration Zeron, annotations dédiées, migration automatique depuis marimo et gestion générale des mutations/alias restent des chantiers séparés. Pas de garantie d'interruption individuelle d'un bloc arbitraire.

@@ -2,13 +2,12 @@ import { initialize, request, download } from './api.js';
 import { renderMime, renderTable } from './renderers.js';
 import { syncCustomWidgets, standardWidgets } from './custom-widgets.js';
 import { icon, iconButton, roleIcon, routeWireAroundBoxes, sampleWireGeometry, edgePath, upstreamPreview, displayFunctionName } from './appearance.js';
-import { openMeta } from './meta.js';
 import { byId as $, element as el, ask } from './dom.js';
 let state = null, selected = null, selectedIds = new Set(), pending = null, positions = {}, nodeSizes = {}, serverLayoutKeys = {}, pan = { x: 250, y: 100 }, zoom = .95, gesture = null, updating = false, dragging = false, lastGraph = '', lastInspector = '', lastRev = -1, noticeTimer, parallel = false;
 let codeTarget = null, codeSaved = '', codeSaveTimer = null, codeSaveGeneration = 0;
 let scopes = [], resultId = null, customPending = 0;
 let drawer = null, category = 'all', tool = 'select', grid = true, wirePoint = null, artifactExpanded = null;
-let addonCatalog = null, addonCatalogLoading = false, presetCatalog = null, presetCatalogLoading = false, logMode = 'runs';
+let presetCatalog = null, presetCatalogLoading = false, logMode = 'runs';
 let artifactItems = [], artifactNext = null, artifactLoaded = false, artifactLoading = false, artifactRequest = 0;
 let viewportKey = null, initialFitPending = false, fitWithDrawer = false, drawerCameraRestore = null, renderedLibraryCategory = null;
 let wheelZoomBurst = { at: 0, total: 0, applied: 0 };
@@ -88,7 +87,6 @@ function setCategory(value) {
     $('components').classList.toggle('hidden', value === 'all');
     $('new-function').classList.toggle('hidden', value !== 'nodes');
     $('new-group').classList.toggle('hidden', value !== 'presets');
-    $('new-meta').classList.toggle('hidden', !['meta', 'presets'].includes(value));
     renderLibrary();
 }
 
@@ -509,23 +507,6 @@ function inlineInput(n, p) {
     return i;
 }
 async function openNested(n) {
-    if (n.definition.kind === 'meta') {
-        try {
-            const scope = currentScope();
-            const owner = scope ? {
-                kind: 'nested',
-                owner: scope.owner.split('/')[0],
-                groups: scope.owner.split('/').slice(1),
-                scope: scope.path,
-                instance: n.id,
-            } : n.id;
-            await openMeta(n.definition.scope, owner, toast, () => refresh(true));
-        }
-        catch (e) {
-            toast(e.message, true);
-        }
-        return;
-    }
     if (n.definition.kind !== 'group')
         return;
     const old = currentScope();
@@ -600,44 +581,6 @@ async function groupSelection() {
         toast(`Created Group Block from ${result.grouped.length} blocks`);
     } catch { /* action already reports the diagnostic */ }
 }
-$('new-meta').onclick = async () => {
-    await createMeta();
-};
-async function createMeta(dialectId = null, templateId = null) {
-    try {
-        const catalog = addonCatalog ?? await request('addons');
-        addonCatalog = catalog;
-        if (!catalog.length) {
-            toast('No MetaBlock addon installed', true);
-            return;
-        }
-        // The dialect and the template are picked from the palette cards, never
-        // through a browser prompt: the first entry is the documented default.
-        const dialect = catalog.find(d => d.id === dialectId) ?? catalog[0];
-        if (!dialect)
-            return;
-        const template = dialect.templates.includes(templateId) ? templateId : dialect.templates[0];
-        if (!template)
-            return;
-        const name = await ask({ title: `New ${dialect.title}`, message: `Template ${template}. Name the Python model created for this block.`, value: 'Model', confirmLabel: 'Create MetaBlock' });
-        if (!name)
-            return;
-        const r = await action('meta/create', { dialect: dialect.id, name, options: { template }, parent: currentScope()?.path });
-        select(r.instance);
-        const scope = currentScope();
-        const owner = scope ? {
-            kind: 'nested',
-            owner: scope.owner.split('/')[0],
-            groups: scope.owner.split('/').slice(1),
-            scope: scope.path,
-            instance: r.instance,
-        } : r.instance;
-        await openMeta(r.id, owner, toast, () => refresh(true));
-    }
-    catch (e) {
-        toast(e.message, true);
-    }
-}
 function ensurePresetCatalog() {
     if (presetCatalog !== null || presetCatalogLoading) return;
     presetCatalogLoading = true;
@@ -645,15 +588,6 @@ function ensurePresetCatalog() {
         presetCatalog = value;
         if (category === 'presets') renderLibrary();
     }).catch(e => toast(e.message, true)).finally(() => { presetCatalogLoading = false; });
-}
-function ensureAddonCatalog() {
-    if (addonCatalog !== null || addonCatalogLoading) return;
-    addonCatalogLoading = true;
-    request('addons').then(value => {
-        addonCatalog = value;
-        if (category === 'meta') renderLibrary();
-        if (category === 'all') renderPalette();
-    }).catch(e => toast(e.message, true)).finally(() => { addonCatalogLoading = false; });
 }
 async function loadArtifactPage(append = false) {
     if (artifactLoading) return;
@@ -875,8 +809,8 @@ function renderNodes() {
             e.stopPropagation();
             safeAction('run', { id: n.id, parallel });
         });
-        if (d.kind === 'group' || d.kind === 'meta') {
-            const openLabel = d.kind === 'meta' ? 'Open model graph for ' + displayName : 'Open ' + d.kind;
+        if (d.kind === 'group') {
+            const openLabel = 'Open ' + d.kind;
             const open = iconButton(el('button', 'node-open'), 'arrow', openLabel);
             open.title = openLabel;
             open.onclick = e => {
@@ -926,7 +860,7 @@ function renderNodes() {
         });
         card.addEventListener('dblclick', e => {
             if (!e.target.closest('.node-header')) return;
-            if (['group', 'meta'].includes(d.kind)) openNested(n);
+            if (d.kind === 'group') openNested(n);
             else openBlockCode(n.id);
         });
         const body = el('div', 'node-body');
@@ -1181,11 +1115,6 @@ function renderInspector(force = false) {
         c.append(el('p', 'hint code-message', 'Group boundary code is defined by the group interface.'));
         return;
     }
-    if (n.definition.kind === 'meta') {
-        c.append(el('p', 'hint code-message', 'This PyTorch block is authored as a layer graph. Edit its layers in the model graph; the Python module is generated from that graph.'));
-        c.append(button('Open PyTorch layer graph', () => openNested(n), state.busy, 'primary'));
-        return;
-    }
     if (n.definition.imported) {
         if (n.definition.kind === 'group' && n.definition.source) {
             const copyMessage = n.definition.editable_copy
@@ -1350,10 +1279,6 @@ async function saveBlockCode() {
 async function openBlockCode(id) {
     const n = state?.instances.find(x => x.id === id);
     if (!n) return;
-    if (n.definition.kind === 'meta') {
-        await openNested(n);
-        return;
-    }
     selected = id;
     selectedIds = new Set([id]);
     codeTarget = id;
@@ -1527,38 +1452,6 @@ function renderLibrary() {
             list.append(b);
         }
     }
-    if (category === 'meta') {
-        ensureAddonCatalog();
-        for (const dialect of addonCatalog || []) {
-            if (!dialect.title.toLowerCase().includes(q) && !dialect.id.toLowerCase().includes(q)) continue;
-            const b = button(`Create ${dialect.title}`, () => createMeta(dialect.id), state?.busy, 'component');
-            b.prepend(icon('metablock'));
-            b.title = `${dialect.id} · ${dialect.templates.join(', ')}`;
-            list.append(b);
-        }
-        if ((addonCatalog || []).some(d => d.id === 'pytorch.model') && 'import state'.includes(q)) {
-            const importState = button('Import MetaBlock state', async () => {
-                const input = document.createElement('input');
-                input.type = 'file'; input.accept = '.json,application/json';
-                input.onchange = async () => {
-                    const file = input.files?.[0]; if (!file) return;
-                    if (file.size > 1024 * 1024) { toast('MetaBlock state must be at most 1 MiB', true); return; }
-                    try {
-                        const text = await file.text();
-                        const data = JSON.parse(text);
-                        const rawName = data?.state?.metadata?.name || data?.metadata?.name || file.name.replace(/\.json$/i, '');
-                        const name = String(rawName).normalize('NFKD').replace(/[^a-zA-Z0-9_]+/g, '_').replace(/^\d/, '_$&').slice(0, 60) || 'ImportedModel';
-                        const created = await request('meta/create', { dialect: 'pytorch.model', name, options: { semantic_state_json: text }, parent: currentScope()?.path });
-                        await refresh(true); showDrawer(null); if (created.instance) select(created.instance);
-                        toast('MetaBlock state imported');
-                    } catch (e) { toast(e.message, true); }
-                };
-                input.click();
-            }, state?.busy, 'component');
-            importState.prepend(icon('import'));
-            list.append(importState);
-        }
-    }
     for (const d of state?.definitions || []) {
         const kind = d.kind === 'group' ? 'presets' : d.kind === 'meta' ? 'meta' : isControl(d) ? 'controls' : 'nodes';
         if (kind !== category) continue;
@@ -1606,7 +1499,7 @@ function showRunState() {
 // Adding a block is a search, not a list. One query filters on the block name,
 // its family and its description; the keyboard alone selects and places. Only
 // the types the engine can really create are offered here: a node of the graph,
-// a widget control, a group, a MetaBlock.
+// a widget control or a group.
 const PALETTE_RECENT_KEY = 'graphimo-palette-recent';
 const PALETTE_RECENT_MAX = 6;
 const PALETTE_FAMILIES = { function: 'Function', control: 'Control', group: 'Group', metablock: 'MetaBlock' };
@@ -1623,7 +1516,6 @@ const PALETTE_SECTIONS = [
     { id: 'function', title: 'Functions', hint: 'No graph function yet.' },
     { id: 'control', title: 'Controls', hint: 'No widget control available.' },
     { id: 'group', title: 'Groups', hint: 'No group yet · select two blocks, then More ▸ Create Group from selection.' },
-    { id: 'metablock', title: 'MetaBlocks', hint: 'No MetaBlock addon installed.' },
 ];
 let paletteActive = 0, paletteVisible = [];
 const paletteCollapsed = new Set();
@@ -1673,12 +1565,6 @@ function paletteDescription(d, family) {
     const ports = `${palettePlural((d.inputs || []).length, 'input')} · ${palettePlural((d.outputs || []).length, 'output')}`;
     return `${PALETTE_FAMILIES[family]} block · ${ports}`;
 }
-function paletteIdentifier(text) {
-    const slug = String(text).normalize('NFKD').replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
-    if (!slug)
-        return 'Model';
-    return /^[0-9]/.test(slug) ? `Model_${slug}` : slug;
-}
 function palettePoint() {
     // The palette is closed before placing, so the canvas centre is free; step
     // away from an existing block instead of dropping the new one on top of it.
@@ -1692,11 +1578,6 @@ async function palettePlaceDefinition(d) {
     const p = palettePoint();
     const r = await action('edit/add', { function: d.name, x: p.x, y: p.y });
     select(r.id);
-}
-async function palettePlaceMetablock(dialect, template) {
-    const r = await action('meta/create', { dialect: dialect.id, name: paletteIdentifier(template), options: { template }, parent: currentScope()?.path });
-    select(r.instance);
-    toast(`${dialect.title} added to the canvas`);
 }
 function paletteEntries() {
     const entries = [];
@@ -1720,18 +1601,6 @@ function paletteEntries() {
             description,
             place: () => placeControl(label, expression),
         });
-    }
-    for (const dialect of addonCatalog || []) {
-        for (const template of dialect.templates || []) {
-            entries.push({
-                key: `metablock:${dialect.id}:${template}`,
-                family: 'metablock',
-                name: template,
-                signature: `meta/create · ${dialect.id}`,
-                description: `${dialect.title} · ready-made layer template`,
-                place: () => palettePlaceMetablock(dialect, template),
-            });
-        }
     }
     return entries;
 }
@@ -1861,7 +1730,6 @@ function paletteActivate() {
 function openPalette() {
     if (!state)
         return;
-    ensureAddonCatalog();
     $('search').value = '';
     setCategory('all');
     openLibrary();
@@ -1912,7 +1780,6 @@ async function refresh(force = false) {
         $('project-menu-label').textContent = state.name;
         $('project-pill').classList.toggle('hidden', !scope);
         $('scope-back').classList.toggle('hidden', !scope);
-        $('new-meta').disabled = state.busy;
         $('new-group').disabled = state.busy;
         $('run-all').replaceChildren(icon('play'), document.createTextNode(scope ? 'Run group' : 'Run graph'));
         renderGroupInterface();
@@ -2221,7 +2088,7 @@ for (const [id, glyph, label] of [
     ['logs-btn','terminal','Logs'],
     ['run-all','play','Run graph'], ['stop','stop','Interrupt kernel'], ['collapse-library','close','Close library'], ['close-inspector','close','Close code'], ['code-run','play','Run block'],
     ['close-logs','close','Close logs'], ['close-source','close','Close code'], ['close-settings','close','Close settings'],
-    ['result-close','close','Close output'], ['meta-close','close','Close MetaBlock'], ['meta-code-close','close','Close generated code']
+    ['result-close','close','Close output']
 ]) iconButton($(id), glyph, label);
 $('run-all').onclick = () => safeAction('run', { parallel });
 $('stop').onclick = () => safeAction('interrupt', {});
@@ -2347,7 +2214,7 @@ window.addEventListener('keydown', e => {
     if (key === 'enter' && selected && !e.target.closest('button,a,[role="button"],[role="link"]')) {
         e.preventDefault();
         const selectedNode = state?.instances.find(node => node.id === selected);
-        if (selectedNode && ['group', 'meta'].includes(selectedNode.definition.kind))
+        if (selectedNode && selectedNode.definition.kind === 'group')
             openNested(selectedNode);
         else
             openBlockCode(selected);
