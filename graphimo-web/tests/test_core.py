@@ -18,8 +18,8 @@ def test_contract_and_edges():
     assert len(p.edges()) == 3
 
 def test_viewport_identity_distinguishes_projects_with_same_name(tmp_path):
-    first = tmp_path / 'first' / 'capabilities_showcase.py'
-    second = tmp_path / 'second' / 'capabilities_showcase.py'
+    first = tmp_path / 'first' / 'example_project.py'
+    second = tmp_path / 'second' / 'example_project.py'
     first.parent.mkdir()
     second.parent.mkdir()
     first.write_text(DEMO.read_text())
