@@ -12,6 +12,26 @@ class ByHand:
     title = 'PyTorch'
     templates = ['qwen4-35b-a3b']
 
+    web_dir = Path(__file__).parent / 'web'
+    viewer_url = f'/addons/{id}/index.html?code=pytorch&einsum=no&fit=open&sizes=0.50%2C0.50'
+    palette = dict(name='PyTorch · ByHand', signature='Qwen4-35B-A3B',
+                   description='Explore architecture and code', default_name='Qwen4')
+
+    @staticmethod
+    def checkpoint_kind(value):
+        import sys
+        torch = sys.modules.get('torch')
+        if torch and isinstance(value, torch.nn.Module):
+            return 'pytorch-checkpoint'
+
+    def describe_output(self, value):
+        if not self.checkpoint_kind(value) or getattr(value, '__graphimo_architecture__', False) is not True:
+            return None
+        from .architecture import architecture
+        count = sum(p.numel() for p in value.parameters())
+        return dict(parameters=count, devices=sorted({str(p.device) for p in value.parameters()}),
+                    architecture=architecture(value), text=f"{type(value).__name__} · {count:,} parameters")
+
     def create(self, ident, name, options):
         return {'id': ident, 'model': self.templates[0], 'backend': 'pytorch', 'source': REFERENCE}
 

@@ -1,6 +1,7 @@
 """Generic addon registry, opaque revisioned sidecars, materialized Python modules."""
 from __future__ import annotations
-import importlib, importlib.metadata, json, re, uuid, copy
+from .addons import discover
+import json, re, uuid, copy
 from pathlib import Path
 from .source import GraphError
 from .project import atomic_text, position
@@ -10,26 +11,10 @@ class ExtensionManager:
         self.project=project
         self.dir=project.meta/'metablocks'
         self.dir.mkdir(exist_ok=True)
-        self.plugins={}
+        self.plugins, self.errors = discover()
         self.history={}
-        self.errors={}
-        for ep in importlib.metadata.entry_points(group='graphimo_web.metablocks'):
-            try:
-                d=ep.load()
-                self.plugins[d.id]=d
-            except Exception as e:
-                self.errors[ep.name]=str(e)
-        # Source checkouts can discover bundled addon manifests too, without domain-specific core code.
-        for manifest in (Path(__file__).parent/'addons').glob('*/manifest.json'):
-            try:
-                info=json.loads(manifest.read_text())
-                module, attr=info['entrypoint'].split(':')
-                d=getattr(importlib.import_module(module), attr)
-                self.plugins.setdefault(d.id, d)
-            except Exception as e:
-                self.errors[manifest.parent.name]=str(e)
     def catalog(self):
-        return [{'id': d.id, 'title': d.title, 'templates': d.templates} for d in self.plugins.values()]
+        return [{'id': d.id, 'title': d.title, 'templates': d.templates, 'palette': getattr(d, 'palette', None), 'viewer_url': getattr(d, 'viewer_url', None)} for d in self.plugins.values()]
     def path(self, ident):
         if not re.fullmatch('[a-f0-9]{12}', ident):
             raise GraphError('Invalid MetaBlock ID')

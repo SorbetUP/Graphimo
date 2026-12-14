@@ -43,7 +43,7 @@ def infer(model):
 
 def test_live_flow_and_fallback():
     torch = pytest.importorskip('torch')
-    from graphimo_web.architecture import architecture
+    from graphimo_web.addons.pytorch.architecture import architecture
 
     class Residual(torch.nn.Module):
         def forward(self, x):
