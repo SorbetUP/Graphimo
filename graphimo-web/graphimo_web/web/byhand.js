@@ -18,7 +18,10 @@ export function byhandNode(element, type, label, detail) {
     const group = svg('g', {class: `node ${kind} fam-${family}`, 'data-id': element.id, 'data-block': element.kind});
     group.append(svg('rect', {class: 'face', x: 1, y: 1, width: 178, height: 50, rx: type === 'op' ? 25 : 4}));
     const main = type === 'op' ? ({add: '+', multiply: '⊙', scale: '×'}[element.kind] || label) : label;
-    group.append(svg('text', {class: type === 'io' ? 'io' : type === 'op' ? 'symbol' : 'label', x: 90, y: detail ? 21 : 30, 'text-anchor': 'middle'}, String(main || '')));
+    const caption = String(main || '');
+    const title = svg('title', {}, caption);
+    group.append(title);
+    group.append(svg('text', {class: type === 'io' ? 'io' : type === 'op' ? 'symbol' : 'label', x: 90, y: detail ? 21 : 30, 'text-anchor': 'middle'}, caption.length > 23 ? caption.slice(0, 22) + '…' : caption));
     if (detail) group.append(svg('text', {class: 'params', x: 90, y: 39, 'text-anchor': 'middle'}, String(detail)));
     drawing.append(group);
     return drawing;

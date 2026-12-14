@@ -1722,13 +1722,15 @@ function render(fit = false) {
             };
         }
         const dimsSummary = layerDimsSummary(e);
-        const visual = byhandNode(e, nodeType, e.name, dimsSummary);
+        const visualLabel = head.querySelector('.meta-layer-title')?.textContent || e.name;
+        const visual = byhandNode(e, nodeType, visualLabel, dimsSummary);
         head.prepend(visual);
         card.append(head);
         card.tabIndex = 0;
         card.setAttribute('role', 'button');
         card.setAttribute('aria-label', `${e.name} (${e.kind})`);
         card.onkeydown = event => {
+            if (event.target !== card) return;
             if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault(); event.stopPropagation();
                 if (event.key === 'Enter' && e.group_id) openScope('group:' + e.group_id);
