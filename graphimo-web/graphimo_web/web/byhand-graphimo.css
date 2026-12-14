@@ -1,8 +1,8 @@
 /* Graphimo ports and editor controls remain interactive around ByHand SVGs. */
 #meta-dialog .meta-layer[data-node-type] { background: transparent; border-color: transparent; box-shadow: none; }
 #meta-dialog .meta-layer[data-node-type].active { background: transparent; border-color: transparent; box-shadow: none; }
-#meta-dialog .meta-layer .layer-head { position: relative; min-width: 180px; min-height: 52px; padding: 0; }
-#meta-dialog .meta-layer .byhand-node { width: 180px; height: 52px; flex: none; pointer-events: none; }
+#meta-dialog .meta-layer .layer-head { position: relative; min-width: 180px; min-height: 40px; padding: 0; }
+#meta-dialog .meta-layer .byhand-node { width: 180px; height: 40px; flex: none; pointer-events: none; }
 #meta-dialog .meta-layer .layer-head > .layer-name,
 #meta-dialog .meta-layer .layer-head > .meta-io-arrow,
 #meta-dialog .meta-layer .layer-head > .meta-op-glyph,
@@ -11,3 +11,5 @@
 #meta-dialog .meta-layer .meta-open-group { position: absolute; right: 4px; bottom: 3px; }
 #meta-dialog .meta-layer .meta-repeat-badge { position: absolute; right: 5px; top: 4px; }
 #meta-dialog .meta-layer:focus-visible { outline: 2px solid var(--bh-accent-ink); outline-offset: 3px; }
+/* The clone's diagram container is embedded in Graphimo's positioned shell. */
+#meta-dialog .meta-work.bh-diagram { position: absolute; height: auto; display: block; }
