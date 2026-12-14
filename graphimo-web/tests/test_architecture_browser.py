@@ -82,8 +82,8 @@ def test_terminal_and_byhand_reference(tmp_path):
             expect(page.locator('.library-tabs button')).to_have_count(3)
             page.locator('[data-palette-entry="byhand.pytorch"]').click()
             frame = page.frame_locator('#byhand')
-            layer = frame.locator('g.node[data-id="deltalayer"]').first
-            expect(layer).to_be_visible()
+            layer = frame.locator('g.node[data-id="n1"]').first
+            expect(layer).to_be_visible(timeout=45000)
             expect(frame.locator('body')).to_contain_text('import torch')
             for theme in ('dark', 'light'):
                 page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
@@ -115,12 +115,12 @@ def test_terminal_and_byhand_reference(tmp_path):
             card = page.locator('.node[data-kind="meta"]')
             card.hover()
             card.locator('.node-open').click()
-            expect(layer).to_be_visible()
+            expect(layer).to_be_visible(timeout=45000)
             expect(frame.locator('[data-pane="1"] button')).to_have_count(0)
             source = frame.locator('.model-source')
-            tiny = 'import torch\ndef build_model():\n    return torch.nn.Linear(3, 2)\n'
+            tiny = 'import torch\ndef build_model():\n    return torch.nn.Sequential(torch.nn.Linear(3, 2), torch.nn.Sigmoid(), torch.nn.ReLU(), torch.nn.GELU())\n'
             source.fill(tiny)
-            expect(frame.locator('.module-tree')).to_be_visible(timeout=45000)
+            expect(frame.locator('.curve')).to_have_count(3, timeout=45000)
             page.reload()
             card.hover()
             card.locator('.node-open').click()
@@ -128,7 +128,9 @@ def test_terminal_and_byhand_reference(tmp_path):
             import importlib.util
             if importlib.util.find_spec('torch'):
                 expect(frame.locator('.model-message')).to_contain_text('8 parameters', timeout=45000)
-                expect(frame.locator('.module-tree')).to_contain_text('Linear')
+                expect(frame.locator('.neuron')).to_have_count(7)
+                source.fill(tiny.replace('torch.nn.Sigmoid(), ', ''))
+                expect(frame.locator('.curve')).to_have_count(2, timeout=45000)
             page.locator('#model-back').click()
             expect(card).to_be_visible()
             assert errors == [], errors
