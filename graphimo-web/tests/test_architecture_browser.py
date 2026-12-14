@@ -213,3 +213,49 @@ def build_model():
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait(timeout=5)
+
+
+def test_expanded_model_can_scroll_back_to_input():
+    viewer = ROOT / 'graphimo_web/addons/pytorch/web/index.html'
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'))
+        page = browser.new_page(viewport={'width': 747, 'height': 822})
+        page.goto(viewer.as_uri() + '?code=pytorch&einsum=no&sizes=0.50,0.50')
+        page.evaluate("""() => {
+            const nodes = [
+                {name:'x',kind:'Input',inputs:[]},
+                {name:'stack',kind:'Stack',inputs:[0]},
+                {name:'output',kind:'Output',inputs:[1]},
+                {name:'stack.inner',kind:'Inner',inputs:[],parent:1}
+            ];
+            for (let i=0;i<30;i++) nodes.push({
+                name:'layer'+i,kind:'Linear',widths:[32,64],parent:3,inputs:i?[3+i]:[]
+            });
+            window.setArchitecture({nodes,curves:{},mode:'overview'},'');
+        }""")
+        page.locator('[data-kind="Stack"]').dblclick()
+        page.locator('[data-kind="Inner"]').dblclick()
+        for _ in range(4):
+            page.get_by_role('button', name='Zoom in').click()
+        canvas = page.locator('.bh-diagram .canvas')
+        canvas.evaluate('el => el.scrollTop = el.scrollHeight')
+        assert canvas.evaluate('el => el.scrollTop') > 0
+        canvas.hover()
+        page.mouse.wheel(0, -10000)
+        page.wait_for_function("document.querySelector('.canvas').scrollTop === 0")
+        top = canvas.bounding_box()['y']
+        entry = page.locator('[data-kind="Input"]')
+        assert entry.bounding_box()['y'] >= top
+        page.keyboard.press('ArrowDown')
+        assert canvas.evaluate('el => el.scrollTop') > 0
+        page.keyboard.press('ArrowUp')
+        assert canvas.evaluate('el => el.scrollTop') == 0
+        page.mouse.move(150, 400)
+        page.mouse.down()
+        page.mouse.move(150, 180, steps=4)
+        page.mouse.up()
+        assert canvas.evaluate('el => el.scrollTop') > 100
+        page.keyboard.press('0')
+        assert entry.bounding_box()['y'] >= top
+        assert page.locator('[data-kind="Output"]').bounding_box()['y'] < top + 822
+        browser.close()
