@@ -70,6 +70,15 @@ def test_minimap_and_grid_snap(tmp_path):
 
             expect(page.locator('.node')).to_have_count(4)
             minimap = page.locator('#minimap')
+            toggle = page.locator('.history-pill #map-toggle')
+            toggle.click()
+            expect(minimap).to_be_hidden()
+            page.reload()
+            expect(page.locator('.node')).to_have_count(4)
+            expect(minimap).to_be_hidden()
+            expect(toggle).to_have_attribute('aria-pressed', 'false')
+            toggle.click()
+            expect(toggle).to_have_attribute('aria-pressed', 'true')
             expect(minimap).to_be_visible()
             expect(page.locator('#minimap .minimap-node')).to_have_count(4)
             expect(page.locator('#minimap .minimap-viewport')).to_have_count(1)
@@ -139,9 +148,19 @@ def test_minimap_and_grid_snap(tmp_path):
             )
             assert (pos_free['x'] % 30 != 0) or (pos_free['y'] % 30 != 0), pos_free
 
+            page.locator('#logs-btn').click()
+            for width in (747, 651):
+                page.set_viewport_size({'width': width, 'height': 822})
+                expect(page.locator('#logs')).to_be_visible()
+                bars = [page.locator(selector).evaluate('el => el.getBoundingClientRect().toJSON()') for selector in
+                        ('.history-pill', '.dock', '.utility-pill', '#logs')]
+                assert all(_no_overlap(a, b) for a, b in zip(bars, bars[1:])), bars
+                assert bars[-1]['width'] >= 270
+
             # On small viewport (<= 650px), #minimap is hidden.
             page.set_viewport_size({'width': 600, 'height': 800})
             expect(minimap).to_be_hidden()
+            expect(toggle).to_be_hidden()
 
             assert errors == [], errors
             browser.close()

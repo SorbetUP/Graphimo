@@ -157,7 +157,7 @@ function transform() {
     renderMinimap();
 }
 function renderMinimap() {
-    if (!minimapSvg) return;
+    if (!minimapSvg || minimap.hidden) return;
     const mw = minimapSvg.clientWidth, mh = minimapSvg.clientHeight;
     if (!mw || !mh) return;
     const canvasRect = canvas.getBoundingClientRect();
@@ -214,7 +214,7 @@ function renderMinimap() {
     minimapSvg.replaceChildren(...items);
 }
 function panFromMinimap(clientX, clientY) {
-    if (!minimapSvg) return;
+    if (!minimapSvg || minimap.hidden) return;
     if (!minimapState) renderMinimap();
     const mapping = minimapDragOrigin || minimapState;
     if (!mapping) return;
@@ -1632,7 +1632,9 @@ function paletteCard(entry, indexable, showFamily) {
     card.setAttribute('aria-label', `${entry.name} · ${PALETTE_FAMILIES[entry.family]} · ${entry.description}`);
     const body = el('span', 'palette-body');
     body.append(el('span', 'palette-name', entry.name), el('code', 'palette-signature', entry.signature), el('span', 'palette-description', entry.description));
-    card.append(el('span', 'palette-dot'), body);
+    const badge = el('span', 'palette-dot');
+    badge.append(icon(entry.family === 'function' ? 'code' : entry.family));
+    card.append(badge, body);
     // The section already names the family; only a mixed list spells it out.
     if (showFamily)
         card.append(el('span', 'palette-family', PALETTE_FAMILIES[entry.family]));
@@ -1832,6 +1834,25 @@ async function refresh(force = false) {
         updating = false;
     }
 }
+let lastLogView;
+function renderLogRows(rows, empty) {
+    const list = $('log-text');
+    const key = JSON.stringify([empty, rows.map(({item, actor, detail}) => [item.at, item.kind, actor, detail])]);
+    if (key === lastLogView) return;
+    lastLogView = key;
+    list.classList.toggle('empty', !rows.length);
+    if (!rows.length) { list.textContent = empty; return; }
+    const fragment = document.createDocumentFragment();
+    for (const {item, actor, detail} of rows) {
+        const row = el('span', 'log-row');
+        row.dataset.kind = item.kind || '';
+        const time = item.at ? new Date(item.at * 1000).toLocaleTimeString([], { hour12: false }) : '';
+        row.append(el('time', '', time), el('strong', '', '[' + actor + ']'), ' ', el('span', 'log-detail', String(detail ?? '')));
+        fragment.append(row);
+    }
+    list.replaceChildren(fragment);
+    list.scrollTop = list.scrollHeight;
+}
 function renderLogs() {
     const allLogs = state?.logs || [];
     const runKinds = new Set(['run_start', 'run_end', 'run_error', 'node_start', 'node_end', 'node_error']);
@@ -1842,8 +1863,7 @@ function renderLogs() {
             node_start: 'Block started', node_end: 'Block completed', node_error: 'Block failed',
             stdout: 'stdout', stderr: 'stderr', 'application.action.completed': 'Action completed',
         };
-        const eventText = visibleLogs.length ? visibleLogs.map(item => {
-            const time = item.at ? new Date(item.at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+        const rows = visibleLogs.map(item => {
             const actorName = state.instances.find(n => n.id === item.node)?.function;
             const actor = actorName ? displayFunctionName(actorName) : item.node === 'system' ? 'Graphimo' : item.node || 'Runtime';
             const kind = String(item.kind || item.type || 'event');
@@ -1854,30 +1874,21 @@ function renderLogs() {
             if (kind === 'node_start' && String(detail).trim().toLowerCase() === 'started')
                 detail = '';
             const run = item.run_id && ['run_start', 'run_end', 'run_error'].includes(kind) ? ` · ${String(item.run_id).slice(0, 8)}` : '';
-            return `${time ? `${time}  ` : ''}[${actor}] ${label}${detail ? ` · ${detail}` : ''}${run}`;
-        }).join('\n') : 'No events recorded yet.';
-        if ($('log-text').textContent !== eventText) {
-            $('log-text').textContent = eventText;
-            $('log-text').scrollTop = $('log-text').scrollHeight;
-        }
+            return { item, actor, detail: label + (detail ? ' · ' + detail : '') + run };
+        });
+        renderLogRows(rows, 'No events recorded yet.');
         $('logs-filter-runs').setAttribute('aria-pressed', 'false');
         $('logs-filter-all').setAttribute('aria-pressed', 'false');
         $('logs-filter-events').setAttribute('aria-pressed', 'true');
         return;
     }
-    const logs = visibleLogs.map(l => {
-        const time = l.at ? new Date(l.at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
-        const stamp = time ? `${time}  ` : '';
-        if (l.kind === 'run_start' || l.kind === 'run_end') return `\n──────── ${stamp}${l.text} · ${l.run_id || ''} ────────`;
-        const functionName = state.instances.find(n => n.id === l.node)?.function;
-        const name = functionName ? displayFunctionName(functionName) : l.node === 'system' ? 'Graphimo' : l.node;
-        return `${stamp}[${name}] ${l.text}`;
-    }).join('\n').trim();
-    const logText = logs || (allLogs.length && logMode === 'runs' ? 'No run summary events yet. Choose All to inspect every event.' : 'No runs yet. Run a block or the graph to see execution logs here.');
-    if ($('log-text').textContent !== logText) {
-        $('log-text').textContent = logText;
-        $('log-text').scrollTop = $('log-text').scrollHeight;
-    }
+    const rows = visibleLogs.map(item => {
+        const name = state.instances.find(n => n.id === item.node)?.function;
+        const actor = name ? displayFunctionName(name) : item.node === 'system' ? 'Graphimo' : item.node || 'Runtime';
+        const run = item.kind?.startsWith('run_');
+        return { item, actor: run ? 'Run · ' + (item.run_id || '').slice(0, 8) : actor, detail: item.text };
+    });
+    renderLogRows(rows, allLogs.length && logMode === 'runs' ? 'No run summary events yet. Choose All to inspect every event.' : 'No runs yet. Run a block or the graph to see execution logs here.');
     $('logs-filter-runs').setAttribute('aria-pressed', String(logMode === 'runs'));
     $('logs-filter-all').setAttribute('aria-pressed', String(logMode === 'all'));
     $('logs-filter-events').setAttribute('aria-pressed', 'false');
@@ -2007,6 +2018,18 @@ canvas.addEventListener('wheel', e => {
     if (step) setZoom(zoom * Math.exp(step), e.clientX, e.clientY);
 }, { passive: false });
 window.addEventListener('resize', () => { drawEdges(); renderMinimap(); });
+const mapToggle = $('map-toggle');
+function setMapVisible(visible) {
+    minimap.hidden = !visible;
+    mapToggle.setAttribute('aria-pressed', String(visible));
+    mapToggle.title = visible ? 'Hide minimap' : 'Show minimap';
+    if (visible) renderMinimap();
+}
+try { if (localStorage.getItem('graphimo-map-hidden') === 'true') setMapVisible(false); } catch { /* use initial visibility */ }
+mapToggle.onclick = () => {
+    setMapVisible(minimap.hidden);
+    try { localStorage.setItem('graphimo-map-hidden', String(minimap.hidden)); } catch { /* session only */ }
+};
 minimap?.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -2057,10 +2080,11 @@ canvas.addEventListener('contextmenu', e => {
         showMenu(true);
     }
 });
+$('grid-toggle').prepend(icon('grid'));
 $('grid-toggle').onclick = () => {
     grid = !grid;
     canvas.classList.toggle('no-grid', !grid);
-    $('grid-toggle').textContent = grid ? 'Hide grid' : 'Show grid';
+    $('grid-toggle').replaceChildren(icon('grid'), grid ? 'Hide grid' : 'Show grid');
     $('grid-toggle').setAttribute('aria-pressed', String(grid));
 };
 $('zoom-reset').onclick = () => setZoom(1);
@@ -2074,7 +2098,7 @@ try { theme = localStorage.getItem('graphimo-theme') || 'system'; } catch { /* b
 if (!themes.includes(theme)) theme = 'system';
 function applyTheme() {
     document.documentElement.dataset.theme = theme;
-    $('theme-toggle').textContent = 'Theme: ' + theme;
+    $('theme-toggle').replaceChildren(icon('panel'), 'Theme: ' + theme);
 }
 applyTheme();
 $('theme-toggle').onclick = () => {
@@ -2090,6 +2114,12 @@ for (const [id, glyph, label] of [
     ['close-logs','close','Close logs'], ['close-source','close','Close code'], ['close-settings','close','Close settings'],
     ['result-close','close','Close output']
 ]) iconButton($(id), glyph, label);
+$('stop').append('Interrupt kernel');
+for (const [id, glyph] of Object.entries({
+    'group-selection': 'group', 'source-btn': 'code', 'export-python': 'ordinary_python',
+    'export-graph-json': 'node_instance', reload: 'reload', settings: 'settings',
+    'fit-menu': 'fit', 'zoom-reset': 'search',
+})) $(id).prepend(icon(glyph));
 $('run-all').onclick = () => safeAction('run', { parallel });
 $('stop').onclick = () => safeAction('interrupt', {});
 $('reload').onclick = () => safeAction('reload', {});
