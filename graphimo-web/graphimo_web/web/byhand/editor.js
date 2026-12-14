@@ -2,10 +2,6 @@ window.attachModelEditor = (view, save, run, highlight) => {
     const pane = document.querySelector('[data-pane="1"]');
     const head = pane.querySelector('.pane-head');
     const original = pane.querySelector('.bh-code-host');
-    const diagram = document.querySelector('[data-pane="0"]');
-    const tree = document.createElement('section');
-    tree.className = 'module-tree';
-    diagram.parentElement.append(tree);
     const editor = document.createElement('textarea');
     editor.className = 'model-source';
     editor.setAttribute('aria-label', 'PyTorch source');
@@ -26,6 +22,7 @@ window.attachModelEditor = (view, save, run, highlight) => {
         const lines = editor.value.split('\n');
         pre.replaceChildren(...lines.map((text, index) => {
             const row = document.createElement('div');
+            row.dataset.i = index;
             const number = document.createElement('span');
             number.className = 'no';
             number.textContent = index + 1;
@@ -35,12 +32,6 @@ window.attachModelEditor = (view, save, run, highlight) => {
             return row;
         }));
     }
-    function layout() {
-        diagram.style.display = view.reference ? '' : 'none';
-        tree.hidden = view.reference;
-        tree.textContent = 'Building model…';
-    }
-    layout();
     if (!view.reference) paint();
     else {
         const lines = editor.value.split('\n');
@@ -70,7 +61,7 @@ window.attachModelEditor = (view, save, run, highlight) => {
                 message.textContent = 'Saving…';
                 view = await save(view, source);
                 if (dirty()) return;
-                layout();
+                window.setArchitecture(null, source);
             }
             previous = null;
             message.textContent = 'Building model…';
@@ -99,29 +90,19 @@ window.attachModelEditor = (view, save, run, highlight) => {
             running = busy;
             if (!started) {
                 started = true;
-                if (view.legacy || (!busy && runtime?.status !== 'valid')) schedule(300);
+                if (view.legacy || (!busy && !runtime?.ports?.[0]?.architecture)) schedule(300);
             }
             const port = runtime?.ports?.[0];
-            const key = JSON.stringify([runtime?.status,port?.parameters,port?.type]);
+            const key = JSON.stringify([runtime?.status,port?.parameters,port?.type,runtime?.version]);
             if (previous === key || saving || dirty()) return;
             previous = key;
             if (runtime?.status === 'error') message.textContent = 'Build failed · see Run logs';
-            if (!port?.modules || runtime.status !== 'valid') {
-                tree.textContent = message.textContent;
+            if (!port?.architecture || runtime.status !== 'valid') {
+                if (busy) message.textContent = 'Building model…';
                 return;
             }
             message.textContent = port.text + ' · ' + (port.devices.join(', ') || 'no parameters');
-            tree.replaceChildren();
-            const title = document.createElement('strong');
-            title.textContent = 'PyTorch modules';
-            tree.append(title);
-            for (const [path, type] of port.modules.slice(0,500)) {
-                const row = document.createElement('div');
-                row.textContent = path ? path + '   ·   ' + type : type;
-                row.style.marginLeft = (path ? Math.min(path.split('.').length,6)*12 : 0)+'px';
-                tree.append(row);
-            }
-            if (port.modules.length > 500) tree.append('First 500 modules shown');
+            window.setArchitecture(port.architecture, view.source);
         }
     };
 };

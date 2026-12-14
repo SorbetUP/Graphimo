@@ -461,3 +461,12 @@ body {
 .embedded .syntax-string { color:var(--green); }
 .embedded .syntax-number { color:var(--orange); }
 .embedded .syntax-comment { color:var(--muted); }
+.live-layer { cursor:pointer; }
+.live-layer text { fill:var(--ink); font:600 14px system-ui; }
+.bl-drawing .layer-detail { fill:var(--muted); font:12px var(--bh-mono); }
+.live-layer .neuron { fill:var(--surface); stroke:var(--primary); stroke-width:1.7; }
+.live-layer .synapse { stroke:var(--primary); opacity:.36; }
+.live-layer .curve { fill:none; stroke:var(--green); stroke-width:2.6; }
+.live-layer .axis,.live-edges { fill:none; stroke:var(--muted); opacity:.65; }
+.live-layer.lit .layer-title,.live-layer:hover .layer-title { fill:var(--primary); }
+.live-layer.lit .neuron { fill:var(--primary); }

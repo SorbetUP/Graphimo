@@ -39,3 +39,23 @@ def infer(model):
         assert project.state[target]['ports'][0]['text'] == '2'
     finally:
         project.close()
+
+
+def test_live_flow_and_fallback():
+    torch = pytest.importorskip('torch')
+    from graphimo_web.architecture import architecture
+
+    class Residual(torch.nn.Module):
+        def forward(self, x):
+            return torch.sigmoid(x) + torch.relu(x)
+
+    graph = architecture(Residual())
+    assert graph['mode'] == 'flow'
+    assert graph['nodes'][3]['inputs'] == [1, 2]
+    assert graph['curves'][graph['nodes'][1]['curve']][32] == .5
+
+    class Conditional(torch.nn.Module):
+        def forward(self, x):
+            return x if x.sum() > 0 else -x
+
+    assert architecture(Conditional())['mode'] == 'modules'

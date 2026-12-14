@@ -19,12 +19,12 @@
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTheme);
   }
 
-  const MODEL = window.BYHAND_MODEL;
+  const MODEL = {label:'PyTorch', blocks:[]};
   const CODE = window.BYHAND_CODE;
   const BLOCKS = MODEL.blocks;
   const LADDER = [25, 33, 50, 67, 80, 100, 125, 150, 200];
   const PAD = 13.8;
-  const BASE_KEY = BLOCKS.map(() => '0').join('');
+
 
   const params = new URLSearchParams(location.search);
   const stacked = params.get('stack') === '1';
@@ -58,8 +58,25 @@
   const root = document.getElementById('root');
   const q = sel => root.querySelector(sel);
   const qa = sel => [...root.querySelectorAll(sel)];
-  const stateKey = () => BLOCKS.map(b => (view.open.has(b) ? '1' : '0')).join('');
-  const state = () => MODEL.states[stateKey()] || MODEL.states[BASE_KEY];
+  let graph = null, drawing;
+  const state = () => drawing || {w:300,h:300,vb:'0 0 300 300',svg:''};
+  window.setArchitecture = (next, source) => {
+    graph = next;
+    undo.length = redo.length = BLOCKS.length = 0;
+    view.selected = null;
+    view.open.clear();
+    const lines = source.split('\n');
+    const map = {};
+    next?.nodes.forEach((node,i) => {
+      if (node.parent) BLOCKS.push('n'+node.parent);
+      const name = node.name.split('.').pop();
+      const index = lines.findIndex(line => (name && line.includes('self.'+name+' ')) || line.includes('nn.'+node.kind+'('));
+      if (index >= 0) map['n'+i] = [index];
+    });
+    backend().map = map;
+    render();
+    notify();
+  };
   const backend = () => (view.backend ? CODE.backends[view.backend] : null);
 
   function el(tag, attrs, html) {
@@ -230,6 +247,7 @@
   // ---------- diagram render ----------
 
   function render() {
+    drawing = graph ? window.liveDiagram(graph, view.open) : null;
     const section = q('section[aria-label="Diagram"]');
     if (!section) return;
     const st = state();
@@ -299,7 +317,7 @@
     const availW = canvas.clientWidth - PAD * 2;
     const availH = canvas.clientHeight - PAD * 2;
     if (view.scale == null) {
-      view.scale = Math.max(0.03, Math.min(availW / st.w, availH / st.h));
+      view.scale = Math.max(graph ? .8 : .03, Math.min(availW / st.w, availH / st.h));
     }
     const width = st.w * view.scale;
     if (view.baseLeft == null) {
