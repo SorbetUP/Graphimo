@@ -86,8 +86,9 @@ def test_canvas_marquee_creates_group_and_explains_nested_scope(tmp_path):
 
                 expect(first).to_have_class("node selected")
                 expect(second).to_have_class("node selected")
-                page.locator("#more-btn").click()
-                group_action = page.get_by_role("button", name="Create Group from selection", exact=True)
+                first.locator(".node-header").click(button="right")
+                expect(page.locator("#more-menu")).to_be_hidden()
+                group_action = page.get_by_role("button", name="Create Group Block", exact=True)
                 expect(group_action).to_be_enabled()
                 group_action.click()
                 # The name is asked inside the app now, not by a browser prompt.
@@ -123,11 +124,9 @@ def test_canvas_marquee_creates_group_and_explains_nested_scope(tmp_path):
                 open_group.press("Enter")
                 group_port = page.locator("#nodes .port-name[title='value']").first
                 expect(group_port).to_have_attribute("aria-label", "Input value")
-                page.locator("#more-btn").click()
-                expect(page.locator("#group-selection")).to_be_disabled()
-                expect(page.locator("#group-selection-hint")).to_have_text(
-                    "Return to the root graph to create a Group from a selection."
-                )
+                page.locator(".node-header").first.click(button="right")
+                expect(page.locator("#context-menu")).to_be_visible()
+                expect(page.locator("#group-selection")).to_be_hidden()
             finally:
                 browser.close()
     finally:

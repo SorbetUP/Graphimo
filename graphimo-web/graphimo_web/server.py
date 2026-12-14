@@ -7,7 +7,7 @@ import threading
 import webbrowser
 from pathlib import Path
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, Request, HTTPException, WebSocket
 from fastapi.responses import FileResponse, JSONResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from .project import Project
@@ -45,6 +45,11 @@ def create_app(project: Project, token=None):
     scopes = ScopeManager(project)
     extensions = ExtensionManager(project)
 
+    @app.websocket("/terminal")
+    async def terminal(socket: WebSocket):
+        from .terminal import serve_terminal
+        await serve_terminal(socket, project.root, token)
+
     @app.middleware("http")
     async def security(request: Request, call_next):
         host = request.headers.get("host", "").split(":")[0]
@@ -66,6 +71,8 @@ def create_app(project: Project, token=None):
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'none'"
             )
+        if request.url.path == "/assets/byhand/index.html":
+            response.headers["Content-Security-Policy"] = response.headers["Content-Security-Policy"].replace("frame-ancestors 'none'", "frame-ancestors 'self'")
         return response
 
     @app.exception_handler(GraphError)
@@ -165,7 +172,7 @@ def create_app(project: Project, token=None):
     def meta_create(data: dict):
         with project.lock:
             return extensions.create(
-                data["dialect"], data["name"], data.get("options", {}), data.get("parent")
+                data["dialect"], data["name"], data.get("options", {}), data.get("parent"), data.get("x", 80), data.get("y", 80)
             )
 
     @app.post("/api/meta/view")

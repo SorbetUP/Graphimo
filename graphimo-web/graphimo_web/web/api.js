@@ -46,3 +46,10 @@ export async function download(source, filename) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
 }
+
+export function terminalConnection() {
+    const socket = new WebSocket('ws://' + location.host + '/terminal');
+    socket.binaryType = 'arraybuffer';
+    socket.addEventListener('open', () => socket.send(token));
+    return socket;
+}

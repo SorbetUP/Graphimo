@@ -49,8 +49,10 @@ def test_browser_workflow(tmp_path):
             }""")
             wire_width = page.locator('#edges path').first.evaluate('(el) => getComputedStyle(el).strokeWidth')
             assert float(wire_width.removesuffix('px')) >= 2.3, wire_width
-            page.locator('#more-btn').click()
-            page.locator('#run-all').click()
+            for target in ['3a2b3c4d', '4a2b3c4d']:
+                page.locator(f'#node-{target}').hover()
+                page.locator(f'#node-{target} .node-run').click()
+                expect(page.locator(f'#node-{target}')).to_have_attribute('data-status', 'valid', timeout=45000)
             expect(page.locator('.node[data-status="valid"]')).to_have_count(4, timeout=45000)
             expect(page.locator('#node-4a2b3c4d img').first).to_be_visible(timeout=5000)
             table_sizes = page.evaluate("""async () => {
@@ -67,8 +69,8 @@ def test_browser_workflow(tmp_path):
             assert table_sizes[1]['rows'] == 30, table_sizes
             assert table_sizes[2]['rows'] == 4, table_sizes
             assert table_sizes[2]['pager'] == '4 / 4 rows · 1/1', table_sizes
-            page.locator('#add-tool').click()
-            page.locator('[data-category="artifacts"]').click()
+            page.locator('#more-btn').click()
+            page.locator('#artifacts-action').click()
             expect(page.locator('#components')).to_contain_text('python-checkpoint')
             expect(page.locator('#components')).to_contain_text('run-output')
             page.locator('#add-tool').click()
@@ -97,8 +99,10 @@ def test_browser_workflow(tmp_path):
             field.press('Enter')
             expect(page.locator('#node-2a2b3c4d')).to_have_attribute('data-status', 'stale', timeout=8000)
             expect(page.locator('#node-1a2b3c4d')).to_have_attribute('data-status', 'valid')
-            page.locator('#more-btn').click()
-            page.locator('#run-all').click()
+            for target in ['3a2b3c4d', '4a2b3c4d']:
+                page.locator(f'#node-{target}').hover()
+                page.locator(f'#node-{target} .node-run').click()
+                expect(page.locator(f'#node-{target}')).to_have_attribute('data-status', 'valid', timeout=45000)
             expect(page.locator('.node[data-status="valid"]')).to_have_count(4, timeout=45000)
             page.locator('#code-run').click()
             expect(page.locator('#node-2a2b3c4d')).to_have_attribute('data-status', 'valid', timeout=45000)
@@ -106,8 +110,7 @@ def test_browser_workflow(tmp_path):
             assert page.locator('#zoom-label').inner_text() == zoom_before_code
             page.locator('#add-tool').click()
             expect(page.locator('#library')).to_be_visible()
-            page.locator('[data-category="nodes"]').click()
-            page.locator('#components').get_by_role('button', name='Add normalize', exact=True).click()
+            page.locator('.palette-card').filter(has_text='normalize').first.click()
             expect(page.locator('.node')).to_have_count(5)
             new=page.locator('.node').filter(has_text='normalize').last
             expect(new).to_have_attribute('data-status', 'blocked')

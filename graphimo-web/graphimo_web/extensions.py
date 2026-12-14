@@ -61,7 +61,7 @@ class ExtensionManager:
         atomic_text(self.module_path(r), text)
         r['materialized']=self.revision(r['state'])
         self.save(r)
-    def create(self, dialect, name, options, parent=None):
+    def create(self, dialect, name, options, parent=None, x=80, y=80):
         p=self.project
         p.check_idle()
         p.check_disk()
@@ -86,7 +86,7 @@ class ExtensionManager:
             sm.save(path, new)
         else:
             p.add_import(f'graphimo_models.{fn}', fn)
-            instance=p.edit('add', {'function': fn, 'x': 80, 'y': 80})['id']
+            instance=p.edit('add', {'function': fn, 'x': x, 'y': y})['id']
         return {'id': ident, 'instance': instance}
     def view(self, ident, scope='forward'):
         r=self.load(ident)
@@ -106,6 +106,8 @@ class ExtensionManager:
         if data.get('revision') and data['revision'] != self.revision(r['state']):
             raise GraphError('MetaBlock changed; reopen before editing')
         history=self.history.setdefault(ident, {'undo': [], 'redo': []})
+        if action == 'apply' and not hasattr(plugin, 'apply'):
+            raise GraphError('This architecture is read-only')
         if action == 'apply':
             next_state=plugin.apply(copy.deepcopy(r['state']), data['intent'])
             history['undo'].append(r['state'])

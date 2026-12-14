@@ -31,12 +31,16 @@ Pour une installation sans PyTorch : `GRAPHIMO_LIGHT=1 ./launch.command`. Le cod
 
 ## Parcours de test V1
 
-1. **Run graph** exécute le showcase, composé d’un DataFrame et d’un groupe de prétraitement. Utilise **Fit graph** pour recentrer les blocs.
+1. Le triangle sur un bloc exécute ce bloc et ses dépendances. Utilise **Fit graph** pour recentrer les blocs.
 2. Sélectionne un bloc et ouvre **Code** pour modifier ses fonctions ou ses paramètres, puis relance le graphe. Les snapshots sont accessibles dans l’inspecteur.
-3. **Library → Groups → New group** crée un module Python importable. Le bouton ↗ ouvre le sous-graphe ; connecte les ports aux blocs de frontière et modifie les fonctions ou les groupes imbriqués.
+3. **Library → Presets → New group** crée un module Python importable. Le bouton ↗ ouvre le sous-graphe ; connecte les ports aux blocs de frontière et modifie les fonctions ou les groupes imbriqués.
 4. **More actions → Python source** montre les définitions et les appels en Python ordinaire. Les dépendances métier restent nécessaires aux fonctions qui les utilisent.
 
-Les anciens fichiers et modules générés pour un MetaBlock PyTorch restent dans les projets existants ; le dialecte et son éditeur ne sont plus inclus.
+Un clic droit sur plusieurs blocs sélectionnés propose **Create Group Block** à la racine du projet. Les artefacts et les journaux sont accessibles dans **More**.
+
+**Library → Blocks → MetaBlocks → PyTorch · ByHand** ajoute la référence Qwen4-35B-A3B du clone local. Double-clique sur une couche pour la déplier, utilise les flèches pour naviguer dans la sélection et la flèche en haut à gauche pour revenir au graphe. Le bouton + revient à la bibliothèque du graphe. La vue est en lecture seule. La fonction Python renvoie les métadonnées de la référence. Elle ne charge aucun poids et ne trace pas un modèle utilisateur.
+
+Le bouton **Terminal** ouvre un shell local dans le dossier du projet sous macOS ou Linux. Les commandes ont les droits de ton compte. Masquer le panneau conserve la session. Recharger la page ou redémarrer le shell termine la session.
 
 ## Contrat Python
 

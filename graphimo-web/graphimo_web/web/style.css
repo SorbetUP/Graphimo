@@ -165,7 +165,7 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .utility-pill { bottom: 0; right: calc(var(--inset) + var(--drawer-offset)); }
 .minimap {
     position: fixed;
-    right: calc(var(--inset) + var(--drawer-offset));
+    left: var(--inset);
     bottom: calc(var(--row-height) + var(--inset));
     width: 168px;
     height: 112px;
@@ -596,7 +596,7 @@ button.node-iteration.on { text-decoration: underline; color: var(--primary); }
 #more-menu button { gap: 10px; padding: 7px 10px; min-height: 32px; font-size: 12px; }
 #more-menu button:hover:not(:disabled) { background: var(--active); }
 #more-menu .icon { width: 15px; height: 15px; color: var(--muted); }
-#more-menu #run-all .icon { color: var(--green); }
+
 #more-menu #stop:disabled { display: none; }
 #more-menu small:not(.menu-hint) { font-size: 10px; text-transform: uppercase; letter-spacing: .08em; font-weight: 650; }
 #more-menu #project-menu-label { font: 600 12px ui-monospace,monospace; text-transform: none; letter-spacing: 0; color: var(--ink); overflow-wrap: anywhere; }
@@ -619,4 +619,43 @@ button.node-iteration.on { text-decoration: underline; color: var(--primary); }
 @media (max-width:650px) {
     #map-toggle, .map-divider { display: none; }
     #more-menu { transform: translateX(-50%); }
+}
+
+
+#context-menu { position:fixed; z-index:30; width:min(216px,95vw); max-height:95vh; overflow:auto; padding:6px; background:var(--surface); }
+#context-menu small { display:block; padding:6px 9px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; }
+#context-menu button { width:100%; justify-content:flex-start; padding:8px 10px; }
+#context-menu [hidden] {display:none}
+#terminal { background:#19191e; color:#eeeef5; }
+#terminal .panel-heading { border-color:#39393f; }
+#terminal button { color:inherit; }
+#term-screen { flex:1; min-height:0; overflow:hidden; padding:12px 8px; }
+#term-screen .xterm { height:100%; }
+#library .library-tabs { grid-template-columns:repeat(3,minmax(0,1fr)); padding:3px; border:0; border-radius:10px; background:var(--wash); margin-bottom:12px; }
+#library .library-tabs button { font: 550 12px system-ui; justify-content:center; padding:7px 2px; }
+#library .library-tabs button[aria-pressed=true] { color:var(--ink); background:var(--surface); box-shadow:0 1px 3px #0002; }
+body:not(.in-model) #model-logs { display:none; }
+#new-function, #new-group { background:var(--active); color:var(--primary); font-weight:600; padding:9px; border-radius:9px; }
+#library .palette-section-head { padding:18px 4px 8px; }
+#library .palette-card { align-items:center; padding:9px 7px; grid-template-columns:28px minmax(0,1fr) 12px; gap:9px; }
+#library .palette-card::after { content:'+'; color:var(--muted); font:16px system-ui; }
+#library .palette-dot { width:28px; height:28px; }
+#library .palette-signature { color:var(--muted); font-size:11px; }
+#library .palette-card[data-family=metablock] .palette-dot { color:var(--orange); background:color-mix(in srgb,var(--orange) 12%,transparent); }
+#library .palette-card.is-active { border-color:transparent; background:var(--wash); }
+#library .palette-card:hover, #library .component:hover { background:var(--active); }
+#library .palette-card:hover::after { color:var(--primary); }
+#library .component { padding:10px; gap:10px; }
+#library .palette-keys { justify-content:center; }
+.meta-caption { color:var(--muted); font-size:11px; }
+#architecture { position:fixed; inset:0 var(--drawer-offset) 0 0; z-index:7; background:var(--surface); }
+#byhand { width:100%; height:100%; border:0; }
+#model-back { position:absolute; left:12px; top:12px; width:36px; height:36px; font-size:20px; border-radius:50%; }
+.in-model :is(#minimap,#map-toggle,.map-divider,#project-pill,#canvas) { display:none; }
+.in-model[data-drawer] .dock { margin-left:0; }
+.in-model :is(.dock,.history-pill,.utility-pill) { bottom:12px; border-radius:13px; border:1px solid var(--line); }
+#model-menu { bottom:66px; transform:translateX(-50%); }
+@media(max-width:650px) {
+    .in-model :is(.history-pill,.utility-pill) { bottom:64px; }
+    #model-menu { bottom:114px; }
 }
