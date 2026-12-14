@@ -82,6 +82,11 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             expect(page.locator('#meta-library')).to_have_attribute('aria-expanded', 'false')
             expect(page.locator('#meta-right')).to_be_hidden()
             expect(page.locator('#meta-code-pane')).to_be_visible()
+            divider = page.locator('#meta-divider')
+            initial_width = page.locator('#meta-code-pane').bounding_box()['width']
+            divider.focus()
+            divider.press('ArrowLeft')
+            assert page.locator('#meta-code-pane').bounding_box()['width'] == initial_width + 20
             expect(page.locator('#meta-code-pane .meta-code-line').first).to_be_visible()
             expect(page.locator('#meta-code-pane-copy')).to_have_text('Copy code')
             expect(page.locator('#meta-shape-status')).to_have_text('shapes OK')
