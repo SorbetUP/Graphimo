@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
 from graphimo_web.project import Project
-from graphimo_web.extensions import ExtensionManager
 
 ROOT = Path(__file__).parents[1]
 WEB = ROOT / 'graphimo_web' / 'web'
@@ -22,70 +21,6 @@ def test_visual_browser(tmp_path):
     shutil.copy(ROOT / 'examples' / 'demo.py', file)
     project = Project(file)
     try:
-        extension = ExtensionManager(project)
-        created = extension.create(
-            'pytorch.model',
-            'Demo',
-            {
-                'template': 'multihead_mlp',
-                'model_spec': {
-                    'input_size': 64,
-                    'hidden_size': 48,
-                    'head_sizes': {'logits': 10, 'reconstruction': 64, 'embedding': 16},
-                },
-            },
-        )
-        model = extension.view(created['id'])
-        # A deep deterministic graph exercises fit and zoom at a realistic scale.
-        previous = {'element_id': model['elements'][-1]['id'], 'port': model['elements'][-1]['outputs'][0]['name']}
-        for index in range(30):
-            element_id = f'long-layer-{index}'
-            model['elements'].append({
-                'id': element_id, 'name': f'decoder_{index}', 'kind': 'linear',
-                'inputs': [{'name': 'input'}], 'outputs': [{'name': 'output'}],
-                'parameters': [], 'output_shape': {'shape': ['batch', 48], 'dtype': 'torch.float32'},
-            })
-            model['edges'].append({
-                'id': f'long-edge-{index}', 'source': previous,
-                'target': {'element_id': element_id, 'port': 'input'},
-            })
-            previous = {'element_id': element_id, 'port': 'output'}
-        model['edges'].append({
-            'id': 'long-residual-edge',
-            'source': {'element_id': model['elements'][0]['id'], 'port': model['elements'][0]['outputs'][0]['name']},
-            'target': {'element_id': previous['element_id'], 'port': 'input'},
-        })
-        # A real two-input operator exercises semantic input separation and
-        # the Q/K cable approach in the browser, independent of Python runs.
-        model['elements'].extend([
-            {
-                'id': 'fixture-q-scale', 'name': 'q_scale', 'kind': 'scale',
-                'inputs': [{'name': 'input'}], 'outputs': [{'name': 'output'}],
-                'parameters': [], 'output_shape': {'shape': ['batch', 4, 8, 8], 'dtype': 'torch.float32'},
-            },
-            {
-                'id': 'fixture-k-transpose', 'name': 'k_transpose', 'kind': 'transpose',
-                'inputs': [{'name': 'input'}], 'outputs': [{'name': 'output'}],
-                'parameters': [], 'output_shape': {'shape': ['batch', 4, 8, 8], 'dtype': 'torch.float32'},
-            },
-            {
-                'id': 'fixture-qk-matmul', 'name': 'qk_matmul', 'kind': 'matmul',
-                'inputs': [{'name': 'left'}, {'name': 'right'}], 'outputs': [{'name': 'output'}],
-                'parameters': [], 'output_shape': {'shape': ['batch', 4, 8, 8], 'dtype': 'torch.float32'},
-            },
-        ])
-        model['edges'].extend([
-            {
-                'id': 'fixture-q-to-qk',
-                'source': {'element_id': 'fixture-q-scale', 'port': 'output'},
-                'target': {'element_id': 'fixture-qk-matmul', 'port': 'left'},
-            },
-            {
-                'id': 'fixture-k-to-qk',
-                'source': {'element_id': 'fixture-k-transpose', 'port': 'output'},
-                'target': {'element_id': 'fixture-qk-matmul', 'port': 'right'},
-            },
-        ])
         state = project.view()
     finally:
         project.close()
@@ -126,7 +61,6 @@ def test_visual_browser(tmp_path):
     ]
     edit_actions = []
     layout_actions = []
-    meta_layout_actions = []
 
     def route_request(route):
         path = route.request.url.split('graphimo.invalid', 1)[-1].split('?', 1)[0]
@@ -141,11 +75,6 @@ def test_visual_browser(tmp_path):
             node = next(n for n in state['instances'] if n['id'] == payload['id'])
             node['position'] = {k: payload[k] for k in ('x', 'y', 'width', 'height') if k in payload}
             route.fulfill(json={'ok': True})
-        elif path == '/api/meta/layout':
-            meta_layout_actions.append(json.loads(route.request.post_data))
-            route.fulfill(json={'ok': True})
-        elif path == '/api/addons':
-            route.fulfill(json=[{'id': 'pytorch.model', 'title': 'PyTorch model', 'templates': ['multihead_mlp', 'self_attention']}])
         elif path == '/api/presets':
             route.fulfill(json=[
                 {'id': 'lfw_classifier', 'name': 'LFW face recognition · sklearn', 'description': 'PCA + logistic regression', 'requirements': 'scikit-learn · downloads LFW'},
@@ -161,8 +90,8 @@ def test_visual_browser(tmp_path):
             })
         elif path == '/api/artifacts':
             route.fulfill(json={'items': [{'artifact_id': 'a' * 64, 'kind': 'dataset', 'size_bytes': 1536, 'created_unix': 1796000000, 'pins': ['demo']}], 'next_cursor': None})
-        elif path in ('/api/bootstrap', '/api/state', '/api/meta/view'):
-            data = {'/api/bootstrap': {'token': 'fixture'}, '/api/state': state, '/api/meta/view': model}[path]
+        elif path in ('/api/bootstrap', '/api/state'):
+            data = {'/api/bootstrap': {'token': 'fixture'}, '/api/state': state}[path]
             route.fulfill(json=data)
         elif path == '/' or path.startswith('/assets/'):
             asset = WEB / ('index.html' if path == '/' else path.removeprefix('/assets/'))
@@ -431,9 +360,6 @@ def test_visual_browser(tmp_path):
             assert 'def slider_' in edit_actions[0][1]['source']
             assert edit_actions[1][1]['function'].startswith('slider_')
             page.locator('#add-tool').click()
-            page.locator('[data-category="meta"]').click()
-            expect(page.get_by_role('button', name='Create PyTorch model')).to_be_visible()
-            expect(page.get_by_role('button', name='Import MetaBlock state')).to_be_visible()
             page.locator('[data-category="presets"]').click()
             expect(page.locator('#components')).to_have_js_property('scrollTop', 0)
             expect(page.locator('.preset-card')).to_have_count(3)
@@ -452,15 +378,14 @@ def test_visual_browser(tmp_path):
             assert page.locator('#zoom-label').inner_text() == drawer_zoom, 'Library scrolling must not zoom the canvas'
             page.locator('#components').evaluate("el => { el.style.height = '60px'; el.style.flex = 'none'; el.scrollTop = 45; }")
             assert page.locator('#components').evaluate('(el) => el.scrollTop') > 0
-            page.locator('[data-category="meta"]').click()
-            expect(page.locator('#components')).to_have_js_property('scrollTop', 0)
+            page.locator('[data-category="controls"]').click()
             page.locator('[data-category="presets"]').click()
             expect(page.locator('#components')).to_have_js_property('scrollTop', 0)
             expect(page.locator('#components')).to_contain_text('Reusable groups and ready-to-run example pipelines.')
             preset_bounds = page.locator('#components').evaluate("""el => {
                 el.scrollTop = el.scrollHeight;
                 const last = el.lastElementChild.getBoundingClientRect();
-                const footer = document.querySelector('#new-meta').getBoundingClientRect();
+                const footer = document.querySelector('#new-group').getBoundingClientRect();
                 return {lastBottom: last.bottom, footerTop: footer.top};
             }""")
             assert preset_bounds['lastBottom'] <= preset_bounds['footerTop'] + 1, preset_bounds
@@ -478,405 +403,6 @@ def test_visual_browser(tmp_path):
             assert exported.value.suggested_filename == 'graphimo-python-project.zip'
             if screenshot_dir:
                 page.screenshot(path=str(Path(screenshot_dir) / 'graphimo-rc5-dark.png'))
-            meta = page.locator('.node[data-kind="meta"]')
-            page.set_viewport_size({'width': 768, 'height': 1024})
-            meta.locator('.node-header strong').dblclick()
-            expect(page.locator('#meta-dialog')).to_be_visible()
-            expect(page.locator('.meta-layer')).to_have_count(len(model['elements']))
-            expect(page.locator('#meta-dialog svg.byhand-node')).to_have_count(len(model['elements']))
-            assert page.locator('#meta-dialog .byhand-node g').evaluate_all('(nodes) => nodes.map(n => n.dataset.id)') == [e['id'] for e in model['elements']]
-            expect(page.locator('#meta-focus-toggle')).to_be_hidden()
-            assert len(model['elements']) >= 36
-            expect(page.locator('#meta-work')).to_have_attribute('data-vertical', 'true')
-            bottom_output_geometry = page.evaluate("""() => [...document.querySelectorAll('.meta-layer .meta-bottom-socket .handle.out')].map(handle => {
-                const card = handle.closest('.meta-layer').getBoundingClientRect();
-                const socket = handle.getBoundingClientRect();
-                return {element: handle.closest('.meta-layer').dataset.element,
-                    offset: (socket.top + socket.height / 2 - card.top) / card.height};
-            })""")
-            assert bottom_output_geometry, 'the folded graph includes bottom-facing outputs'
-            assert all(port['offset'] >= .9 for port in bottom_output_geometry), bottom_output_geometry
-            aligned_ports = page.evaluate("""model => {
-                for (const edge of model.edges || []) {
-                    const source = document.querySelector(`.meta-layer[data-element="${edge.source.element_id}"]`);
-                    const target = document.querySelector(`.meta-layer[data-element="${edge.target.element_id}"]`);
-                    if (!source || !target) continue;
-                    const dx = Math.abs(parseFloat(source.style.left) - parseFloat(target.style.left));
-                    const dy = parseFloat(target.style.top) - parseFloat(source.style.top);
-                    if (dx >= 40 || dy <= 0) continue;
-                    const output = document.getElementById(`meta-${edge.source.element_id}-out-${edge.source.port}`);
-                    const input = document.getElementById(`meta-${edge.target.element_id}-in-${edge.target.port}`);
-                    const inputSocket = input?.closest('.meta-top-socket');
-                    const inputLabelElement = inputSocket?.querySelector('.port-name');
-                    const inputLabel = inputLabelElement?.textContent;
-                    const inputLabelCenter = inputLabelElement?.getBoundingClientRect().left + inputLabelElement?.getBoundingClientRect().width / 2;
-                    const inputHandleCenter = input?.getBoundingClientRect().left + input.getBoundingClientRect().width / 2;
-                    const outputSocket = output?.closest('.meta-bottom-socket');
-                    const outputLabelElement = outputSocket?.querySelector('.port-name');
-                    const outputLabelCenter = outputLabelElement?.getBoundingClientRect().left + outputLabelElement?.getBoundingClientRect().width / 2;
-                    const outputHandleCenter = output?.getBoundingClientRect().left + output.getBoundingClientRect().width / 2;
-                    if (output?.closest('.meta-bottom-socket') && inputSocket && inputLabel === edge.target.port)
-                        return {sourceBottom: true, sourceSocketHeight: outputSocket.getBoundingClientRect().height,
-                            labelDelta: Math.abs(inputLabelCenter - inputHandleCenter), outputLabel: outputLabelElement?.textContent,
-                            outputLabelDelta: Math.abs(outputLabelCenter - outputHandleCenter), outputPort: edge.source.port,
-                            inputLabel, target: edge.target.port,
-                            source: edge.source.element_id, targetId: edge.target.element_id};
-                }
-                return null;
-            }""", model)
-            assert aligned_ports and aligned_ports['sourceBottom'], aligned_ports
-            assert aligned_ports['sourceSocketHeight'] == 0, aligned_ports
-            assert aligned_ports['labelDelta'] <= 1, aligned_ports
-            assert aligned_ports['outputLabel'] == aligned_ports['outputPort'], aligned_ports
-            assert aligned_ports['outputLabelDelta'] <= 1, aligned_ports
-            bottom_shape_clearance = page.evaluate("""() => [...document.querySelectorAll('.meta-layer.has-bottom-socket')].map(card => {
-                const shape = card.querySelector('.layer-shape')?.getBoundingClientRect();
-                const label = card.querySelector('.meta-bottom-socket .port-name')?.getBoundingClientRect();
-                return {element: card.dataset.element, shapeBottom: shape?.bottom, labelTop: label?.top,
-                    separated: !shape || !label || shape.bottom <= label.top + 1};
-            })""")
-            assert bottom_shape_clearance, 'the visual fixture exercises bottom sockets with tensor metadata'
-            assert all(item['separated'] for item in bottom_shape_clearance), bottom_shape_clearance
-            meta_overlaps = page.evaluate("""() => {
-                const cards = [...document.querySelectorAll('.meta-layer')].map(el => ({
-                    id: el.dataset.element, x: parseFloat(el.style.left), y: parseFloat(el.style.top),
-                    width: el.offsetWidth, height: el.offsetHeight,
-                }));
-                const overlaps = [];
-                for (let i = 0; i < cards.length; i++) for (let j = i + 1; j < cards.length; j++) {
-                    const a = cards[i], b = cards[j];
-                    const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
-                    const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
-                    if (width > 1 && height > 1) overlaps.push([a.id, b.id, width, height]);
-                }
-                return overlaps;
-            }""")
-            assert not meta_overlaps, meta_overlaps
-            vertical_socket_gaps = page.evaluate("""model => (model.edges || []).flatMap(edge => {
-                const source = document.querySelector(`.meta-layer[data-element="${edge.source.element_id}"]`);
-                const target = document.querySelector(`.meta-layer[data-element="${edge.target.element_id}"]`);
-                if (!source || !target || Math.abs(parseFloat(source.style.left) - parseFloat(target.style.left)) >= 40)
-                    return [];
-                const gap = parseFloat(target.style.top) - parseFloat(source.style.top) - source.offsetHeight;
-                return [gap];
-            })""", model)
-            assert vertical_socket_gaps and min(vertical_socket_gaps) >= 16, vertical_socket_gaps
-            fitted_zoom = float(page.locator('#meta-zoom-level').inner_text().removesuffix('%'))
-            assert 20 < fitted_zoom < 70, fitted_zoom
-            deep_positions = page.locator('.meta-layer[data-element^="long-layer-"]').evaluate_all(
-                "els => els.map(el => ({x: parseFloat(el.style.left), y: parseFloat(el.style.top)}))"
-            )
-            assert any(
-                abs(deep_positions[index + 1]['y'] - deep_positions[index]['y']) > 100
-                and deep_positions[index + 1]['x'] <= deep_positions[index]['x']
-                for index in range(len(deep_positions) - 1)
-            ), deep_positions
-            layer_bounds = page.evaluate("""() => {
-                const work = document.querySelector('.meta-work').getBoundingClientRect();
-                return [...document.querySelectorAll('.meta-layer')].map(el => {
-                    const r = el.getBoundingClientRect();
-                    return r.left >= work.left - 1 && r.right <= work.right + 1
-                        && r.top >= work.top - 1 && r.bottom <= work.bottom + 1;
-                });
-            }""")
-            assert all(layer_bounds), layer_bounds
-            assert page.locator('.meta-layer .layer-shape').first.inner_text().startswith('shape ')
-            qk = page.locator('.meta-layer[data-element="fixture-qk-matmul"]')
-            qk_port_gap = qk.locator('.handle.in').evaluate_all("""handles => {
-                const zoom = Number.parseFloat(document.querySelector('#meta-zoom-level').textContent) / 100;
-                const centers = handles.map(handle => {
-                    const box = handle.getBoundingClientRect();
-                    return [box.left + box.width / 2, box.top + box.height / 2];
-                });
-                return centers.length === 2 ? Math.hypot(centers[0][0] - centers[1][0],
-                    centers[0][1] - centers[1][1]) / zoom : null;
-            }""")
-            assert qk_port_gap and qk_port_gap >= 30, qk_port_gap
-            while float(page.locator('#meta-zoom-level').inner_text().removesuffix('%')) < 70:
-                page.locator('#meta-zoom-in').click()
-            page.locator('.meta-layer[data-element="long-layer-15"] .layer-head').click()
-            expect(page.locator('#meta-focus-toggle')).to_be_visible()
-            assert page.locator('#meta-focus-toggle').evaluate("el => el.parentElement.classList.contains('meta-toolbar')")
-            page.locator('#meta-inspector').click()
-            expect(page.locator('#meta-right')).to_contain_text('Inferred shape')
-            expect(page.locator('#meta-right')).to_contain_text('shape batch × 48 · float32')
-            expect(page.locator('#meta-right')).to_be_visible()
-            panel_zoom = float(page.locator('#meta-zoom-level').inner_text().removesuffix('%'))
-            assert panel_zoom >= fitted_zoom - 1, (fitted_zoom, panel_zoom)
-            selected_layer_fits = page.evaluate("""() => {
-                const work = document.querySelector('#meta-work').getBoundingClientRect();
-                const selected = document.querySelector('.meta-layer.active');
-                const r = selected.getBoundingClientRect();
-                return r.left >= work.left - 1 && r.right <= work.right + 1
-                    && r.top >= work.top + 59 && r.bottom <= work.bottom - 55
-                    && document.querySelectorAll('.meta-layer').length > 30;
-            }""")
-            assert selected_layer_fits
-            page.locator('#meta-fit').click()
-            page.wait_for_function("""() => [...document.querySelectorAll('.meta-layer')].every(el => {
-                const work = document.querySelector('#meta-work').getBoundingClientRect();
-                const r = el.getBoundingClientRect();
-                return r.left >= work.left - 1 && r.right <= work.right + 1
-                    && r.top >= work.top + 59 && r.bottom <= work.bottom - 55;
-            })""")
-            panel_layer_bounds = page.evaluate("""() => {
-                const work = document.querySelector('.meta-work').getBoundingClientRect();
-                const r = document.querySelector('.meta-layer.active').getBoundingClientRect();
-                return r.left >= work.left - 1 && r.right <= work.right + 1
-                    && r.top >= work.top - 1 && r.bottom <= work.bottom + 1;
-            }""")
-            assert panel_layer_bounds, panel_layer_bounds
-            reserved = page.evaluate("""() => {
-                const work = document.querySelector('#meta-work').getBoundingClientRect();
-                const inspector = document.querySelector('#meta-right').getBoundingClientRect();
-                return {workRight: work.right, inspectorLeft: inspector.left};
-            }""")
-            assert reserved['workRight'] <= reserved['inspectorLeft'], reserved
-            page.locator('#meta-focus-toggle').click()
-            expect(page.locator('#meta-right')).to_be_hidden()
-            expect(page.locator('#meta-inspector')).to_have_attribute('aria-expanded', 'false')
-            expect(page.locator('#meta-focus-toggle')).to_have_attribute('aria-pressed', 'true')
-            focused_zoom = float(page.locator('#meta-zoom-level').inner_text().removesuffix('%'))
-            assert focused_zoom > fitted_zoom, (focused_zoom, fitted_zoom)
-            focused_context = page.evaluate("""model => {
-                const work = document.querySelector('#meta-work').getBoundingClientRect();
-                const selected = document.querySelector('.meta-layer.active');
-                const ids = new Set([selected.dataset.element]);
-                for (const edge of model.edges || []) {
-                    if (edge.source.element_id === selected.dataset.element) ids.add(edge.target.element_id);
-                    if (edge.target.element_id === selected.dataset.element) ids.add(edge.source.element_id);
-                }
-                const bounds = [...ids].map(id => document.querySelector(`.meta-layer[data-element="${id}"]`))
-                    .filter(Boolean).map(el => el.getBoundingClientRect());
-                const visible = [...document.querySelectorAll('.meta-layer:not(.focus-hidden)')];
-                const hidden = [...document.querySelectorAll('.meta-layer.focus-hidden')];
-                const visibleEdges = [...document.querySelectorAll('#meta-edges .meta-wire')];
-                return bounds.every(r => r.left >= work.left - 1 && r.right <= work.right + 1
-                    && r.top >= work.top + 59 && r.bottom <= work.bottom - 55)
-                    && visible.length === ids.size
-                    && hidden.length === model.elements.length - ids.size
-                    && visibleEdges.length === model.edges.filter(edge =>
-                        ids.has(edge.source.element_id) && ids.has(edge.target.element_id)).length;
-            }""", model)
-            assert focused_context, 'Focus should show only the selected layer and direct neighbors, with the full neighborhood in the safe work area'
-            page.locator('#meta-inspector').click()
-            expect(page.locator('#meta-right')).to_be_visible()
-            page.get_by_role('button', name='View generated Python').click()
-            expect(page.locator('#meta-code-dialog')).to_be_visible()
-            code_dialog_width = page.evaluate("""() => ({dialog: document.querySelector('#meta-code-dialog').clientWidth, viewport: innerWidth})""")
-            assert code_dialog_width['dialog'] >= code_dialog_width['viewport'] * .9, code_dialog_width
-            wrapped = page.locator('#meta-code').evaluate("el => ({scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, whiteSpace: getComputedStyle(el).whiteSpace, overflowWrap: getComputedStyle(el).overflowWrap})")
-            assert wrapped['scrollWidth'] <= wrapped['clientWidth'] + 1, wrapped
-            assert wrapped['whiteSpace'] == 'pre-wrap' and wrapped['overflowWrap'] == 'anywhere', wrapped
-            page.locator('#meta-code-wrap').click()
-            code_fit = page.locator('#meta-code').evaluate("el => { el.scrollLeft = el.scrollWidth; return {scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, scrollLeft: el.scrollLeft, whiteSpace: getComputedStyle(el).whiteSpace, overflowX: getComputedStyle(el).overflowX}; }")
-            assert code_fit['scrollWidth'] > code_fit['clientWidth'], code_fit
-            assert code_fit['scrollLeft'] > 0, code_fit
-            assert code_fit['whiteSpace'] == 'pre' and code_fit['overflowX'] == 'auto', code_fit
-            page.locator('#meta-code-close').click()
-            expect(page.locator('#meta-focus-toggle')).to_have_text('Show full graph')
-            page.locator('#meta-focus-toggle').click()
-            expect(page.locator('.meta-layer.focus-hidden')).to_have_count(0)
-            expect(page.locator('#meta-edges .meta-wire')).to_have_count(len(model['edges']))
-            expect(page.locator('#meta-focus-toggle')).to_have_text('Focus layer')
-            page.locator('#meta-focus-toggle').click()
-            page.wait_for_function("document.querySelectorAll('.meta-layer.focus-hidden').length > 0")
-            focused_zoom = float(page.locator('#meta-zoom-level').inner_text().removesuffix('%'))
-            toolbar_tops = page.locator('.meta-toolbar button:not([hidden])').evaluate_all(
-                "els => els.map(el => el.getBoundingClientRect().top)"
-            )
-            assert max(toolbar_tops) - min(toolbar_tops) < 3, toolbar_tops
-            focused_bounds = page.evaluate("""model => {
-                const work = document.querySelector('#meta-work').getBoundingClientRect();
-                const card = document.querySelector('.meta-layer.active').getBoundingClientRect();
-                const x = card.left + card.width / 2, y = card.top + card.height / 2;
-                const selected = document.querySelector('.meta-layer.active');
-                const ids = new Set([selected.dataset.element]);
-                for (const edge of model.edges || []) {
-                    if (edge.source.element_id === selected.dataset.element) ids.add(edge.target.element_id);
-                    if (edge.target.element_id === selected.dataset.element) ids.add(edge.source.element_id);
-                }
-                const bounds = [...ids].map(id => document.querySelector(`.meta-layer[data-element="${id}"]`))
-                    .filter(Boolean).map(el => el.getBoundingClientRect());
-                const neighborhood = {
-                    left: Math.min(...bounds.map(rect => rect.left)),
-                    right: Math.max(...bounds.map(rect => rect.right)),
-                    top: Math.min(...bounds.map(rect => rect.top)),
-                    bottom: Math.max(...bounds.map(rect => rect.bottom)),
-                };
-                return {inside: x >= work.left && x <= work.right && y >= work.top && y <= work.bottom,
-                    x, y, neighborhood,
-                    neighborhoodCenter: {x: (neighborhood.left + neighborhood.right) / 2, y: (neighborhood.top + neighborhood.bottom) / 2},
-                    work: {left: work.left, right: work.right, top: work.top, bottom: work.bottom}};
-            }""", model)
-            assert focused_bounds['inside'], focused_bounds
-            assert abs(focused_bounds['neighborhoodCenter']['x'] - (focused_bounds['work']['left'] + focused_bounds['work']['right']) / 2) <= 2, focused_bounds
-            assert abs(focused_bounds['neighborhoodCenter']['y'] - (focused_bounds['work']['top'] + focused_bounds['work']['bottom']) / 2) <= 2, focused_bounds
-            page.locator('#meta-inspector').click()
-            assert float(page.locator('#meta-zoom-level').inner_text().removesuffix('%')) == focused_zoom
-            pan_before = page.locator('#meta-world').get_attribute('style')
-            work_box = page.locator('#meta-work').bounding_box()
-            page.mouse.move(work_box['x'] + 12, work_box['y'] + 130)
-            page.mouse.down()
-            page.mouse.move(work_box['x'] + 62, work_box['y'] + 160, steps=3)
-            page.mouse.up()
-            assert page.locator('#meta-world').get_attribute('style') != pan_before
-            page.locator('#meta-fit').click()
-            page.locator('#meta-zoom-out').click()
-            expect(page.locator('.meta-layer.focus-hidden')).to_have_count(0)
-            expect(page.locator('#meta-edges .meta-wire')).to_have_count(len(model['edges']))
-            zoomed_out = float(page.locator('#meta-zoom-level').inner_text().removesuffix('%'))
-            assert zoomed_out < fitted_zoom, (fitted_zoom, zoomed_out)
-            page.locator('#meta-zoom-in').click()
-            assert float(page.locator('#meta-zoom-level').inner_text().removesuffix('%')) > zoomed_out
-            page.locator('#meta-fit').click()
-            refit_zoom = float(page.locator('#meta-zoom-level').inner_text().removesuffix('%'))
-            assert refit_zoom >= fitted_zoom - 1, (fitted_zoom, refit_zoom)
-            refit_bounds = page.evaluate("""() => {
-                const work = document.querySelector('#meta-work').getBoundingClientRect();
-                const world = document.querySelector('#meta-world');
-                const bad = [...document.querySelectorAll('.meta-layer')].map(card => {
-                    const r = card.getBoundingClientRect();
-                    return {id: card.dataset.element, left:r.left, right:r.right, top:r.top, bottom:r.bottom,
-                        workBottom: work.bottom, worldHeight: world.style.height, transform: world.style.transform,
-                        localTop: card.style.top, localHeight: card.offsetHeight,
-                        fit:r.left >= work.left - 1 && r.right <= work.right + 1
-                            && r.top >= work.top + 59 && r.bottom <= work.bottom - 55};
-                }).filter(card => !card.fit);
-                return {bad, workTop: work.top, workBottom: work.bottom, workHeight: document.querySelector('#meta-work').clientHeight,
-                    worldTop: world.offsetTop, worldHeight: world.style.height, worldTransform: world.style.transform};
-            }""")
-            assert not refit_bounds['bad'], json.dumps(refit_bounds)
-            glyph = page.locator('.meta-layer .role-mark .icon').first
-            assert glyph.evaluate('(el) => getComputedStyle(el).position') != 'absolute'
-            assert glyph.evaluate('(el) => getComputedStyle(el).width') == '16px'
-            zoom_before_library = float(page.locator('#meta-zoom-level').inner_text().removesuffix('%'))
-            page.locator('#meta-library').click()
-            expect(page.locator('#meta-left')).to_be_visible()
-            # Opening the drawer preserves the reading scale and centers the
-            # selected layer. Full-scope framing stays an explicit Fit action.
-            page.wait_for_function("""() => {
-                const work = document.querySelector('#meta-work').getBoundingClientRect();
-                const selected = document.querySelector('.meta-layer.active');
-                if (!selected) return true;
-                const r = selected.getBoundingClientRect();
-                return r.left >= work.left - 1 && r.right <= work.right + 1
-                    && r.top >= work.top + 59 && r.bottom <= work.bottom - 55;
-            }""")
-            zoom_with_library = float(page.locator('#meta-zoom-level').inner_text().removesuffix('%'))
-            library_bounds = page.evaluate("""() => ({
-                libraryRight: document.querySelector('#meta-left').getBoundingClientRect().right,
-                workLeft: document.querySelector('#meta-work').getBoundingClientRect().left,
-                work: document.querySelector('#meta-work').getBoundingClientRect().toJSON(),
-                cards: [...document.querySelectorAll('.meta-layer')].map(card => card.getBoundingClientRect().toJSON()),
-                })""")
-            assert library_bounds['libraryRight'] <= library_bounds['workLeft'], library_bounds
-            work = library_bounds['work']
-            assert abs(zoom_with_library - zoom_before_library) < 0.1, (zoom_before_library, zoom_with_library)
-            selected_bounds = page.locator('.meta-layer.active').bounding_box()
-            assert selected_bounds['x'] >= work['x'] - 1 and selected_bounds['x'] + selected_bounds['width'] <= work['right'] + 1, library_bounds
-            assert selected_bounds['y'] >= work['y'] + 59 and selected_bounds['y'] + selected_bounds['height'] <= work['bottom'] - 55, library_bounds
-            assert page.locator('#meta-edges path.meta-wire.residual').count() >= 1
-            fanout_style = page.locator('#meta-edges path.meta-wire.fanout:not(.related)').evaluate_all("els => els.map(el => Number(getComputedStyle(el).opacity))")
-            assert fanout_style and max(fanout_style) < .5, fanout_style
-            edge_layers = page.locator('#meta-edges').evaluate("el => [...el.children].map(group => ({residual: !!group.querySelector('.meta-wire.residual'), fanout: !!group.querySelector('.meta-wire.fanout'), primary: !!group.querySelector('.meta-wire:not(.residual):not(.fanout)')}))")
-            assert edge_layers == [
-                {'residual': True, 'fanout': True, 'primary': False},
-                {'residual': False, 'fanout': False, 'primary': True},
-            ], edge_layers
-            page.locator('#meta-fit').click()
-            page.wait_for_function("""() => [...document.querySelectorAll('.meta-layer:not(.focus-hidden)')].every(card => {
-                const work = document.querySelector('#meta-work').getBoundingClientRect();
-                const rect = card.getBoundingClientRect();
-                return rect.left >= work.left - 1 && rect.right <= work.right + 1
-                    && rect.top >= work.top + 59 && rect.bottom <= work.bottom - 55;
-            })""")
-            palette_layout = page.locator('#meta-left .meta-palette').evaluate("""async el => {
-                    el.scrollTop = Math.min(155, el.scrollHeight - el.clientHeight - 80);
-                    await new Promise(resolve => setTimeout(resolve, 400));
-                el.scrollTop = el.scrollHeight;
-                    await new Promise(resolve => setTimeout(resolve, 400));
-                    const lastRow = el.lastElementChild.getBoundingClientRect(), palette = el.getBoundingClientRect();
-                return ({
-                display: getComputedStyle(el).display,
-                columns: getComputedStyle(el.querySelector('.meta-palette-row')).gridTemplateColumns.split(' ').length,
-                scrollSnapType: getComputedStyle(el).scrollSnapType,
-                buttonHeight: el.querySelector('button')?.getBoundingClientRect().height ?? 0,
-                maxHeight: el.getBoundingClientRect().height,
-                overflowX: getComputedStyle(el).overflowX,
-                horizontalOverflow: el.scrollWidth > el.clientWidth + 1,
-                scrollHeight: el.scrollHeight,
-                clientHeight: el.clientHeight,
-                paletteBottom: el.getBoundingClientRect().bottom,
-                lastButtonBottomAfterScroll: el.lastElementChild.lastElementChild.getBoundingClientRect().bottom,
-                    lastRowTopAfterScroll: lastRow.top,
-                    lastRowBottomAfterScroll: lastRow.bottom,
-                paletteTopAfterScroll: el.getBoundingClientRect().top,
-                paletteBottomAfterScroll: el.getBoundingClientRect().bottom,
-                })}""")
-            assert palette_layout['display'] == 'flex', palette_layout
-            assert palette_layout['columns'] >= 2, palette_layout
-            assert palette_layout['scrollSnapType'].startswith('y'), palette_layout
-            assert palette_layout['buttonHeight'] <= 40, palette_layout
-            assert palette_layout['maxHeight'] <= 480, palette_layout
-            assert palette_layout['overflowX'] == 'hidden', palette_layout
-            assert not palette_layout['horizontalOverflow'], palette_layout
-            assert palette_layout['scrollHeight'] > palette_layout['clientHeight'], palette_layout
-            assert palette_layout['lastButtonBottomAfterScroll'] <= palette_layout['paletteBottomAfterScroll'] + 1, palette_layout
-            assert palette_layout['lastButtonBottomAfterScroll'] >= palette_layout['paletteTopAfterScroll'], palette_layout
-            assert palette_layout['lastRowTopAfterScroll'] >= palette_layout['paletteTopAfterScroll'] - 1, palette_layout
-            assert palette_layout['lastRowBottomAfterScroll'] <= palette_layout['paletteBottomAfterScroll'] + 1, palette_layout
-            expect(page.locator('#meta-left .meta-palette-hint')).to_have_text('Scroll to explore every layer and group')
-            page.locator('#meta-tab-parameters').click()
-            expect(page.locator('#meta-tab-parameters')).to_have_attribute('aria-selected', 'true')
-            expect(page.locator('#meta-panel-parameters')).to_be_visible()
-            expect(page.locator('#meta-panel-parameters .meta-parameters-heading')).to_have_text('Model parameters')
-            expect(page.locator('#meta-panel-layers')).to_be_hidden()
-            page.locator('#meta-tab-layers').click()
-            expect(page.locator('#meta-tab-layers')).to_have_attribute('aria-selected', 'true')
-            expect(page.locator('#meta-panel-layers .meta-palette')).to_be_visible()
-            page.locator('#meta-library').click()
-            page.wait_for_function("""expected => {
-                const zoom = Number(document.querySelector('#meta-zoom-level').textContent.replace('%', ''));
-                return document.querySelector('#meta-left').classList.contains('hidden')
-                    && Math.abs(zoom - expected) < 0.1;
-            }""", arg=zoom_before_library)
-            restored_zoom = float(page.locator('#meta-zoom-level').inner_text().removesuffix('%'))
-            assert abs(restored_zoom - zoom_before_library) < 0.1, (zoom_before_library, restored_zoom)
-            # At this width the automatic layer layout keeps the same two
-            # columns before and after the drawer opens. This exercises the
-            # no-reflow path where cameraNeedsFit used to force a tiny zoom.
-            page.set_viewport_size({'width': 800, 'height': 900})
-            page.wait_for_timeout(100)
-            for _ in range(3):
-                page.locator('#meta-zoom-in').click()
-            narrow_zoom = float(page.locator('#meta-zoom-level').inner_text().removesuffix('%'))
-            page.locator('#meta-library').click()
-            expect(page.locator('#meta-left')).to_be_visible()
-            page.wait_for_function("""() => {
-                const work = document.querySelector('#meta-work').getBoundingClientRect();
-                const selected = document.querySelector('.meta-layer.active');
-                if (!selected) return false;
-                const rect = selected.getBoundingClientRect();
-                return rect.left >= work.left - 1 && rect.right <= work.right + 1
-                    && rect.top >= work.top + 59 && rect.bottom <= work.bottom - 55;
-            }""")
-            narrow_zoom_with_library = float(page.locator('#meta-zoom-level').inner_text().removesuffix('%'))
-            assert abs(narrow_zoom_with_library - narrow_zoom) < 0.1, (narrow_zoom, narrow_zoom_with_library)
-            page.locator('#meta-fit').click()
-            page.wait_for_function("""() => [...document.querySelectorAll('.meta-layer:not(.focus-hidden)')].every(card => {
-                const work = document.querySelector('#meta-work').getBoundingClientRect();
-                const rect = card.getBoundingClientRect();
-                return rect.left >= work.left - 1 && rect.right <= work.right + 1
-                    && rect.top >= work.top + 59 && rect.bottom <= work.bottom - 55;
-            })""")
-            page.locator('#meta-library').click()
-            page.wait_for_function("""() => document.querySelector('#meta-left').classList.contains('hidden')""")
-            page.set_viewport_size({'width': 1440, 'height': 900})
-            if screenshot_dir:
-                page.screenshot(path=str(Path(screenshot_dir) / 'graphimo-rc5-metablock.png'))
-            page.locator('#meta-close').click()
-            page.set_viewport_size({'width': 1440, 'height': 900})
             size_before = node.bounding_box()
             handle = node.locator('.node-resize')
             handle_box = handle.bounding_box()

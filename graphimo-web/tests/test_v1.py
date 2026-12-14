@@ -82,43 +82,6 @@ def test_group_nested(project):
     assert group_inputs['runtime']['ports'][0]['text'] == '33'
     assert nested['instances'][0]['runtime']['ports'][0]['text'] == '33'
 
-def test_meta_generate_run_edit_and_inspect(project):
-    pytest.importorskip('torch')
-    p=project
-    m=ExtensionManager(p)
-    r=m.create('pytorch.model', 'Demo', {})
-    i=r['instance']
-    mid=r['id']
-    v=m.view(mid)
-    assert v['materialized'] and len(v['elements']) == 4
-    run(p, i)
-    result=m.inspect(mid, i, {'shape': [2, 4]})
-    assert result['parameters'] > 0 and result['output']['output']['shape'] == [2, 1]
-    assert len(result['layers']) >= 3
-    v=m.edit(mid, 'apply', {'revision': v['revision'], 'intent': {'type': 'set_model_parameter', 'name': 'hidden_size', 'value': 16}})
-    assert not v['materialized']
-    v=m.edit(mid, 'undo', {'revision': v['revision']})
-    assert v['materialized']
-    v=m.edit(mid, 'redo', {'revision': v['revision']})
-    assert not v['materialized']
-    v=m.edit(mid, 'materialize', {'revision': v['revision']})
-    assert v['materialized']
-    run(p, i)
-    assert m.inspect(mid, i, {'shape': [2, 4]})['parameters'] > result['parameters']
-    assert 'graphimo_web' not in m.module_path(m.load(mid)).read_text()
-
-def test_attention_metablock_inspects_its_declared_three_dimensional_input(project):
-    pytest.importorskip('torch')
-    m=ExtensionManager(project)
-    created=m.create('pytorch.model', 'Attention', {'template':'self_attention'})
-    view=m.view(created['id'])
-    assert view['outer']['inputs'][0]['shape'] == ('batch', 'seq_len', 'd_model')
-    run(project, created['instance'])
-    result=m.inspect(created['id'], created['instance'], {'shape':[2, 8, 32], 'dtype':'float32'})
-    assert result['input']['shape'] == [2, 8, 32]
-    assert result['output']['output']['shape'] == [2, 8, 32]
-    assert result['layers'], result
-
 def test_notebook_outputs_and_restore(project):
     p=project
     s='''# graphimo:node\ndef rich():\n    from IPython.display import display, Markdown, HTML, Latex\n    display(Markdown("**bold**"))\n    display(HTML("<b>html</b>"))\n    display(Latex(r"$x^2$"))\n    h=display("before",display_id=True)\n    h.update("after")\n    print("log")\n    return 7\n\n'''+TEMPLATE
@@ -210,11 +173,25 @@ def test_api_addons_and_auth(project):
     with TestClient(create_app(project, token='test')) as c:
         assert c.get('/api/state').status_code == 401
         h={'X-Graphimo-Token': 'test'}
-        assert c.get('/api/addons', headers=h).json()[0]['id'] == 'pytorch.model'
+        assert all(addon['id'] != 'pytorch.model' for addon in c.get('/api/addons', headers=h).json())
         r=c.post('/api/group/create', headers=h, json={'name': 'test_group'})
         assert r.status_code == 200, r.text
         v=c.post('/api/group/view', headers=h, json=r.json()).json()
         assert v['group']['inputs'][0]['name'] == 'value'
+
+def test_missing_dialect_preserves_existing_sidecar(project):
+    import json
+    from graphimo_web.extensions import ExtensionManager
+
+    manager = ExtensionManager(project)
+    record = {'id': '123456abcdef', 'dialect': 'missing.example', 'name': 'Saved',
+              'state': {'contents': [1, 2, 3]}, 'materialized': None}
+    path = manager.path(record['id'])
+    original = json.dumps(record)
+    path.write_text(original)
+    view = manager.view(record['id'])
+    assert view['unavailable'] and view['state'] == record['state']
+    assert path.read_text() == original
 
 def test_api_artifact_catalog(project):
     ref=project.store.put_bytes(b'dataset', kind='dataset', metadata={'label': 'fixture'})
@@ -250,15 +227,6 @@ def test_group_visual_boundary_connections(project):
     assert output['definition']['inputs'][0]['name'] == 'preprocess'
     sm.edit(scope, 'connect', {'source': 'group_inputs', 'target': 'group_outputs', 'input': 'preprocess', 'output': 0})
     assert sm.view(scope)['group']['return'] == 'value'
-
-def test_meta_inside_group(project):
-    sm=ScopeManager(project)
-    g=sm.create('group_a')
-    m=ExtensionManager(project)
-    r=m.create('pytorch.model', 'InnerMLP', {}, g['scope'])
-    v=sm.view(g['scope'])
-    assert any(n['id'] == r['instance'] and n['definition']['kind'] == 'meta' for n in v['instances'])
-    assert m.view(r['id'])['materialized']
 
 def test_plotly_mime(project):
     pytest.importorskip('plotly')
