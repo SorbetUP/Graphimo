@@ -81,7 +81,7 @@ def test_terminal_and_byhand_reference(tmp_path):
             page.locator('#add-tool').click()
             expect(page.locator('.library-tabs button')).to_have_count(3)
             page.locator('[data-palette-entry="byhand.pytorch"]').click()
-            frame = page.frame_locator('#byhand')
+            frame = page.frame_locator('#addon-frame')
             layer = frame.locator('g.node[data-id="n1"]').first
             expect(layer).to_be_visible(timeout=45000)
             expect(frame.locator('body')).to_contain_text('import torch')

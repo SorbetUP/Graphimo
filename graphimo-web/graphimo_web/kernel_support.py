@@ -15,26 +15,29 @@ class LimitedWriter:
         return self.stream.write(data)
 
 
+from functools import lru_cache
+
+
+@lru_cache(maxsize=1)
+def runtime_addons():
+    from graphimo_web.addons import discover
+    return tuple(discover()[0].values())
+
+
 def checkpoint_kind(value):
-    """Return a user-facing checkpoint type without importing models in the service."""
-    try:
-        import torch
-        if isinstance(value, torch.nn.Module):
-            return 'pytorch-checkpoint'
-    except (ImportError, TypeError):
-        pass
+    for addon in runtime_addons():
+        hook = getattr(addon, 'checkpoint_kind', None)
+        if hook and (kind := hook(value)):
+            return kind
     return 'python-checkpoint'
 
 
 def describe(value):
     info={'type': type(value).__name__}
-    if getattr(value, '__graphimo_architecture__', False) is True:
-        from graphimo_web.architecture import architecture
-        info['parameters'] = sum(p.numel() for p in value.parameters())
-        info['devices'] = sorted({str(p.device) for p in value.parameters()})
-        info['architecture'] = architecture(value)
-        info['text'] = f"{info['type']} · {info['parameters']:,} parameters"
-        return info
+    for addon in runtime_addons():
+        hook = getattr(addon, 'describe_output', None)
+        if hook and (preview := hook(value)):
+            return {**info, **preview}
     if type(value) in (str, int, float, bool, type(None)):
         info['text']=str(value)[: 4000]
     else:

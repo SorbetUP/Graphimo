@@ -510,14 +510,14 @@ function inlineInput(n, p) {
 let activeEditor, activeModel;
 let openingModel = 0, graphTool = 'select';
 function inModel() { return document.body.classList.contains('in-model'); }
-function architecture() { return inModel() ? $('byhand').contentWindow?.architecture : null; }
+function architecture() { return inModel() ? $('addon-frame').contentWindow?.architecture : null; }
 function syncHistory() {
     $('undo').disabled = inModel() ? !architecture()?.canUndo : state.busy || !state.can_undo;
     $('redo').disabled = inModel() ? !architecture()?.canRedo : state.busy || !state.can_redo;
 }
-async function createArchitecture() {
+async function createArchitecture(addon) {
     const point = palettePoint();
-    const result = await action('meta/create', {dialect: 'byhand.pytorch', name:'Qwen4', parent:currentScope()?.path, ...point});
+    const result = await action('meta/create', {dialect: addon.id, name: addon.palette.default_name, parent:currentScope()?.path, ...point});
     select(result.instance);
     const node = state.instances.find(n => n.id === result.instance);
     if (node) await openInterior(node);
@@ -529,14 +529,15 @@ async function openInterior(n) {
     try {
         const view = await request('meta/view', {id:n.definition.scope});
         if (generation !== openingModel || !state.instances.some(item => item.id === n.id)) return;
-        if (view.viewer !== 'byhand.pytorch') throw Error('This architecture viewer is unavailable.');
+        const addon = addons.find(item => item.id === view.viewer);
+        if (!addon?.viewer_url) throw Error('This architecture viewer is unavailable.');
         showDrawer(null);
         showMenu(false);
         graphTool = tool;
         setTool('select');
         document.body.classList.add('in-model');
         $('architecture').classList.remove('hidden');
-        const frame = $('byhand');
+        const frame = $('addon-frame');
         frame.onload = () => {
             if (!inModel()) return;
             activeModel = n.id;
@@ -549,7 +550,8 @@ async function openInterior(n) {
             frame.contentWindow.addEventListener('pointerdown', () => showMenu(false));
             syncHistory();
         };
-        frame.src = '/assets/byhand/index.html?code=pytorch&einsum=no&fit=open&sizes=0.50%2C0.50';
+        frame.title = addon.title;
+        frame.src = addon.viewer_url;
         syncHistory();
     } catch (error) { toast(error.message, true); }
 }
@@ -561,8 +563,8 @@ function exitArchitecture() {
     showDrawer(null);
     document.body.classList.remove('in-model');
     $('architecture').classList.add('hidden');
-    $('byhand').onload = null;
-    $('byhand').removeAttribute('src');
+    $('addon-frame').onload = null;
+    $('addon-frame').removeAttribute('src');
     setTool(graphTool);
     transform();
     requestAnimationFrame(drawEdges);
@@ -1655,10 +1657,10 @@ function paletteEntries() {
     if ($('search').value.trim()) for (const [label, [expression, description]] of Object.entries(PALETTE_CONTROLS)) {
         entries.push({key: 'control:' + label, family:'control', name:label, signature:'', description, place:() => placeControl(label, expression)});
     }
-    if (addons.some(a => a.id === 'byhand.pytorch')) entries.push({
-        key: 'byhand.pytorch', family: 'metablock', name: 'PyTorch · ByHand',
-        signature: 'Qwen4-35B-A3B', description: 'Explore architecture and code', place: createArchitecture,
-    });
+    for (const addon of addons) {
+        if (!addon.palette || !addon.viewer_url) continue;
+        entries.push({...addon.palette, key:addon.id, family:'metablock', place:() => createArchitecture(addon)});
+    }
     return entries;
 }
 function paletteSections(query) {

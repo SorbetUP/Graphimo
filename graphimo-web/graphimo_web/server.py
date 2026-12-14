@@ -44,6 +44,12 @@ def create_app(project: Project, token=None):
     web = Path(__file__).parent / "web"
     scopes = ScopeManager(project)
     extensions = ExtensionManager(project)
+    viewer_pages = set()
+    for plugin in extensions.plugins.values():
+        if getattr(plugin, "web_dir", None):
+            prefix = f"/addons/{plugin.id}"
+            app.mount(prefix, StaticFiles(directory=plugin.web_dir))
+            viewer_pages.add(prefix + "/index.html")
 
     @app.websocket("/terminal")
     async def terminal(socket: WebSocket):
@@ -71,7 +77,7 @@ def create_app(project: Project, token=None):
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; frame-src 'self'; frame-ancestors 'none'"
             )
-        if request.url.path == "/assets/byhand/index.html":
+        if request.url.path in viewer_pages:
             response.headers["Content-Security-Policy"] = response.headers["Content-Security-Policy"].replace("frame-ancestors 'none'", "frame-ancestors 'self'")
         return response
 
