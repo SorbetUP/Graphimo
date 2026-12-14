@@ -2170,6 +2170,20 @@ $('meta-inspector').title = 'Layer inspector';
 const metaDivider = $('meta-divider');
 if (metaDivider) {
     let dividerDrag = null;
+    const resizeCodePane = width => {
+        const dialog = $('meta-dialog');
+        const shell = dialog.querySelector('.meta-shell');
+        const bounded = Math.round(Math.max(240, Math.min(shell.clientWidth - 280, width)));
+        dialog.style.setProperty('--pane-width', `${bounded}px`);
+        metaDivider.setAttribute('aria-valuenow', String(bounded));
+        requestAnimationFrame(redrawEdges);
+    };
+    metaDivider.addEventListener('keydown', event => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        const current = $('meta-code-pane').getBoundingClientRect().width;
+        resizeCodePane(current + (event.key === 'ArrowLeft' ? 20 : -20));
+    });
     metaDivider.addEventListener('pointerdown', event => {
         if (event.button !== 0)
             return;
@@ -2185,9 +2199,7 @@ if (metaDivider) {
         if (!dividerDrag || dividerDrag.pointerId !== event.pointerId)
             return;
         const rect = dividerDrag.shell.getBoundingClientRect();
-        const width = Math.round(Math.max(240, Math.min(rect.width - 280, rect.right - event.clientX)));
-        dividerDrag.dialog.style.setProperty('--pane-width', `${width}px`);
-        requestAnimationFrame(redrawEdges);
+        resizeCodePane(rect.right - event.clientX);
     });
     const finishDividerDrag = event => {
         if (dividerDrag?.pointerId !== event.pointerId)
