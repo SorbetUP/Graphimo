@@ -62,6 +62,22 @@
   const state = () => drawing || {w:300,h:300,vb:'0 0 300 300',svg:''};
   window.setArchitecture = (next, source) => {
     graph = next;
+    const picker = q('.outputs');
+    const output = next?.nodes.find(n => n.outputs?.logits);
+    picker.hidden = !output;
+    picker.replaceChildren();
+    if (output) {
+      for (const key of Object.keys(output.outputs)) picker.add(new Option(key,key));
+      picker.value = 'logits';
+      picker.onchange = () => {
+        output.name = picker.value;
+        output.inputs = output.outputs[picker.value];
+        view.selected = null;
+        view.open.clear();
+        render();
+        fit();
+      };
+    }
     undo.length = redo.length = BLOCKS.length = 0;
     view.selected = null;
     view.open.clear();
@@ -212,7 +228,7 @@
     svg.setAttribute('aria-label', MODEL.label);
     canvas.appendChild(svg);
     const hint = el('span', { class: 'open-hint', 'aria-hidden': 'true', hidden: '' });
-    diagram.append(bar, canvas, hint);
+    diagram.append(bar, canvas, hint, el('select', {class:'outputs',hidden:'','aria-label':'Model output'}));
     section.append(diagram);
 
     section._canvas = canvas;
@@ -339,12 +355,18 @@
     updateHint();
   }
 
-  function zoomStep(dir) {
+  function zoomStep(dir, event) {
+    const canvas = q('.canvas');
+    const box = canvas.getBoundingClientRect();
+    const cx = (event ? event.clientX - box.left : box.width/2) + canvas.scrollLeft;
+    const cy = (event ? event.clientY - box.top : box.height/2) + canvas.scrollTop;
     const cur = (view.scale || 1) * 100;
     const next = dir > 0 ? LADDER.find(v => v > cur + 0.5) : [...LADDER].reverse().find(v => v < cur - 0.5);
     if (!next) return;
+    const ratio = next / cur;
+    view.panX = (cx-view.baseLeft)*(1-ratio) + view.panX*ratio;
+    view.panY = (cy-PAD)*(1-ratio) + view.panY*ratio;
     view.scale = next / 100;
-    view.baseLeft = null;
     layout();
     updateHint();
   }
@@ -388,7 +410,7 @@
     canvas.addEventListener('wheel', e => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      zoomStep(e.deltaY < 0 ? 1 : -1);
+      zoomStep(e.deltaY < 0 ? 1 : -1, e);
     }, { passive: false });
 
     canvas.addEventListener('dblclick', e => {
@@ -503,25 +525,20 @@
   }
 
   function bindCodeHover() {
-    const b = backend();
-    if (!b) return;
-    const reverse = {};
-    for (const [id, lines] of Object.entries(b.map || {})) {
-      for (const i of lines) (reverse[i] = reverse[i] || []).push(id);
-    }
-    qa('.bh-code .code div[data-i]').forEach(line => {
-      const ids = reverse[+line.dataset.i];
-      if (!ids) return;
-      const nodes = () => ids.flatMap(id => qa('g.node[data-id="' + id + '"], g.group-title[data-id="' + id + '"]'));
-      line.addEventListener('mouseenter', () => {
-        line.classList.add('hot');
-        nodes().forEach(n => n.classList.add('hot'));
-      });
-      line.addEventListener('mouseleave', () => {
-        line.classList.remove('hot');
-        nodes().forEach(n => n.classList.remove('hot'));
-      });
+    const editor = q('.bh-code');
+    function clear() { qa('.node.hot').forEach(n => n.classList.remove('hot')); }
+    editor.addEventListener('pointermove', event => {
+      clear();
+      const area = q('.model-source');
+      if (!area) return;
+      const style = getComputedStyle(area);
+      const line = Math.floor((event.clientY-area.getBoundingClientRect().top + area.scrollTop
+        - parseFloat(style.paddingTop))/parseFloat(style.lineHeight));
+      for (const [id,lines] of Object.entries(backend().map)) {
+        if (lines.includes(line)) q('.node[data-id="'+id+'"]')?.classList.add('hot');
+      }
     });
+    editor.addEventListener('pointerleave', clear);
   }
 
   // ---------- keyboard ----------
