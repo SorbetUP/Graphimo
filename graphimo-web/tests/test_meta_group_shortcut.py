@@ -182,7 +182,7 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             expect(page.locator('#meta-edge-tooltip')).to_have_text('x_alias.output → q_proj.input')
             expect(page.locator('.meta-layer .port-name[title="left"]').first).to_have_attribute('aria-label', 'Input left')
             page.locator('#meta-fit').click()
-            page.wait_for_function("() => new Set([...document.querySelectorAll('.meta-layer')].map(card => card.style.left)).size === 4")
+            page.wait_for_function("() => document.querySelector('#meta-work').dataset.vertical === 'true' && document.querySelectorAll('#meta-edges .meta-wire').length > 0")
             attention_wire_crossings = page.evaluate("""() => {
                 const paths = [...document.querySelectorAll('#meta-edges .meta-wire')];
                 const wires = paths.map(path => {
@@ -215,6 +215,7 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             assert not attention_wire_crossings, f"Attention graph has crossing wires after Fit: {attention_wire_crossings}"
             initial_zoom = page.evaluate("() => Number(document.querySelector('#meta-zoom-level').textContent.replace('%',''))")
             page.locator('.meta-layer').first.click()
+            page.locator('#meta-inspector').click()
             expect(page.locator('#meta-right')).to_be_visible()
             edge_focus = page.evaluate("""() => {
                 const selected = document.querySelector('.meta-layer.active')?.dataset.element;
@@ -259,7 +260,7 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             expect(page.locator('#meta-left')).to_be_hidden()
             page.locator('#meta-library').click()
             expect(page.locator('#meta-left')).to_be_visible()
-            page.wait_for_function("() => new Set([...document.querySelectorAll('.meta-layer')].map(card => card.style.left)).size === 4")
+            page.wait_for_function("() => document.querySelector('#meta-work').dataset.vertical === 'true' && document.querySelectorAll('#meta-edges .meta-wire').length > 0")
             shape_label_collisions = page.evaluate("""() => {
                 const collisions = [];
                 for (const card of document.querySelectorAll('.meta-layer:not(.focus-hidden)')) {
@@ -294,11 +295,16 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
                 const wires = [...document.querySelectorAll('#meta-edges path.meta-wire')];
                 return wires.length && Math.max(...wires.map(error)) < 3;
             }""")
-            input_spacing = page.evaluate("""() => ({
-                query_key: document.querySelector('.meta-layer[data-element="qk_matmul"]')?.classList.contains('multi-input'),
-                value_matmul: document.querySelector('.meta-layer[data-element="attention_value"]')?.classList.contains('multi-input'),
-            })""")
-            assert input_spacing == {'query_key': True, 'value_matmul': False}, input_spacing
+            input_spacing = page.evaluate("""() => {
+                const handles = ['left', 'right'].map(port =>
+                    document.getElementById(`meta-qk_matmul-in-${port}`)?.getBoundingClientRect());
+                if (handles.some(handle => !handle)) return null;
+                const [a, b] = handles;
+                return {distance: Math.hypot((a.left + a.width / 2) - (b.left + b.width / 2),
+                    (a.top + a.height / 2) - (b.top + b.height / 2)),
+                    minimum: (Math.max(a.width, a.height) + Math.max(b.width, b.height)) / 2};
+            }""")
+            assert input_spacing and input_spacing['distance'] >= input_spacing['minimum'], input_spacing
             edge_tooltips = page.evaluate("""() => {
                 const left = document.querySelector('#meta-edges .edge-hit[data-source="q_scale.output"][data-target="qk_matmul.left"]');
                 const right = document.querySelector('#meta-edges .edge-hit[data-source="k_transpose.output"][data-target="qk_matmul.right"]');
@@ -586,15 +592,19 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             d_model.press('Tab')
             expect(d_model).to_have_value('33')
             expect(page.locator('#meta-materialized')).to_contain_text('Draft')
-            expect(page.locator('.meta-layer .layer-shape').filter(has_text='33').first).to_be_visible()
+            page.locator('.meta-layer[data-element="q_proj"]').hover()
+            expect(page.locator('.meta-layer[data-element="q_proj"] .layer-shape')).to_contain_text('33')
+            expect(page.locator('.meta-layer[data-element="q_proj"] .layer-shape')).to_be_visible()
             page.locator('#meta-undo').click()
             expect(page.locator('#meta-panel-parameters label').filter(has_text='d_model').locator('input')).to_have_value('32')
             expect(page.locator('#meta-materialized')).to_have_text('Python synchronized')
-            expect(page.locator('.meta-layer .layer-shape').filter(has_text='32').first).to_be_visible()
+            page.locator('.meta-layer[data-element="q_proj"]').hover()
+            expect(page.locator('.meta-layer[data-element="q_proj"] .layer-shape')).to_contain_text('32')
+            expect(page.locator('.meta-layer[data-element="q_proj"] .layer-shape')).to_be_visible()
             page.get_by_role('tab', name='Layers · 27').click()
             expect(page.get_by_role('tabpanel', name='Layers · 27')).to_be_visible()
             page.locator('#meta-library').click()
-            page.wait_for_function("() => document.querySelector('#meta-left').classList.contains('hidden') && new Set([...document.querySelectorAll('.meta-layer')].map(card => card.style.left)).size === 4")
+            page.wait_for_function("() => document.querySelector('#meta-left').classList.contains('hidden') && document.querySelector('#meta-work').dataset.vertical === 'true' && document.querySelectorAll('#meta-edges .meta-wire').length > 0")
             expect(page.locator('#meta-group-shortcut')).to_be_hidden()
             pan_point = page.evaluate("""() => {
                 const work = document.querySelector('#meta-work').getBoundingClientRect();

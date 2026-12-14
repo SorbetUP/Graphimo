@@ -509,6 +509,10 @@ function applySelectedLayerFocus() {
     if (!selected || !model)
         return;
     const work = $('meta-work');
+    // Browser focus or scrolling a layer into view can scroll the work area.
+    // Camera coordinates assume its origin is unscrolled.
+    work.scrollLeft = 0;
+    work.scrollTop = 0;
     const cards = new Map([...document.querySelectorAll('.meta-layer')].map(card => [card.dataset.element, card]));
     const nextFocusIds = new Set([selected]);
     for (const edge of model.edges || []) {
@@ -541,6 +545,17 @@ function applySelectedLayerFocus() {
     const centerX = (bounds.left + bounds.right) / 2, centerY = (bounds.top + bounds.bottom) / 2;
     cameraX = work.clientWidth / 2 - centerX * cameraScale;
     cameraY = work.clientHeight / 2 - META_TOP_INSET - centerY * cameraScale;
+    applyCamera();
+    // Zoom tiers can change card heights (for example by revealing shapes).
+    // Recenter using the dimensions actually rendered at the new zoom.
+    const renderedBounds = focusCards.reduce((result, card) => {
+        const x = Number.parseFloat(card.style.left) || 0, y = Number.parseFloat(card.style.top) || 0;
+        return {left: Math.min(result.left, x), top: Math.min(result.top, y),
+            right: Math.max(result.right, x + card.offsetWidth),
+            bottom: Math.max(result.bottom, y + card.offsetHeight)};
+    }, {left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity});
+    cameraX = work.clientWidth / 2 - (renderedBounds.left + renderedBounds.right) / 2 * cameraScale;
+    cameraY = work.clientHeight / 2 - META_TOP_INSET - (renderedBounds.top + renderedBounds.bottom) / 2 * cameraScale;
     applyCamera();
     redrawEdges();
 }
