@@ -791,6 +791,7 @@ export async function openMeta(id, instance, notify, refresh) {
 async function edit(op, data = {}) {
     const generation = viewRequestGeneration;
     const id = model.id, scope = model.scope;
+    const refreshEditedRoot = refreshRoot;
     try {
         const nextModel = await enqueueModel(id, async () => {
             const edited = rememberRevision(id,
@@ -801,11 +802,11 @@ async function edit(op, data = {}) {
                 return rememberRevision(id, await request('meta/view', { id, scope: model.scope }));
             return edited;
         });
+        if (op === 'materialize')
+            await refreshEditedRoot();
         if (generation !== viewRequestGeneration || viewTargetId !== id || model?.id !== id) return;
         model = nextModel;
         invalidateProjections();
-        if (op === 'materialize')
-            await refreshRoot();
         if (generation === viewRequestGeneration) render();
     }
     catch (e) {
