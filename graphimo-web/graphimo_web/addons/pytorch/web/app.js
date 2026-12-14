@@ -68,7 +68,7 @@
     const lines = source.split('\n');
     const map = {};
     next?.nodes.forEach((node,i) => {
-      if (node.parent) BLOCKS.push('n'+node.parent);
+      if (node.parent != null) BLOCKS.push('n'+node.parent);
       const name = node.name.split('.').pop();
       const index = lines.findIndex(line => (name && line.includes('self.'+name+' ')) || line.includes('nn.'+node.kind+'('));
       if (index >= 0) map['n'+i] = [index];
@@ -247,6 +247,7 @@
   // ---------- diagram render ----------
 
   function render() {
+    const preserve = drawing && view.selected;
     drawing = graph ? window.liveDiagram(graph, view.open) : null;
     const section = q('section[aria-label="Diagram"]');
     if (!section) return;
@@ -256,10 +257,7 @@
     svg.setAttribute('width', st.w);
     svg.setAttribute('height', st.h);
     svg.innerHTML = st.svg;
-    view.scale = null;
-    view.baseLeft = null;
-    view.panX = 0;
-    view.panY = 0;
+    if (!preserve) { view.scale = null; view.baseLeft = null; view.panX = view.panY = 0; }
     applyPaper();
     layout();
     if (view.selected) {
@@ -317,7 +315,7 @@
     const availW = canvas.clientWidth - PAD * 2;
     const availH = canvas.clientHeight - PAD * 2;
     if (view.scale == null) {
-      view.scale = Math.max(graph ? .8 : .03, Math.min(availW / st.w, availH / st.h));
+      view.scale = Math.max(.05, Math.min(1.2, availW / st.w, availH / st.h));
     }
     const width = st.w * view.scale;
     if (view.baseLeft == null) {
@@ -325,12 +323,14 @@
     }
     svg.style.width = width + 'px';
     svg.style.maxWidth = 'none';
-    canvas.style.paddingLeft = view.baseLeft + view.panX + 'px';
-    canvas.style.paddingTop = PAD + view.panY + 'px';
+    canvas.style.paddingLeft = view.baseLeft+'px';
+    canvas.style.paddingTop = PAD+'px';
+    svg.style.transform = 'translate('+view.panX+'px,'+view.panY+'px)';
     section._pct.textContent = Math.round(view.scale * 100) + '%';
   }
 
   function fit() {
+    q('.canvas').scrollTo(0,0);
     view.scale = null;
     view.baseLeft = null;
     view.panX = 0;
@@ -344,6 +344,7 @@
     const next = dir > 0 ? LADDER.find(v => v > cur + 0.5) : [...LADDER].reverse().find(v => v < cur - 0.5);
     if (!next) return;
     view.scale = next / 100;
+    view.baseLeft = null;
     layout();
     updateHint();
   }
@@ -460,6 +461,10 @@
     const diagram = section.querySelector('.bh-diagram').getBoundingClientRect();
     const rect = target.getBoundingClientRect();
     hint.innerHTML = '<kbd>↵ Enter</kbd> to ' + (view.open.has(id) ? 'close' : 'open');
+    if (diagram.right - rect.right < 104) {
+      hint.setAttribute('hidden', '');
+      return;
+    }
     hint.removeAttribute('hidden');
     hint.style.left = rect.right - diagram.left + 6 + 'px';
     hint.style.top = rect.top - diagram.top + rect.height / 2 - 9.5 + 'px';
