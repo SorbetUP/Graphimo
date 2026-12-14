@@ -73,12 +73,12 @@
     useLayout = reference && next?.mode === 'overview' && next.nodes[8]?.count === 9 &&
       expected.every((kind,i) => next.nodes[i]?.kind === kind);
     const picker = q('.outputs');
-    const output = next?.nodes.find(n => n.outputs?.logits);
+    const output = next?.nodes.find(n => n.outputs);
     picker.hidden = !output;
     picker.replaceChildren();
     if (output) {
       for (const key of Object.keys(output.outputs)) picker.add(new Option(key,key));
-      picker.value = 'logits';
+      picker.value = output.name;
       picker.onchange = () => {
         output.name = picker.value;
         output.inputs = output.outputs[picker.value];
@@ -95,8 +95,18 @@
     const map = {};
     next?.nodes.forEach((node,i) => {
       const name = node.name.split('.').pop();
-      const index = lines.findIndex(line => (name && line.includes('self.'+name+' ')) || line.includes('nn.'+node.kind+'('));
-      if (index >= 0) map['n'+i] = [index];
+      const owner = next.nodes[node.parent]?.kind;
+      const start = owner ? lines.findIndex(line => line.startsWith('class '+owner+'(')) : -1;
+      const matches = [], fallback = [];
+      for (let j=Math.max(start,0); j<lines.length; j++) {
+        const line = lines[j];
+        if (start>=0 && j>start && /^(class |def )/.test(line)) break;
+        const field = name && line.indexOf('self.'+name);
+        if (name && field >= 0 && !/\w/.test(line.charAt(field+5+name.length))) matches.push(j);
+        else if (line.includes('nn.'+node.kind+'(') || line.includes('class '+node.kind+'(')
+          || (node.curve && line.toLowerCase().includes('.'+node.kind.toLowerCase()+'('))) fallback.push(j);
+      }
+      if (matches.length || fallback.length) map['n'+i] = matches.length ? matches : fallback;
     });
     liveMap = map;
     render();

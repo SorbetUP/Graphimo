@@ -1,117 +1,114 @@
-// All labels pass through textContent before joining the SVG markup.
+// Compose ByHand glyphs from FX nodes. Coordinates are local to each open scope.
 window.liveDiagram = (graph, open) => {
-    const escape = value => {
-        const span = document.createElement('span');
-        span.textContent = value;
-        return span.innerHTML;
-    };
-    const line = (x,y,u,v,cls='') => `<line class="${cls}" x1="${x}" y1="${y}" x2="${u}" y2="${v}"/>`;
-    const text = (x,y,value,cls='') => `<text x="${x}" y="${y}" class="${cls}">${escape(value)}</text>`;
     const nodes = graph.nodes.slice(0,500);
-    const hierarchy = graph.mode === 'modules';
+    const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+    const text = (value,y=5,x=0,cls='label',anchor='middle') =>
+        `<text class="${cls}" text-anchor="${anchor}" x="${x}" y="${y}">${esc(value)}</text>`;
     const children = new Map();
     nodes.forEach((node,i) => {
         if (!children.has(node.parent)) children.set(node.parent, []);
         children.get(node.parent).push(i);
     });
-    const center = 170;
-    const fork = nodes.findIndex((n,i) => n.inputs.includes(0) && n.inputs.includes(i-1) && i > 1);
-    const axis = i => fork > 1 && i > 0 && i < fork && !open.size ? center+50 : center;
-    function draw(i,y,depth) {
-        const node = nodes[i], id = 'n'+i;
-        const kids = children.get(i) || [];
-        const expanded = kids.length && open.has(id);
+    const symbols = {'+':'+',mul:'×',sub:'−',truediv:'÷',matmul:'@',MatMul:'@',add:'+'};
+    function glyph(i) {
+        const node = nodes[i], kind = node.kind, id = 'n'+i;
+        const attrs = `data-id="${id}" data-kind="${esc(kind)}" data-module="${esc(node.name)}"`;
+        const title = node.count ? (node.repeat || 'Group')+' × '+node.count : kind;
+        const kids = children.has(i);
+        const tooltip = '<title>'+esc(node.name+' · '+title)+'</title>';
+        if (kids && open.has(id)) {
+            const inner = scope(i);
+            const w = Math.max(inner.w+24, title.length*9+44,160), h = inner.h+54;
+            return {w,h,svg:`<g class="group block titled fam-structure" ${attrs}><rect class="frame" x="${-w/2}" width="${w}" height="${h}" rx="6"/></g>
+                <g class="group-title fam-structure" ${attrs}>${tooltip}<rect class="face" x="${-w/2}" width="${w}" height="31" rx="6"/>
+                <path class="rim" d="M${-w/2} 31h${w}"/>${text(title,20)}${text('−',20,w/2-13,'params')}</g>
+                <g transform="translate(0 43)">${inner.svg}</g>`};
+        }
+        let family = 'structure', shape = 'kind-box', body, h=32, w=142, block='block';
         const curve = graph.curves[node.curve];
-        const io = ['Input','Output'].includes(node.kind);
-        const op = node.kind === '+';
-        const title = node.count ? 'Group × '+node.count : node.kind.replace(/_\d+$/, '');
-        const head = title === 'LM Head';
-        const h = head ? 32 : node.widths ? 110 : curve ? 88 : io || op ? 26 : node.detail ? 44 : 34;
-        let art = '';
-        if (node.widths) {
-            const [a,b] = node.widths;
-            const points = size => Array.from({length:Math.min(size,7)}, (_,k) => 55+(k-(Math.min(size,7)-1)/2)*13);
-            const left = points(a), right = points(b);
-            for (const u of left) for (const v of right) art += line(6,u,84,v,'synapse');
-            for (const [cx, ys] of [[6,left],[84,right]]) for (const cy of ys)
-                art += `<circle class="neuron" cx="${cx}" cy="${cy}" r="4.6"/>`;
-            node.detail = a+' → '+b+(node.bias?' · bias':'');
+        const norm = /Norm/.test(kind);
+        if (kind==='Input' || kind==='Output') {
+            shape='kind-io'; h=20; w=100;
+            body=text(node.name,15,0,'io');
+        } else if (node.widths || kind==='LM Head') {
+            const [a,b] = node.widths || node.detail.split(' → ').map(Number);
+            const top = a < b ? 13 : 46, base = a > b ? 13 : 46;
+            shape='kind-box bare-shape'; family='output'; block='linear'; h=30;
+            const label=kind+' '+a+' → '+b;
+            w=2*(58+label.length*5.2);
+            body=`<path class="face" d="M-${top} 0H${top}L${base} 30H-${base}Z"/>`+text(label,18,53,'bare-side','start');
+            // Show individual units only when they fit the actual projection.
+            if (Math.max(a,b)<=7) for (const [size,y,span] of [[a,3,top],[b,27,base]])
+                for(let k=0;k<size;k++) body+=`<circle class="neuron" cx="${((k+.5)/size*2-1)*(span-3)}" cy="${y}" r="1.6" fill="var(--bh-fam-output)"/>`;
         } else if (curve) {
-            const lo = Math.min(-.12,...curve), hi = Math.max(.12,...curve);
-            const py = n => 75-(n-lo)*62/(hi-lo);
-            art = line(0,py(0),92,py(0),'axis') + line(46,8,46,80,'axis');
-            const points = curve.map((v,k) => (92*k/(curve.length-1))+','+py(v));
-            art += `<polyline class="curve" points="${points.join(' ')}"/>`;
+            family='ff'; shape='kind-box bare-plot'; block='activation'; h=38; w=158;
+            const lo=Math.min(-.12,...curve), hi=Math.max(.12,...curve);
+            const py=v=>36-(v-lo)*34/(hi-lo);
+            const pts=curve.map((v,k)=>(k*38/(curve.length-1)-19)+','+py(v)).join(' ');
+            body=`<g class="bare plot"><path class="axis" d="M-20 ${py(0)}h40M0 0v38"/><polyline class="curve g-curve" points="${pts}" fill="none"/></g>`+text(kind,23,24,'bare-side','start');
+        } else if (norm || Object.hasOwn(symbols,kind)) {
+            block=norm?'norm':'operator'; family='norm'; shape='kind-op'; h=w=26;
+            body='<circle class="face" cy="13" r="13"/>'+text(norm?'N':symbols[kind],17,0,'symbol');
+        } else {
+            if (/Embedding/.test(kind)) family='embedding';
+            else if (/Attention/.test(kind)) family='attention';
+            else if (/Conv/.test(kind)) family='conv';
+            else if (/MLP|FeedForward/.test(kind)) family='ff';
+            const label = kind==='mean'?'Mean':title;
+            const detail=node.detail || '';
+            w=Math.max(140,label.length*8+32,detail.length*7+18);
+            h=detail?44:32;
+            body=`<rect class="face" x="${-w/2}" width="${w}" height="${h}" rx="7"/>`+
+                text(label,detail?18:21)+(detail?text(detail,34,0,'params'):'')+
+                (kids?text('+',h/2+4,w/2-12,'params'):'');
         }
-        let body = '', bottom = y+h;
-        if (expanded) {
-            for (const child of kids) {
-                const part = draw(child,bottom+9,depth+1);
-                bottom = part.bottom;
-                body += part.svg;
+        return {w,h,svg:`<g class="node fam-${family} ${shape}" data-block="${block}" ${attrs}>${tooltip}<rect class="hit" fill="transparent" x="${-w/2}" width="${w}" height="${h}"/>${body}</g>`};
+    }
+    function scope(parent) {
+        let ids = children.get(parent) || [];
+        const output=ids.find(i=>nodes[i].outputs);
+        if (output!=null) {
+            const used=new Set();
+            function visit(i) {
+                if (used.has(i) || !nodes[i]) return;
+                used.add(i);
+                nodes[i].inputs.forEach(visit);
             }
-            bottom += 10;
+            visit(output);
+            ids=ids.filter(i=>used.has(i));
         }
-        const glyph = node.widths || curve;
-        const width = expanded ? Math.max(242, 264-depth*8) : glyph ? 228 : node.detail ? 156 : Math.max(140,title.length*8+28);
-        const face = head ? '<path class="layer-face" d="M-12 1H12L46 31H-46Z"/>' :
-            io ? '<rect x="-76" width="152" height="26" fill="transparent"/>' :
-            op ? '<circle class="layer-face" r="13" cy="13"/>' :
-            `<rect class="layer-face" x="${-width/2}" width="${width}" height="${bottom-y}" rx="7"/>`;
-        const details = node.detail || '';
-        const name = head ? text(54,13,title,'head-label') :
-            text(glyph?4:0,h/2+(details?-3:5),io ? node.name : title,'layer-title');
-        const label = head ? text(54,26,details,'head-label') :
-            details ? text(glyph?4:0,h/2+14,details,'layer-detail') : '';
-        const fold = kids.length ? text(width/2-13,h/2+4,expanded?'−':'+','fold') : '';
-        const kind = io?'io':node.kind.includes('Embedding')?'embedding':head?'output':glyph?'glyph':'module';
-        const rule = expanded ? line(-width/2,h,width/2,h,'group-rule') : '';
-        const svg = `<g class="node live-layer ${kind} ${expanded?'expanded':''}" data-id="${id}" data-kind="${escape(node.kind).replaceAll('"','&quot;')}" transform="translate(${axis(i)} ${y})"><title>${escape(node.name+' · '+title)}</title>${face}${rule}<g transform="translate(-104 0)">${art}</g>${name}${label}${fold}</g>`;
-        return {svg:svg+body,bottom};
-    }
-    const ends = new Map();
-    let y = 25, edges = '', drawing = '';
-    const roots = children.get(undefined) || [];
-    const reachable = new Set();
-    function visit(i) {
-        if (reachable.has(i)) return;
-        reachable.add(i);
-        nodes[i].inputs.forEach(visit);
-    }
-    const output = roots.find(i => nodes[i].outputs);
-    if (output != null) visit(output);
-    for (const i of roots) {
-        if (output != null && !reachable.has(i)) continue;
-        const node = nodes[i], part = draw(i,y,0);
-        drawing += part.svg;
-        for (const src of node.inputs) {
-            const start = ends.get(src);
-            if (start == null) continue;
-            const x = axis(src), target = axis(i);
-            const elbow = y-12;
-            const via = src !== i-1;
-            const lane = src === 0 && !open.size ? 120 : src ? 326 : 10;
-            const sign = lane > x ? 1 : -1;
-            let path = 'M'+x+' '+start;
-            if (via) {
-                edges += `<circle cx="${x}" cy="${start+8}" r="2" fill="currentColor"/>`;
-                path += `v8 H${lane-6*sign} q${6*sign} 0 ${6*sign} 6`;
-                if (node.kind === '+') {
-                    edges += `<path d="${path} V${y+7} q0 6 ${-6*sign} 6 H${target+14*sign}"/><path fill="currentColor" d="M${target+14*sign} ${y+13} l${6*sign} -3 v6Z"/>`;
-                    continue;
-                }
-                path += ` V${elbow-6} q0 6 ${-6*sign} 6 H${target-6*sign} q${6*sign} 0 ${6*sign} 6`;
-            } else if (x !== target) {
-                const dx = Math.sign(target-x)*6;
-                path += ` V${elbow-6} q0 6 ${dx} 6 H${target-dx} q${dx} 0 ${dx} 6`;
+        let y=0, width=0, drawing='', edges='';
+        const boxes=new Map();
+        for (const i of ids) {
+            const box=glyph(i);
+            boxes.set(i,{top:y,bottom:y+box.h});
+            drawing+=`<g transform="translate(0 ${y})">${box.svg}</g>`;
+            width=Math.max(width,box.w);
+            y+=box.h+26;
+        }
+        const lanes=[], dots=new Set();
+        for (const [i,box] of boxes) for (const src of nodes[i].inputs) {
+            const from=boxes.get(src)?.bottom;
+            if (from==null) continue;
+            const to=box.top;
+            let path='M0 '+from;
+            if (to-from>27) {
+                let lane=lanes.findIndex(end=>end<from);
+                if (lane<0) lane=lanes.length;
+                lanes[lane]=to;
+                const sign=lane%2?1:-1, dx=sign*5;
+                const x=sign*(width/2+13+Math.floor(lane/2)*10);
+                path+=`v9 H${x-dx} q${dx} 0 ${dx} 5 V${to-17} q0 5 ${-dx} 5 H${dx} q${-dx} 0 ${-dx} 5`;
+                if (!dots.has(src)) edges+=`<circle cy="${from+9}" r="2" fill="currentColor"/>`;
+                dots.add(src);
             }
-            edges += `<path d="${path} V${y-3}"/><path fill="currentColor" d="M${target} ${y-1} l-3 -6 h6Z"/>`;
-
+            edges+=`<path data-from="n${src}" data-to="n${i}" d="${path} V${to-3}"/><path fill="currentColor" d="M0 ${to}l-3 -6h6Z"/>`;
         }
-        ends.set(i,part.bottom);
-        y = part.bottom+28;
+        return {w:width+(lanes.length?26+20*Math.floor((lanes.length-1)/2):0),h:Math.max(0,y-26),
+            svg:'<g class="live-edges">'+edges+'</g>'+drawing};
     }
-    const h = y+57;
-    const caption = hierarchy ? text(170,20,'Module hierarchy','layer-detail') : '';
-    return {w:340,h,vb:'0 0 340 '+h,svg:caption+'<g class="live-edges">'+edges+'</g>'+drawing};
+    const root=scope(undefined);
+    const w=Math.max(338,root.w+24), h=root.h+36;
+    const caption=graph.mode==='modules'?text('Module hierarchy',-5,0,'params'):'';
+    return {w,h,vb:`${-w/2} -18 ${w} ${h}`,svg:caption+root.svg};
 };

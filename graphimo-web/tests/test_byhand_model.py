@@ -59,3 +59,27 @@ def test_live_flow_and_fallback():
             return x if x.sum() > 0 else -x
 
     assert architecture(Conditional())['mode'] == 'modules'
+
+
+def test_custom_mixer_forward_and_residual():
+    torch = pytest.importorskip('torch')
+    from graphimo_web.addons.pytorch.architecture import architecture
+
+    class Mixer(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.down = torch.nn.Linear(32, 8)
+            self.up = torch.nn.Linear(8, 32)
+
+        def forward(self, x):
+            gate = self.up(torch.nn.functional.gelu(self.down(x))).sigmoid()
+            return (gate * x).mean(-1)
+
+    model = torch.nn.Sequential(Mixer(), torch.nn.ReLU())
+    graph = architecture(model)
+    ops = [n for n in graph['nodes'] if n.get('parent') == 1]
+    assert [n['kind'] for n in ops] == ['Input', 'Linear', 'GELU', 'Linear', 'Sigmoid', 'mul', 'mean']
+    assert ops[1]['widths'] == [32, 8]
+    assert graph['curves'][ops[4]['curve']][32] == .5
+    assert graph['nodes'][ops[-1]['inputs'][0]] == ops[-2]
+    assert [graph['nodes'][i]['kind'] for i in ops[-2]['inputs']] == ['Sigmoid', 'Input']

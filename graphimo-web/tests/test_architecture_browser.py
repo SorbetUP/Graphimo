@@ -170,6 +170,38 @@ def test_terminal_and_byhand_reference(tmp_path):
                 expect(frame.locator('.neuron')).to_have_count(5)  # 3 inputs + 2 outputs
                 source.fill(tiny.replace('torch.nn.Sigmoid(), ', ''))
                 expect(frame.locator('.curve')).to_have_count(2, timeout=45000)
+                source.fill('''import torch
+from torch import nn
+
+class Mixer(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.norm = nn.LayerNorm(128)
+        self.down = nn.Linear(128, 32)
+        self.up = nn.Linear(32, 128)
+
+    def forward(self, x):
+        z = self.norm(x)
+        gate = self.down(z)
+        gate = self.up(torch.nn.functional.silu(gate))
+        return z * gate.sigmoid()
+
+def build_model():
+    return nn.Sequential(Mixer(), nn.GELU())
+''')
+                mixer = frame.locator('g.node[data-kind="Mixer"]')
+                expect(mixer).to_be_visible(timeout=45000)
+                mixer.dblclick()
+                expect(frame.locator('g.bare-plot')).to_have_count(3)
+                expect(frame.locator('g.bare-shape')).to_have_count(2)
+                expect(frame.locator('.live-edges circle')).to_have_count(1)
+                expect(frame.locator('[data-module="0.down"]')).to_contain_text('128 → 32')
+                frame.locator('[data-module="0.up"]').click()
+                expect(frame.locator('.bh-code .sel').first).to_contain_text('self.up =')
+                expect(frame.locator('.bh-code .sel').last).to_contain_text('self.up(torch')
+                page.screenshot(path=tmp_path / 'custom-mixer.png')
+                frame.locator('g.group-title').dblclick()
+                expect(mixer).to_be_visible()
             page.locator('#model-back').click()
             expect(card).to_be_visible()
             assert errors == [], errors
