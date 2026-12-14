@@ -28,6 +28,13 @@ def checkpoint_kind(value):
 
 def describe(value):
     info={'type': type(value).__name__}
+    if getattr(value, '__graphimo_architecture__', False) is True:
+        import itertools
+        info['parameters'] = sum(p.numel() for p in value.parameters())
+        info['devices'] = sorted({str(p.device) for p in value.parameters()})
+        info['modules'] = [[name, type(layer).__name__] for name, layer in itertools.islice(value.named_modules(), 501)]
+        info['text'] = f"{info['type']} · {info['parameters']:,} parameters"
+        return info
     if type(value) in (str, int, float, bool, type(None)):
         info['text']=str(value)[: 4000]
     else:

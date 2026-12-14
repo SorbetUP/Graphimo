@@ -1,0 +1,537 @@
+# Qwen4 35B-A3B, its text model (Qwen, 2026)
+import math
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+class Hyper(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.gain = nn.Parameter(torch.empty(4, 2048))   # (m, d) = (4, 2048)
+        self.unit_rmsnorm = nn.RMSNorm(2048, eps=0.000001, elementwise_affine=False)
+        self.share_linear1 = nn.Linear(8192, 256, bias=False)
+        self.share_linear2 = nn.Linear(256, 8192, bias=False)
+        self.back_linear = nn.Linear(8192, 4, bias=False)
+
+    def forward(self, x):
+        # x: (b, s, d, m) = (1, 4096, 2048, 4)
+        unit = self.unit_rmsnorm(x.transpose(2, 3))                                   # (b, s, m, d) = (1, 4096, 4, 2048)   line 53
+        scale = self.gain + 1                                                         # (m, d) = (4, 2048)   line 54
+        scale_1 = scale[None, None, :, :].expand(1, 4096, 4, 2048)                    # (b, s, m, d) = (1, 4096, 4, 2048)   line 55
+        normed = unit * scale_1                                                       # (b, s, m, d) = (1, 4096, 4, 2048)   line 55
+        share = normed.flatten(2, 3)
+        share = self.share_linear1(share)
+        share = share * (1 / 4)
+        share = F.silu(share)
+        share = self.share_linear2(share)
+        share = share.sigmoid()
+        share = share.unflatten(-1, (4, 2048))                                        # (b, s, m, d) = (1, 4096, 4, 2048)   line 56
+        collapsed = (share * normed).mean(-2)                                         # (b, s, d) = (1, 4096, 2048)   line 65
+        back = ((self.back_linear(normed.flatten(2, 3)) * (1 / 4)).sigmoid() * 2)     # (b, s, m) = (1, 4096, 4)   line 66
+        return collapsed, back
+
+class DeltaNet(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.alog = nn.Parameter(torch.empty(16, 2))   # (k, r) = (16, 2)
+        self.dtbias = nn.Parameter(torch.empty(16, 2))   # (k, r) = (16, 2)
+        self.whole_1_linear = nn.Linear(2048, 8192, bias=False)
+        self.whole_1_conv = nn.Conv1d(8192, 8192, 4, padding=3, groups=8192, bias=False)
+        self.qn_rmsnorm = nn.RMSNorm(128, eps=7.8125e-9, elementwise_affine=False)
+        self.kn_rmsnorm = nn.RMSNorm(128, eps=7.8125e-9, elementwise_affine=False)
+        self.z_linear = nn.Linear(2048, 4096, bias=False)
+        self.beta_linear = nn.Linear(2048, 32, bias=False)
+        self.araw_linear = nn.Linear(2048, 32, bias=False)
+        self.normed_rmsnorm = nn.RMSNorm(128, eps=0.000001)
+        self.out_linear = nn.Linear(4096, 2048, bias=False)
+
+        state0 = torch.zeros(1, 16, 2, 128, 128)                                      # state[0]: (b, k, r, j, v) = (1, 16, 2, 128, 128)   line 149
+        self.register_buffer('state0', state0, persistent=False)
+
+    def forward(self, x):
+        # x: (b, s, d) = (1, 4096, 2048)
+        whole_1 = self.whole_1_linear(x)
+        whole_1 = whole_1.transpose(1, 2)
+        whole_1 = self.whole_1_conv(whole_1)
+        whole_1 = whole_1[..., 0:4096]
+        whole_1 = F.silu(whole_1)                                                     # (b, d, s) = (1, 8192, 4096)   line 110
+        qmix = whole_1.narrow(1, 0, 2048)                                             # (b, d, s) = (1, 2048, 4096)   line 114
+        kmix = whole_1.narrow(1, 2048, 2048)                                          # (b, d, s) = (1, 2048, 4096)   line 114
+        vmix = whole_1.narrow(1, 4096, 4096)                                          # (b, d, s) = (1, 4096, 4096)   line 114
+        qn = qmix.unflatten(-2, (16, 128))
+        qn = qn.transpose(2, 3)
+        qn = self.qn_rmsnorm(qn)
+        qn = qn * (1 / math.sqrt(128))
+        qn = qn * (1 / math.sqrt(128))                                                # (b, k, s, j) = (1, 16, 4096, 128)   line 116
+        kn = kmix.unflatten(-2, (16, 128))
+        kn = kn.transpose(2, 3)
+        kn = self.kn_rmsnorm(kn)
+        kn = kn * (1 / math.sqrt(128))                                                # (b, k, s, j) = (1, 16, 4096, 128)   line 122
+        vn = vmix.unflatten(-2, (16, 2, 128)).transpose(2, 4).transpose(3, 4)         # (b, k, s, r, v) = (1, 16, 4096, 2, 128)   line 127
+        z = self.z_linear(x).unflatten(-1, (16, 2, 128))                              # (b, s, k, r, v) = (1, 4096, 16, 2, 128)   line 128
+        beta = self.beta_linear(x).unflatten(-1, (16, 2)).sigmoid().transpose(1, 2)   # (b, k, s, r) = (1, 16, 4096, 2)   line 132
+        araw = self.araw_linear(x).unflatten(-1, (16, 2))                             # (b, s, k, r) = (1, 4096, 16, 2)   line 137
+        dtbias_1 = self.dtbias[None, None, :, :].expand(1, 4096, 16, 2)               # (b, s, k, r) = (1, 4096, 16, 2)   line 141
+        step = F.softplus(araw + dtbias_1)                                            # (b, s, k, r) = (1, 4096, 16, 2)   line 141
+        speed = -self.alog.exp()                                                      # (k, r) = (16, 2)   line 142
+        speed_1 = speed[None, None, :, :].expand(1, 4096, 16, 2)                      # (b, s, k, r) = (1, 4096, 16, 2)   line 146
+        decay = (step * speed_1).transpose(1, 2)                                      # (b, k, s, r) = (1, 16, 4096, 2)   line 146
+
+        state = self.state0                                                           # state[0]: carried from step to step
+        ys = []                                                                       # y at each step, stacked after
+        for t in range(4096):                               # line 150, along s
+            fade = decay[:, :, t].exp()                                               # (b, k, r) = (1, 16, 2)   line 151
+            fade_1 = fade[:, :, :, None, None].expand(1, 16, 2, 128, 128)             # (b, k, r, j, v) = (1, 16, 2, 128, 128)   line 152
+            kept = state * fade_1                                                     # (b, k, r, j, v) = (1, 16, 2, 128, 128)   line 152
+            recalled = torch.einsum('bkj,bkrjv->bkrv', kn[:, :, t], kept)             # (b, k, r, v) = (1, 16, 2, 128)   line 153
+            miss = vn[:, :, t] - recalled                                             # (b, k, r, v) = (1, 16, 2, 128)   line 154
+            beta_1 = beta[:, :, t][:, :, :, None].expand(1, 16, 2, 128)               # (b, k, r, v) = (1, 16, 2, 128)   line 155
+            change = miss * beta_1                                                    # (b, k, r, v) = (1, 16, 2, 128)   line 155
+            kn_1 = kn[:, :, t][:, :, None, None, :].expand(1, 16, 2, 128, 128)        # (b, k, r, v, j) = (1, 16, 2, 128, 128)   line 156
+            change_1 = change[:, :, :, :, None].expand(1, 16, 2, 128, 128)            # (b, k, r, v, j) = (1, 16, 2, 128, 128)   line 156
+            written = kn_1 * change_1                                                 # (b, k, r, v, j) = (1, 16, 2, 128, 128)   line 156
+            written_1 = written.transpose(3, 4)                                       # (b, k, r, j, v) = (1, 16, 2, 128, 128)   line 157
+            state = kept + written_1                                                  # (b, k, r, j, v) = (1, 16, 2, 128, 128)   line 157
+            y = torch.einsum('bkj,bkrjv->bkrv', qn[:, :, t], state)                   # (b, k, r, v) = (1, 16, 2, 128)   line 158
+            ys.append(y)
+        y = torch.stack(ys, dim=2)                                                    # (b, k, s, r, v) = (1, 16, 4096, 2, 128)   line 150
+        normed = self.normed_rmsnorm(y)                                               # (b, k, s, r, v) = (1, 16, 4096, 2, 128)   line 160
+        opened = z.sigmoid()                                                          # (b, s, k, r, v) = (1, 4096, 16, 2, 128)   line 161
+        opened_1 = opened.transpose(1, 2)                                             # (b, k, s, r, v) = (1, 16, 4096, 2, 128)   line 162
+        out = normed * opened_1
+        out = out.transpose(2, 3)
+        out = out.transpose(3, 4)
+        out = out.flatten(1, 3)
+        out = self.out_linear(out.movedim(1, -1)).movedim(-1, 1)                      # (b, d, s) = (1, 2048, 4096)   line 162
+        return out
+
+class Sublayer(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.Hyper = Hyper()
+        self.DeltaNet = DeltaNet()
+
+    def forward(self, x):
+        # x: (b, s, d, m) = (1, 4096, 2048, 4)
+        collapsed, back = self.Hyper(x)                                               # collapsed: (b, s, d) = (1, 4096, 2048); back: (b, s, m) = (1, 4096, 4)   line 96
+        out = self.DeltaNet(collapsed)                                                # (b, d, s) = (1, 2048, 4096)   line 97
+        out_1 = out[:, :, :, None].expand(1, 2048, 4096, 4)                           # (b, d, s, m) = (1, 2048, 4096, 4)   line 98
+        back_1 = back[:, None, :, :].expand(1, 2048, 4096, 4)                         # (b, d, s, m) = (1, 2048, 4096, 4)   line 98
+        wide = out_1 * back_1                                                         # (b, d, s, m) = (1, 2048, 4096, 4)   line 98
+        wide_1 = wide.transpose(1, 2)                                                 # (b, s, d, m) = (1, 4096, 2048, 4)   line 99
+        y = x + wide_1                                                                # (b, s, d, m) = (1, 4096, 2048, 4)   line 99
+        return y
+
+class MLP(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.gate_linear = nn.Linear(2048, 512, bias=False)
+        self.up_linear = nn.Linear(2048, 512, bias=False)
+        self.y_linear = nn.Linear(512, 2048, bias=False)
+
+    def forward(self, x):
+        # x: (b, s, d) = (1, 4096, 2048)
+        gate = F.silu(self.gate_linear(x))                                            # (b, s, d) = (1, 4096, 512)   line 316
+        up = self.up_linear(x)                                                        # (b, s, d) = (1, 4096, 512)   line 320
+        y = self.y_linear(gate * up)                                                  # (b, s, d) = (1, 4096, 2048)   line 321
+        return y
+
+class MoE(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.inward = nn.Parameter(torch.empty(256, 1024, 2048))   # (e, f, d) = (256, 1024, 2048)
+        self.outward = nn.Parameter(torch.empty(256, 2048, 512))   # (e, d, f) = (256, 2048, 512)
+        self.prob_linear = nn.Linear(2048, 256, bias=False)
+        self.MLP = MLP()
+        self.opened_linear = nn.Linear(2048, 1, bias=False)
+
+    def forward(self, x):
+        # x: (b, s, d) = (1, 4096, 2048)
+        prob = self.prob_linear(x).softmax(-1)                                        # (b, s, e) = (1, 4096, 256)   line 329
+        picked = torch.zeros_like(prob, dtype=torch.bool).scatter(2, prob.argsort(dim=2, descending=True, stable=True).narrow(2, 0, 8), True)  # (b, s, e) = (1, 4096, 256)   line 334
+        kept = prob.masked_fill(~picked, 0)                                           # (b, s, e) = (1, 4096, 256)   line 335
+        total = kept.sum(-1)                                                          # (b, s) = (1, 4096)   line 336
+        total_1 = total[:, :, None].expand(1, 4096, 256)                              # (b, s, e) = (1, 4096, 256)   line 337
+        routing = kept / total_1                                                      # (b, s, e) = (1, 4096, 256)   line 337
+        gate, up = torch.einsum('bsd,efd->bsef', x, self.inward).chunk(2, dim=3)      # (b, s, e, f) = (1, 4096, 256, 512)   line 338
+        active = F.silu(gate)                                                         # (b, s, e, f) = (1, 4096, 256, 512)   line 341
+        hidden = active * up                                                          # (b, s, e, f) = (1, 4096, 256, 512)   line 342
+        outs = torch.einsum('bsef,edf->bsed', hidden, self.outward)                   # (b, s, e, d) = (1, 4096, 256, 2048)   line 343
+        routing_1 = routing[:, :, :, None].expand(1, 4096, 256, 2048)                 # (b, s, e, d) = (1, 4096, 256, 2048)   line 344
+        routed = (outs * routing_1).sum(-2)                                           # (b, s, d) = (1, 4096, 2048)   line 344
+        shared = self.MLP(x)                                                          # (b, s, d) = (1, 4096, 2048)   line 345
+        opened = self.opened_linear(x).sigmoid()                                      # (b, s, d) = (1, 4096, 1)   line 346
+        opened_2 = opened.expand(1, 4096, 2048)                                       # (b, s, d) = (1, 4096, 2048)   line 350
+        kept2 = shared * opened_2                                                     # (b, s, d) = (1, 4096, 2048)   line 350
+        y = routed + kept2                                                            # (b, s, d) = (1, 4096, 2048)   line 351
+        return y
+
+class Sublayer_2(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.Hyper = Hyper()
+        self.MoE = MoE()
+
+    def forward(self, x):
+        # x: (b, s, d, m) = (1, 4096, 2048, 4)
+        collapsed, back = self.Hyper(x)                                               # collapsed: (b, s, d) = (1, 4096, 2048); back: (b, s, m) = (1, 4096, 4)   line 96
+        out = self.MoE(collapsed)                                                     # (b, s, d) = (1, 4096, 2048)   line 97
+        out_2 = out[:, :, :, None].expand(1, 4096, 2048, 4)                           # (b, s, d, m) = (1, 4096, 2048, 4)   line 98
+        back_2 = back[:, :, None, :].expand(1, 4096, 2048, 4)                         # (b, s, d, m) = (1, 4096, 2048, 4)   line 98
+        wide = out_2 * back_2                                                         # (b, s, d, m) = (1, 4096, 2048, 4)   line 98
+        y = x + wide                                                                  # (b, s, d, m) = (1, 4096, 2048, 4)   line 99
+        return y
+
+class DeltaLayer(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.Sublayer = Sublayer()
+        self.Sublayer2 = Sublayer_2()
+
+    def forward(self, x):
+        # x: (b, s, d, m) = (1, 4096, 2048, 4)
+        y = self.Sublayer2(self.Sublayer(x))                                          # (b, s, d, m) = (1, 4096, 2048, 4)   line 453
+        return y
+
+class Engram(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.register_buffer('mult', torch.zeros(3, dtype=torch.int64))   # (g) = (3), an index: stored, never trained
+        self.register_buffer('primes', torch.zeros(2, 8, dtype=torch.int64))   # (g, k) = (2, 8), an index: stored, never trained
+        self.register_buffer('offsets', torch.zeros(2, 8, dtype=torch.int64))   # (g, k) = (2, 8), an index: stored, never trained
+        self.table = nn.Parameter(torch.empty(160003584, 128))   # (row, u) = (160003584, 128)
+        self.keygain = nn.Parameter(torch.empty(4, 2048))   # (m, d) = (4, 2048)
+        self.querygain = nn.Parameter(torch.empty(4, 2048))   # (m, d) = (4, 2048)
+        self.convgain = nn.Parameter(torch.empty(4, 2048))   # (m, d) = (4, 2048)
+        self.tap0 = nn.Parameter(torch.empty(4, 2048))   # (m, d) = (4, 2048)
+        self.tap1 = nn.Parameter(torch.empty(4, 2048))   # (m, d) = (4, 2048)
+        self.tap2 = nn.Parameter(torch.empty(4, 2048))   # (m, d) = (4, 2048)
+        self.tap3 = nn.Parameter(torch.empty(4, 2048))   # (m, d) = (4, 2048)
+        self.kunit_linear = nn.Linear(2048, 8192, bias=False)
+        self.kunit_rmsnorm = nn.RMSNorm(2048, eps=0.000001, elementwise_affine=False)
+        self.value_linear = nn.Linear(2048, 2048, bias=False)
+        self.qunit_rmsnorm = nn.RMSNorm(2048, eps=0.000001, elementwise_affine=False)
+        self.cunit_rmsnorm = nn.RMSNorm(2048, eps=0.000001, elementwise_affine=False)
+
+        mask = torch.arange(4096) < 1
+        mask2 = torch.arange(4096) < 2
+        mask3 = torch.arange(4096)[:, None, None] < 9
+        mask4 = torch.arange(4096)[:, None, None] < 6
+        mask5 = torch.arange(4096)[:, None, None] < 3
+        self.register_buffer('mask', mask, persistent=False)
+        self.register_buffer('mask2', mask2, persistent=False)
+        self.register_buffer('mask3', mask3, persistent=False)
+        self.register_buffer('mask4', mask4, persistent=False)
+        self.register_buffer('mask5', mask5, persistent=False)
+
+    def forward(self, x, ids):
+        # x: (b, s, d, m) = (1, 4096, 2048, 4)
+        # ids: (b, s) = (1, 4096)
+        one = ids.roll(1, 1).masked_fill(self.mask, 248044)                           # (b, s) = (1, 4096)   line 373
+        two = ids.roll(2, 1)
+        two = two.masked_fill(self.mask2, 248044)
+        two = two.masked_fill(one == 248044, 248044)                                  # (b, s) = (1, 4096)   line 377
+        m0 = self.mult[..., 0:1]                                                      # (g) = (1)   line 382
+        m1 = self.mult[..., 1:2]                                                      # (g) = (1)   line 383
+        m2 = self.mult[..., 2:3]                                                      # (g) = (1)   line 384
+        ids_1 = ids[:, :, None].expand(1, 4096, 1)                                    # (b, s, g) = (1, 4096, 1)   line 385
+        m0_1 = m0[None, None, :].expand(1, 4096, 1)                                   # (b, s, g) = (1, 4096, 1)   line 385
+        p0 = ids_1 * m0_1                                                             # (b, s, g) = (1, 4096, 1)   line 385
+        one_1 = one[:, :, None].expand(1, 4096, 1)                                    # (b, s, g) = (1, 4096, 1)   line 386
+        m1_1 = m1[None, None, :].expand(1, 4096, 1)                                   # (b, s, g) = (1, 4096, 1)   line 386
+        p1 = one_1 * m1_1                                                             # (b, s, g) = (1, 4096, 1)   line 386
+        two_1 = two[:, :, None].expand(1, 4096, 1)                                    # (b, s, g) = (1, 4096, 1)   line 387
+        m2_1 = m2[None, None, :].expand(1, 4096, 1)                                   # (b, s, g) = (1, 4096, 1)   line 387
+        p2 = two_1 * m2_1                                                             # (b, s, g) = (1, 4096, 1)   line 387
+        bigram = p0 ^ p1                                                              # (b, s, g) = (1, 4096, 1)   line 388
+        trigram = bigram ^ p2                                                         # (b, s, g) = (1, 4096, 1)   line 389
+        mixed = torch.cat([bigram, trigram], dim=2)                                   # (b, s, g) = (1, 4096, 2)   line 390
+        mixed_1 = mixed[:, :, :, None].expand(1, 4096, 2, 8)                          # (b, s, g, k) = (1, 4096, 2, 8)   line 391
+        primes_1 = self.primes[None, None, :, :].expand(1, 4096, 2, 8)                # (b, s, g, k) = (1, 4096, 2, 8)   line 391
+        slot = mixed_1 % primes_1                                                     # (b, s, g, k) = (1, 4096, 2, 8)   line 391
+        offsets_1 = self.offsets[None, None, :, :].expand(1, 4096, 2, 8)              # (b, s, g, k) = (1, 4096, 2, 8)   line 392
+        rows = slot + offsets_1                                                       # (b, s, g, k) = (1, 4096, 2, 8)   line 392
+        grams = F.embedding(rows, self.table).flatten(2, 4)                           # (b, s, d) = (1, 4096, 2048)   line 393
+        kunit = self.kunit_rmsnorm(self.kunit_linear(grams).unflatten(-1, (4, 2048)))  # (b, s, m, d) = (1, 4096, 4, 2048)   line 397
+        kscale = self.keygain + 1                                                     # (m, d) = (4, 2048)   line 402
+        kscale_1 = kscale[None, None, :, :].expand(1, 4096, 4, 2048)                  # (b, s, m, d) = (1, 4096, 4, 2048)   line 403
+        key = kunit * kscale_1                                                        # (b, s, m, d) = (1, 4096, 4, 2048)   line 403
+        value = self.value_linear(grams)                                              # (b, s, d) = (1, 4096, 2048)   line 404
+        qunit = self.qunit_rmsnorm(x.transpose(2, 3))                                 # (b, s, m, d) = (1, 4096, 4, 2048)   line 405
+        qscale = self.querygain + 1                                                   # (m, d) = (4, 2048)   line 406
+        qscale_1 = qscale[None, None, :, :].expand(1, 4096, 4, 2048)                  # (b, s, m, d) = (1, 4096, 4, 2048)   line 407
+        query = qunit * qscale_1                                                      # (b, s, m, d) = (1, 4096, 4, 2048)   line 407
+        raw = (key * query).sum(-1) * (1 / math.sqrt(2048))                           # (b, s, m) = (1, 4096, 4)   line 408
+        root = (raw * raw).sqrt().clamp(min=0.000001).sqrt()                          # (b, s, m) = (1, 4096, 4)   line 412
+        open = (raw / root).sigmoid()                                                 # (b, s, m) = (1, 4096, 4)   line 417
+        open_1 = open[:, :, :, None].expand(1, 4096, 4, 2048)                         # (b, s, m, d) = (1, 4096, 4, 2048)   line 418
+        value_1 = value[:, :, None, :].expand(1, 4096, 4, 2048)                       # (b, s, m, d) = (1, 4096, 4, 2048)   line 418
+        gated = open_1 * value_1                                                      # (b, s, m, d) = (1, 4096, 4, 2048)   line 418
+        cunit = self.cunit_rmsnorm(gated)                                             # (b, s, m, d) = (1, 4096, 4, 2048)   line 420
+        cscale = self.convgain + 1                                                    # (m, d) = (4, 2048)   line 421
+        cscale_1 = cscale[None, None, :, :].expand(1, 4096, 4, 2048)                  # (b, s, m, d) = (1, 4096, 4, 2048)   line 422
+        cin = cunit * cscale_1                                                        # (b, s, m, d) = (1, 4096, 4, 2048)   line 422
+        back9 = cin.roll(9, 1).masked_fill(self.mask3, 0)                             # (b, s, m, d) = (1, 4096, 4, 2048)   line 423
+        back6 = cin.roll(6, 1).masked_fill(self.mask4, 0)                             # (b, s, m, d) = (1, 4096, 4, 2048)   line 427
+        back3 = cin.roll(3, 1).masked_fill(self.mask5, 0)                             # (b, s, m, d) = (1, 4096, 4, 2048)   line 431
+        tap0_1 = self.tap0[None, None, :, :].expand(1, 4096, 4, 2048)                 # (b, s, m, d) = (1, 4096, 4, 2048)   line 435
+        c0 = back9 * tap0_1                                                           # (b, s, m, d) = (1, 4096, 4, 2048)   line 435
+        tap1_1 = self.tap1[None, None, :, :].expand(1, 4096, 4, 2048)                 # (b, s, m, d) = (1, 4096, 4, 2048)   line 436
+        c1 = back6 * tap1_1                                                           # (b, s, m, d) = (1, 4096, 4, 2048)   line 436
+        tap2_1 = self.tap2[None, None, :, :].expand(1, 4096, 4, 2048)                 # (b, s, m, d) = (1, 4096, 4, 2048)   line 437
+        c2 = back3 * tap2_1                                                           # (b, s, m, d) = (1, 4096, 4, 2048)   line 437
+        tap3_1 = self.tap3[None, None, :, :].expand(1, 4096, 4, 2048)                 # (b, s, m, d) = (1, 4096, 4, 2048)   line 438
+        c3 = cin * tap3_1                                                             # (b, s, m, d) = (1, 4096, 4, 2048)   line 438
+        c01 = c0 + c1                                                                 # (b, s, m, d) = (1, 4096, 4, 2048)   line 439
+        c23 = c2 + c3                                                                 # (b, s, m, d) = (1, 4096, 4, 2048)   line 440
+        conv = F.silu(c01 + c23)                                                      # (b, s, m, d) = (1, 4096, 4, 2048)   line 441
+        y = gated + conv                                                              # (b, s, m, d) = (1, 4096, 4, 2048)   line 442
+        return y
+
+class Indexer(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.whole_4_linear = nn.Linear(2048, 640, bias=False)
+        self.qp_rmsnorm = nn.RMSNorm(128, eps=0.000001, elementwise_affine=False)
+        self.qp_rmsnorm_weight = nn.Parameter(torch.zeros(128))   # the gain is 1 + this weight
+        self.pooled_rmsnorm = nn.RMSNorm(128, eps=0.000001, elementwise_affine=False)
+        self.pooled_rmsnorm_weight = nn.Parameter(torch.zeros(128))   # the gain is 1 + this weight
+
+        mask = ((torch.arange(1024) * 4) + 3) > torch.arange(4096)[:, None]
+        mask2 = ((torch.arange(1024)[:, None] * 4) + 3) > torch.arange(4096)[:, None, None]
+        mask3 = ((torch.arange(1024)[:, None] * 4) + torch.arange(4)) > torch.arange(4096)[:, None, None]
+        bias_base = torch.zeros((1, 4096, 1024, 4,))
+        self.register_buffer('mask', mask, persistent=False)
+        self.register_buffer('mask2', mask2, persistent=False)
+        self.register_buffer('mask3', mask3, persistent=False)
+        self.register_buffer('bias_base', bias_base, persistent=False)
+
+    def forward(self, x, cosine, sine, pcos, psin):
+        # x: (b, s, d) = (1, 4096, 2048)
+        # cosine: (s, d) = (4096, 64)
+        # sine: (s, d) = (4096, 64)
+        # pcos: (p, d) = (1024, 64)
+        # psin: (p, d) = (1024, 64)
+        whole_4 = self.whole_4_linear(x)                                              # (b, s, d) = (1, 4096, 640)   line 173
+        qall = whole_4[..., 0:512]                                                    # (b, s, d) = (1, 4096, 512)   line 175
+        kall = whole_4[..., 512:640]                                                  # (b, s, d) = (1, 4096, 128)   line 175
+        qp = qall.unflatten(-1, (4, 128))
+        qp = self.qp_rmsnorm(qp) * (1 + self.qp_rmsnorm_weight)                       # (b, s, h, d) = (1, 4096, 4, 128)   line 177
+        qrot = qp[..., 0:64]                                                          # (b, s, h, d) = (1, 4096, 4, 64)   line 181
+        qpass = qp[..., 64:128]                                                       # (b, s, h, d) = (1, 4096, 4, 64)   line 182
+        qhigh = -qrot[..., 32:64]                                                     # (b, s, h, d) = (1, 4096, 4, 32)   line 183
+        qlow = qrot[..., 0:32]                                                        # (b, s, h, d) = (1, 4096, 4, 32)   line 187
+        qturn = torch.cat([qhigh, qlow], dim=3)                                       # (b, s, h, d) = (1, 4096, 4, 64)   line 188
+        cosine_3 = cosine[None, :, None, :].expand(1, 4096, 4, 64)                    # (b, s, h, d) = (1, 4096, 4, 64)   line 189
+        qa = qrot * cosine_3                                                          # (b, s, h, d) = (1, 4096, 4, 64)   line 189
+        sine_3 = sine[None, :, None, :].expand(1, 4096, 4, 64)                        # (b, s, h, d) = (1, 4096, 4, 64)   line 190
+        qb = qturn * sine_3                                                           # (b, s, h, d) = (1, 4096, 4, 64)   line 190
+        qturned = qa + qb                                                             # (b, s, h, d) = (1, 4096, 4, 64)   line 191
+        iq = torch.cat([qturned, qpass], dim=3)                                       # (b, s, h, d) = (1, 4096, 4, 128)   line 192
+        pooled = kall.unflatten(-2, (1024, 4))
+        pooled = pooled.mean(-2)
+        pooled = self.pooled_rmsnorm(pooled) * (1 + self.pooled_rmsnorm_weight)       # (b, p, d) = (1, 1024, 128)   line 194
+        krot = pooled[..., 0:64]                                                      # (b, p, d) = (1, 1024, 64)   line 199
+        kpass = pooled[..., 64:128]                                                   # (b, p, d) = (1, 1024, 64)   line 200
+        khigh = -krot[..., 32:64]                                                     # (b, p, d) = (1, 1024, 32)   line 201
+        klow = krot[..., 0:32]                                                        # (b, p, d) = (1, 1024, 32)   line 205
+        kturn = torch.cat([khigh, klow], dim=2)                                       # (b, p, d) = (1, 1024, 64)   line 206
+        pcos_1 = pcos[None, :, :].expand(1, 1024, 64)                                 # (b, p, d) = (1, 1024, 64)   line 207
+        ka = krot * pcos_1                                                            # (b, p, d) = (1, 1024, 64)   line 207
+        psin_1 = psin[None, :, :].expand(1, 1024, 64)                                 # (b, p, d) = (1, 1024, 64)   line 208
+        kb = kturn * psin_1                                                           # (b, p, d) = (1, 1024, 64)   line 208
+        kturned = ka + kb                                                             # (b, p, d) = (1, 1024, 64)   line 209
+        ik = torch.cat([kturned, kpass], dim=2)                                       # (b, p, d) = (1, 1024, 128)   line 210
+        score = torch.einsum('bshd,bpd->bshp', iq, ik)
+        score = F.relu(score)
+        score = score.sum(-2)
+        score = score * (1 / math.sqrt(128))
+        score = score.masked_fill(self.mask, float('-inf'))                           # (b, s, p) = (1, 4096, 1024)   line 212
+        picked = torch.zeros_like(score, dtype=torch.bool).scatter(2, score.argsort(dim=2, descending=True, stable=True).narrow(2, 0, 512), True)  # (b, s, p) = (1, 4096, 1024)   line 219
+        picked_1 = picked[:, :, :, None].expand(1, 4096, 1024, 4)                     # (b, s, p, w) = (1, 4096, 1024, 4)   line 221
+        bias = self.bias_base.masked_fill(~picked_1, float('-inf'))
+        bias = bias.masked_fill(self.mask2, 0)
+        bias = bias.masked_fill(self.mask3, float('-inf'))
+        bias = bias.flatten(2, 3)                                                     # (b, s, t) = (1, 4096, 4096)   line 220
+        return bias
+
+class Attention(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.qraw_gate_linear = nn.Linear(2048, 8192, bias=False)
+        self.qp_rmsnorm = nn.RMSNorm(256, eps=0.000001, elementwise_affine=False)
+        self.qp_rmsnorm_weight = nn.Parameter(torch.zeros(256))   # the gain is 1 + this weight
+        self.kp_linear = nn.Linear(2048, 512, bias=False)
+        self.kp_rmsnorm = nn.RMSNorm(256, eps=0.000001, elementwise_affine=False)
+        self.kp_rmsnorm_weight = nn.Parameter(torch.zeros(256))   # the gain is 1 + this weight
+        self.vp_linear = nn.Linear(2048, 512, bias=False)
+        self.Indexer = Indexer()
+        self.out_linear = nn.Linear(4096, 2048, bias=False)
+
+        inverse = (torch.arange(32.0) * (-2 * math.log(10000000) / 64)).exp()         # (i) = (32)   line 249
+        position = torch.arange(4096.0)                                               # (s) = (4096)   line 253
+        position_1 = position[:, None].expand(4096, 32)                               # (s, i) = (4096, 32)   line 254
+        inverse_1 = inverse[None, :].expand(4096, 32)                                 # (s, i) = (4096, 32)   line 254
+        angle = position_1 * inverse_1                                                # (s, i) = (4096, 32)   line 254
+        both = torch.cat([angle, angle], dim=1)                                       # (s, d) = (4096, 64)   line 255
+        cosine = both.cos()                                                           # (s, d) = (4096, 64)   line 258
+        sine = both.sin()                                                             # (s, d) = (4096, 64)   line 259
+        start = torch.arange(1024.0) * 4                                              # (p) = (1024)   line 260
+        start_1 = start[:, None].expand(1024, 32)                                     # (p, i) = (1024, 32)   line 263
+        inverse_2 = inverse[None, :].expand(1024, 32)                                 # (p, i) = (1024, 32)   line 263
+        pangle = start_1 * inverse_2                                                  # (p, i) = (1024, 32)   line 263
+        pboth = torch.cat([pangle, pangle], dim=1)                                    # (p, d) = (1024, 64)   line 264
+        pcos = pboth.cos()                                                            # (p, d) = (1024, 64)   line 267
+        psin = pboth.sin()                                                            # (p, d) = (1024, 64)   line 268
+        cosine_1 = cosine[None, :, None, None, :].expand(1, 4096, 2, 8, 64)           # (b, s, k, r, d) = (1, 4096, 2, 8, 64)   line 278
+        sine_1 = sine[None, :, None, None, :].expand(1, 4096, 2, 8, 64)               # (b, s, k, r, d) = (1, 4096, 2, 8, 64)   line 279
+        cosine_2 = cosine[None, :, None, :].expand(1, 4096, 2, 64)                    # (b, s, k, d) = (1, 4096, 2, 64)   line 291
+        sine_2 = sine[None, :, None, :].expand(1, 4096, 2, 64)                        # (b, s, k, d) = (1, 4096, 2, 64)   line 292
+        mask = torch.arange(4096) > torch.arange(4096)[:, None, None, None]
+        self.register_buffer('cosine', cosine, persistent=False)
+        self.register_buffer('sine', sine, persistent=False)
+        self.register_buffer('pcos', pcos, persistent=False)
+        self.register_buffer('psin', psin, persistent=False)
+        self.register_buffer('cosine_1', cosine_1, persistent=False)
+        self.register_buffer('sine_1', sine_1, persistent=False)
+        self.register_buffer('cosine_2', cosine_2, persistent=False)
+        self.register_buffer('sine_2', sine_2, persistent=False)
+        self.register_buffer('mask', mask, persistent=False)
+
+    def forward(self, x):
+        # x: (b, s, d) = (1, 4096, 2048)
+        qraw, gate = self.qraw_gate_linear(x).unflatten(-1, (2, 8, 512)).chunk(2, dim=4)  # (b, s, k, r, d) = (1, 4096, 2, 8, 256)   line 232
+        qp = self.qp_rmsnorm(qraw) * (1 + self.qp_rmsnorm_weight)                     # (b, s, k, r, d) = (1, 4096, 2, 8, 256)   line 237
+        kp = self.kp_linear(x)
+        kp = kp.unflatten(-1, (2, 256))
+        kp = self.kp_rmsnorm(kp) * (1 + self.kp_rmsnorm_weight)                       # (b, s, k, d) = (1, 4096, 2, 256)   line 238
+        vp = self.vp_linear(x).unflatten(-1, (2, 256))                                # (b, s, k, d) = (1, 4096, 2, 256)   line 243
+        qrot = qp[..., 0:64]                                                          # (b, s, k, r, d) = (1, 4096, 2, 8, 64)   line 270
+        qpass = qp[..., 64:256]                                                       # (b, s, k, r, d) = (1, 4096, 2, 8, 192)   line 271
+        qhigh = -qrot[..., 32:64]                                                     # (b, s, k, r, d) = (1, 4096, 2, 8, 32)   line 272
+        qlow = qrot[..., 0:32]                                                        # (b, s, k, r, d) = (1, 4096, 2, 8, 32)   line 276
+        qturn = torch.cat([qhigh, qlow], dim=4)                                       # (b, s, k, r, d) = (1, 4096, 2, 8, 64)   line 277
+        qa = qrot * self.cosine_1                                                     # (b, s, k, r, d) = (1, 4096, 2, 8, 64)   line 278
+        qb = qturn * self.sine_1                                                      # (b, s, k, r, d) = (1, 4096, 2, 8, 64)   line 279
+        qturned = qa + qb                                                             # (b, s, k, r, d) = (1, 4096, 2, 8, 64)   line 280
+        query = torch.cat([qturned, qpass], dim=4)                                    # (b, s, k, r, d) = (1, 4096, 2, 8, 256)   line 281
+        krot = kp[..., 0:64]                                                          # (b, s, k, d) = (1, 4096, 2, 64)   line 283
+        kpass = kp[..., 64:256]                                                       # (b, s, k, d) = (1, 4096, 2, 192)   line 284
+        khigh = -krot[..., 32:64]                                                     # (b, s, k, d) = (1, 4096, 2, 32)   line 285
+        klow = krot[..., 0:32]                                                        # (b, s, k, d) = (1, 4096, 2, 32)   line 289
+        kturn = torch.cat([khigh, klow], dim=3)                                       # (b, s, k, d) = (1, 4096, 2, 64)   line 290
+        ka = krot * self.cosine_2                                                     # (b, s, k, d) = (1, 4096, 2, 64)   line 291
+        kb = kturn * self.sine_2                                                      # (b, s, k, d) = (1, 4096, 2, 64)   line 292
+        kturned = ka + kb                                                             # (b, s, k, d) = (1, 4096, 2, 64)   line 293
+        krotated = torch.cat([kturned, kpass], dim=3)                                 # (b, s, k, d) = (1, 4096, 2, 256)   line 294
+        bias = self.Indexer(x, self.cosine, self.sine, self.pcos, self.psin)          # (b, s, t) = (1, 4096, 4096)   line 296
+        key = krotated                                                                # (b, t, k, d) = (1, 4096, 2, 256)   line 297
+        value = vp                                                                    # (b, t, k, d) = (1, 4096, 2, 256)   line 298
+        raw = torch.einsum('bskrd,btkd->bskrt', query, key)
+        raw = raw * (1 / math.sqrt(256))
+        raw = raw.masked_fill(self.mask, float('-inf'))                               # (b, s, k, r, t) = (1, 4096, 2, 8, 4096)   line 299
+        bias_1 = bias[:, :, None, None, :].expand(1, 4096, 2, 8, 4096)                # (b, s, k, r, t) = (1, 4096, 2, 8, 4096)   line 303
+        weights = (raw + bias_1).softmax(-1)                                          # (b, s, k, r, t) = (1, 4096, 2, 8, 4096)   line 303
+        mixed = torch.einsum('bskrt,btkd->bskrd', weights, value).flatten(2, 4)       # (b, s, d) = (1, 4096, 4096)   line 304
+        opened = gate.flatten(2, 4).sigmoid()                                         # (b, s, d) = (1, 4096, 4096)   line 307
+        out = self.out_linear(mixed * opened)                                         # (b, s, d) = (1, 4096, 2048)   line 311
+        return out
+
+class Sublayer_3(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.Hyper = Hyper()
+        self.Attention = Attention()
+
+    def forward(self, x):
+        # x: (b, s, d, m) = (1, 4096, 2048, 4)
+        collapsed, back = self.Hyper(x)                                               # collapsed: (b, s, d) = (1, 4096, 2048); back: (b, s, m) = (1, 4096, 4)   line 96
+        out = self.Attention(collapsed)                                               # (b, s, d) = (1, 4096, 2048)   line 97
+        out_7 = out[:, :, :, None].expand(1, 4096, 2048, 4)                           # (b, s, d, m) = (1, 4096, 2048, 4)   line 98
+        back_7 = back[:, :, None, :].expand(1, 4096, 2048, 4)                         # (b, s, d, m) = (1, 4096, 2048, 4)   line 98
+        wide = out_7 * back_7                                                         # (b, s, d, m) = (1, 4096, 2048, 4)   line 98
+        y = x + wide                                                                  # (b, s, d, m) = (1, 4096, 2048, 4)   line 99
+        return y
+
+class AttentionLayer(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.Sublayer = Sublayer_3()
+        self.Sublayer2 = Sublayer_2()
+
+    def forward(self, x):
+        # x: (b, s, d, m) = (1, 4096, 2048, 4)
+        y = self.Sublayer2(self.Sublayer(x))                                          # (b, s, d, m) = (1, 4096, 2048, 4)   line 459
+        return y
+
+class Group(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.DeltaLayers = nn.ModuleList([DeltaLayer() for _ in range(3)])   # line 448: DeltaLayer, 3 times
+        self.AttentionLayer = AttentionLayer()
+
+    def forward(self, x):
+        # x: (b, s, d, m) = (1, 4096, 2048, 4)
+        x__1 = x                                                                      # (b, s, d, m) = (1, 4096, 2048, 4)   line 446
+
+        for DeltaLayer in self.DeltaLayers:               # line 448
+            x__1 = DeltaLayer(x__1)
+        y = self.AttentionLayer(x__1)                                                 # (b, s, d, m) = (1, 4096, 2048, 4)   line 448
+        return y
+
+class Mixer(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.gain = nn.Parameter(torch.empty(4, 2048))   # (m, d) = (4, 2048)
+        self.unit_rmsnorm = nn.RMSNorm(2048, eps=0.000001, elementwise_affine=False)
+        self.share_linear1 = nn.Linear(8192, 256, bias=False)
+        self.share_linear2 = nn.Linear(256, 8192, bias=False)
+
+    def forward(self, x):
+        # x: (b, s, d, m) = (1, 4096, 2048, 4)
+        unit = self.unit_rmsnorm(x.transpose(2, 3))                                   # (b, s, m, d) = (1, 4096, 4, 2048)   line 79
+        scale = self.gain + 1                                                         # (m, d) = (4, 2048)   line 80
+        scale_13 = scale[None, None, :, :].expand(1, 4096, 4, 2048)                   # (b, s, m, d) = (1, 4096, 4, 2048)   line 81
+        normed = unit * scale_13                                                      # (b, s, m, d) = (1, 4096, 4, 2048)   line 81
+        share = normed.flatten(2, 3)
+        share = self.share_linear1(share)
+        share = share * (1 / 4)
+        share = F.silu(share)
+        share = self.share_linear2(share)
+        share = share.sigmoid()
+        share = share.unflatten(-1, (4, 2048))                                        # (b, s, m, d) = (1, 4096, 4, 2048)   line 82
+        y = (share * normed).mean(-2)                                                 # (b, s, d) = (1, 4096, 2048)   line 91
+        return y
+
+class Qwen435bA3b(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.wte = nn.Parameter(torch.empty(248320, 2048))   # (vocab, d) = (248320, 2048)
+        self.lmhead = nn.Parameter(torch.empty(248320, 2048))   # (vocab, d) = (248320, 2048)
+        self.DeltaLayer = DeltaLayer()
+        self.Engram = Engram()
+        self.DeltaLayer2 = DeltaLayer()
+        self.DeltaLayer3 = DeltaLayer()
+        self.AttentionLayer = AttentionLayer()
+        self.Groups = nn.ModuleList([Group() for _ in range(9)])   # line 42: Group, 9 times
+        self.Mixer = Mixer()
+
+    def forward(self, ids):
+        # ids: (b, s) = (1, 4096)
+        first = F.embedding(ids, self.wte)
+        first = first[:, :, :, None].expand(1, 4096, 2048, 4)
+        first = self.DeltaLayer(first)                                                # (b, s, d, m) = (1, 4096, 2048, 4)   line 32
+        grams = self.Engram(first, ids)                                               # (b, s, m, d) = (1, 4096, 4, 2048)   line 36
+        grams_1 = grams.transpose(2, 3)                                               # (b, s, d, m) = (1, 4096, 2048, 4)   line 37
+        x__1 = self.AttentionLayer(self.DeltaLayer3(self.DeltaLayer2(first + grams_1)))  # (b, s, d, m) = (1, 4096, 2048, 4)   line 37
+
+        for Group in self.Groups:                         # line 42
+            x__1 = Group(x__1)
+        final = self.Mixer(x__1)                                                      # (b, s, d) = (1, 4096, 2048)   line 42
+        logits = final @ self.lmhead.T                                                # (b, s, vocab) = (1, 4096, 248320)   line 45
+        return {'first': first, 'grams': grams, 'grams_1': grams_1, 'final': final, 'logits': logits}
+
+def build_model():
+    # Inspect the full architecture without allocating the weights.
+    with torch.device("meta"):
+        return Qwen435bA3b()

@@ -116,6 +116,21 @@ def test_terminal_and_byhand_reference(tmp_path):
             card.hover()
             card.locator('.node-open').click()
             expect(layer).to_be_visible()
+            frame.get_by_role('button', name='Edit', exact=True).click()
+            source = frame.locator('.model-source')
+            tiny = 'import torch\ndef build_model():\n    return torch.nn.Linear(3, 2)\n'
+            source.fill(tiny)
+            frame.get_by_role('button', name='Save', exact=True).click()
+            expect(frame.locator('.model-message')).to_contain_text('Saved')
+            page.reload()
+            card.hover()
+            card.locator('.node-open').click()
+            expect(source).to_have_value(tiny)
+            import importlib.util
+            if importlib.util.find_spec('torch'):
+                frame.get_by_role('button', name='Run', exact=True).click()
+                expect(frame.locator('.model-message')).to_contain_text('8 parameters', timeout=45000)
+                expect(frame.locator('.module-tree')).to_contain_text('Linear')
             page.locator('#model-back').click()
             expect(card).to_be_visible()
             assert errors == [], errors

@@ -1,0 +1,41 @@
+from pathlib import Path
+
+import pytest
+
+from graphimo_web.project import Project
+from graphimo_web.extensions import ExtensionManager
+from graphimo_web.source import GraphError
+
+
+def test_model_as_input(tmp_path):
+    pytest.importorskip('torch')
+    path = tmp_path / 'demo.py'
+    demo = (Path(__file__).parents[1] / 'examples/demo.py').read_text()
+    path.write_text("""# graphimo:node
+def infer(model):
+    import torch
+    return model(torch.ones(1, 3)).shape[-1]
+
+""" + demo)
+    project = Project(path)
+    try:
+        manager = ExtensionManager(project)
+        created = manager.create('byhand.pytorch', 'Qwen4', {})
+        ident = created['id']
+        view = manager.view(ident)
+        with pytest.raises(GraphError, match='Line 1'):
+            manager.edit(ident, 'save_model', dict(view, source='def build_model(:'))
+        assert manager.view(ident)['revision'] == view['revision']
+        project.run(created['instance'])
+        project.worker.join(60)
+        port = project.state[created['instance']]['ports'][0]
+        assert port['devices'] == ['meta'] and port['parameters'] > 0
+        source = 'import torch\ndef build_model():\n    return torch.nn.Linear(3, 2)\n'
+        manager.edit(ident, 'save_model', dict(view, source=source))
+        target = project.edit('add', {'function': 'infer'})['id']
+        project.edit('connect', {'source': created['instance'], 'target': target, 'input': 'model', 'output': 0})
+        project.run(target)
+        project.worker.join(60)
+        assert project.state[target]['ports'][0]['text'] == '2'
+    finally:
+        project.close()
