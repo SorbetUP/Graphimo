@@ -543,8 +543,8 @@ async function openInterior(n) {
             activeEditor = frame.contentWindow.attachModelEditor(view,
                 (current, source) => action('meta/edit/save_model', {
                     id: current.id, revision: current.revision, file_hash: current.file_hash, source
-                }), () => action('run', {id:n.id, force:true}));
-            activeEditor.refresh(n.runtime);
+                }), () => action('run', {id:n.id, force:true}), highlightPython);
+            activeEditor.refresh(n.runtime, state.busy);
             frame.contentWindow.addEventListener('model-navigation', syncHistory);
             frame.contentWindow.addEventListener('pointerdown', () => showMenu(false));
             syncHistory();
@@ -1822,7 +1822,7 @@ async function refresh(force = false) {
             viewportKey = nextViewportKey;
             initialFitPending = !restoreViewport(viewportKey);
         }
-        activeEditor?.refresh(state.instances.find(item => item.id === activeModel)?.runtime);
+        activeEditor?.refresh(state.instances.find(item => item.id === activeModel)?.runtime, state.busy);
         $('project-name').textContent = state.name;
         syncHistory();
         $('project-menu-label').textContent = state.name;

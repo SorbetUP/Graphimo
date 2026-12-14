@@ -1,4 +1,4 @@
-window.attachModelEditor = (view, save, run) => {
+window.attachModelEditor = (view, save, run, highlight) => {
     const pane = document.querySelector('[data-pane="1"]');
     const head = pane.querySelector('.pane-head');
     const original = pane.querySelector('.bh-code-host');
@@ -15,83 +15,99 @@ window.attachModelEditor = (view, save, run) => {
     const message = document.createElement('div');
     message.className = 'model-message';
     message.role = 'status';
-    pane.append(message, editor);
-    head.replaceChildren();
-    function button(label, fn) {
-        const b = document.createElement('button');
-        b.textContent = label;
-        b.onclick = fn;
-        head.append(b);
-        return b;
-    }
-    const edit = button('Edit', () => mode(editor.hidden));
-    const reset = button('Revert', () => { editor.value = view.source; mode(!view.reference); });
-    const commit = button('Save', () => submit(false));
-    const execute = button('Run', () => submit(true));
-    execute.className = 'model-run';
-    let busy = false, previous;
+    head.remove();
+    pane.append(message);
+    const code = original.querySelector('.code');
+    const pre = code.querySelector('pre');
+    code.parentElement.append(editor);
     const dirty = () => editor.value !== view.source;
-    function update() {
-        commit.disabled = busy || (!dirty() && !view.legacy);
-        execute.disabled = busy;
-        reset.disabled = busy || !dirty();
-        editor.readOnly = busy;
+    let previous, timer, saving = false, running = false, started = false;
+    function paint() {
+        const lines = editor.value.split('\n');
+        pre.replaceChildren(...lines.map((text, index) => {
+            const row = document.createElement('div');
+            const number = document.createElement('span');
+            number.className = 'no';
+            number.textContent = index + 1;
+            const content = document.createElement('code');
+            content.innerHTML = highlight(text);
+            row.append(number, content);
+            return row;
+        }));
     }
-    function mode(editing) {
-        editor.hidden = !editing;
-        original.style.display = editing ? 'none' : '';
-        edit.hidden = !view.reference || editing;
-        reset.hidden = !editing || !view.reference && !dirty();
+    function layout() {
         diagram.style.display = view.reference ? '' : 'none';
         tree.hidden = view.reference;
-        message.textContent = view.legacy ? 'Save to upgrade this reference to PyTorch.' :
-            view.reference ? 'Qwen4 · meta device · no weights' : 'build_model() → torch.nn.Module';
-        if (editing) editor.focus();
-        update();
+        tree.textContent = 'Building model…';
     }
-    async function submit(shouldRun) {
-        if (busy) return;
-        busy = true;
-        update();
+    layout();
+    if (!view.reference) paint();
+    else {
+        const lines = editor.value.split('\n');
+        for (let i = pre.children.length; i < lines.length; i++) {
+            const row = document.createElement('div');
+            row.innerHTML = '<span class="no">' + (i+1) + '</span><code>' + highlight(lines[i]) + '</code>';
+            pre.append(row);
+        }
+    }
+    editor.onscroll = () => {
+        code.scrollTop = editor.scrollTop;
+        code.scrollLeft = editor.scrollLeft;
+    };
+    code.onscroll = () => {
+        if (code.scrollTop !== editor.scrollTop) editor.scrollTop = code.scrollTop;
+    };
+    function schedule(delay = 1000) {
+        clearTimeout(timer);
+        timer = setTimeout(submit, delay);
+    }
+    async function submit() {
+        if (saving || running) { schedule(400); return; }
+        saving = true;
+        const source = editor.value;
         try {
             if (dirty() || view.legacy) {
-                view = await save(view, editor.value);
-                previous = null;
-                tree.textContent = 'Run to inspect the saved model.';
-                mode(!view.reference);
-                message.textContent = 'Saved · kernel reset';
+                message.textContent = 'Saving…';
+                view = await save(view, source);
+                if (dirty()) return;
+                layout();
             }
-            if (shouldRun) {
-                message.textContent = 'Building model…';
-                await run();
-            }
+            previous = null;
+            message.textContent = 'Building model…';
+            await run();
         } catch (e) { message.textContent = e.message; }
-        finally { busy = false; update(); }
+        finally { saving = false; }
     }
     editor.oninput = () => {
-        reset.hidden = false;
-        message.textContent = dirty() ? 'Unsaved · diagram shows saved version' : 'Saved';
-        update();
+        paint();
+        message.textContent = 'Editing…';
+        schedule();
     };
     editor.onkeydown = e => {
-        if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); submit(false); }
-        if (e.key === 'Tab' && !busy) {
+        if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); schedule(0); }
+        if (e.key === 'Tab') {
             e.preventDefault();
             editor.setRangeText('    ',editor.selectionStart,editor.selectionEnd,'end');
             editor.oninput();
         }
     };
-    mode(!view.reference);
+    window.addEventListener('pagehide', () => clearTimeout(timer));
+
     return {
         dirty,
-        refresh(runtime) {
+        refresh(runtime, busy) {
+            running = busy;
+            if (!started) {
+                started = true;
+                if (view.legacy || (!busy && runtime?.status !== 'valid')) schedule(300);
+            }
             const port = runtime?.ports?.[0];
             const key = JSON.stringify([runtime?.status,port?.parameters,port?.type]);
-            if (previous === key || busy || dirty()) return;
+            if (previous === key || saving || dirty()) return;
             previous = key;
             if (runtime?.status === 'error') message.textContent = 'Build failed · see Run logs';
             if (!port?.modules || runtime.status !== 'valid') {
-                tree.textContent = 'Run to inspect the saved model.';
+                tree.textContent = message.textContent;
                 return;
             }
             message.textContent = port.text + ' · ' + (port.devices.join(', ') || 'no parameters');

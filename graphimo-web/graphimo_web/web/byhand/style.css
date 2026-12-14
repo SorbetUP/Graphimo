@@ -447,3 +447,17 @@ body {
 .module-tree { flex:1; min-width:0; overflow:auto; padding:70px 20px 110px; font:13px system-ui; color:var(--ink); }
 .module-tree div { border:1px solid var(--line); border-radius:9px; margin-top:9px; padding:10px; background:var(--surface); overflow-wrap:anywhere; }
 .embedded [hidden] {display:none!important}
+.embedded .bh-code { position:relative; }
+.embedded .bh-code .code { overflow:hidden; }
+.embedded .bh-code pre { padding:10px 0 110px; tab-size:4; }
+.embedded .bh-code .no { box-sizing:border-box; width:43px; padding-right:10px; }
+.embedded .model-source {
+    position:absolute; inset:0 0 0 46px; width:calc(100% - 46px); height:100%;
+    padding:10px 18px 110px 0; background:transparent; color:transparent;
+    caret-color:var(--ink); outline:none; font:var(--bh-text-s)/1.65 var(--bh-mono);
+}
+.embedded .model-source::selection { background:color-mix(in srgb,var(--primary) 30%,transparent); }
+.embedded .syntax-keyword { color:var(--primary); }
+.embedded .syntax-string { color:var(--green); }
+.embedded .syntax-number { color:var(--orange); }
+.embedded .syntax-comment { color:var(--muted); }
