@@ -584,12 +584,16 @@ function fitByUser() {
     drawerCameraRestore = null;
     fitLayers();
 }
+let viewRequestGeneration = 0;
 function focusConnectionShortcut() {
     const shortcut = $('meta-skip-connections');
     if (!shortcut.hidden)
         shortcut.focus({ preventScroll: true });
 }
 export async function openMeta(id, instance, notify, refresh) {
+    const generation = ++viewRequestGeneration;
+    const nextModel = await request('meta/view', { id });
+    if (generation !== viewRequestGeneration) return;
     owner = instance;
     onChange = notify;
     refreshRoot = refresh;
@@ -600,7 +604,7 @@ export async function openMeta(id, instance, notify, refresh) {
     paletteSearch = '';
     paletteCategory = 'All';
     updateFocusControl();
-    model = await request('meta/view', { id });
+    model = nextModel;
     $('meta-inspect-live').classList.toggle('hidden', !owner || !!model.unavailable);
     $('meta-inspect-live').hidden = !owner || !!model.unavailable;
     cameraScale = 1;
@@ -635,8 +639,11 @@ function intent(type, args = {}) {
     return edit('apply', { intent: { type, scope: model.scope, ...args } });
 }
 async function openScope(scope) {
+    const generation = ++viewRequestGeneration;
     try {
-        model = await request('meta/view', { id: model.id, scope });
+        const nextModel = await request('meta/view', { id: model.id, scope });
+        if (generation !== viewRequestGeneration) return;
+        model = nextModel;
         selected = null;
         pending = null;
         focusIds = null;
@@ -645,7 +652,7 @@ async function openScope(scope) {
         focusConnectionShortcut();
     }
     catch (e) {
-        onChange(e.message, true);
+        if (generation === viewRequestGeneration) onChange(e.message, true);
     }
 }
 function field(value, handler, kind = 'text', disabled = false) {
@@ -2020,7 +2027,7 @@ function renderInspector(right) {
     }
 }
 $('meta-close').onclick = () => $('meta-dialog').close();
-$('meta-dialog').addEventListener('close', () => hideEdgeTooltip());
+$('meta-dialog').addEventListener('close', () => { viewRequestGeneration++; hideEdgeTooltip(); });
 $('meta-undo').onclick = () => edit('undo');
 $('meta-redo').onclick = () => edit('redo');
 $('meta-materialize').onclick = () => edit('materialize');

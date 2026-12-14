@@ -762,3 +762,74 @@ def test_nested_meta_runtime_actions_keep_the_root_group_owner(tmp_path):
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait(timeout=5)
+
+
+def test_opening_new_model_ignores_late_previous_view(tmp_path):
+    """An earlier real view response must not replace the newly opened model."""
+    notebook = tmp_path / 'model-switch.py'
+    shutil.copy(ROOT / 'examples' / 'demo.py', notebook)
+    project = Project(notebook)
+    try:
+        extensions = ExtensionManager(project)
+        first = extensions.create('pytorch.model', 'FirstModel', {'template': 'llama_decoder_layer'})
+        second = extensions.create('pytorch.model', 'SecondModel', {'template': 'self_attention'})
+    finally:
+        project.close()
+
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    process = subprocess.Popen(
+        [sys.executable, '-m', 'graphimo_web', str(notebook), '--port', str(port), '--no-browser'],
+        cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        url = f'http://127.0.0.1:{port}'
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(url, timeout=.5).close()
+                break
+            except OSError:
+                time.sleep(.1)
+        else:
+            pytest.fail('Graphimo Web server did not start')
+        with sync_playwright() as playwright:
+            binary = os.environ.get('CHROMIUM_PATH') or shutil.which('chromium')
+            browser = playwright.chromium.launch(executable_path=binary, headless=True,
+                                                args=['--no-sandbox'] if binary else [])
+            page = browser.new_page()
+            page.goto(url)
+            page.wait_for_selector('.node[data-kind="meta"]')
+            page.evaluate('''async ([first, second]) => {
+                const original = window.fetch;
+                let release;
+                const gate = new Promise(resolve => { release = resolve; });
+                let fetched;
+                const ready = new Promise(resolve => { fetched = resolve; });
+                window.fetch = async (url, options) => {
+                    const response = await original(url, options);
+                    if (url === '/api/meta/view' && JSON.parse(options.body).id === first) {
+                        fetched();
+                        await gate;
+                    }
+                    return response;
+                };
+                try {
+                    const {openMeta} = await import('/assets/meta.js');
+                    const oldOpen = openMeta(first, null, () => {}, () => {});
+                    await ready;
+                    await openMeta(second, null, () => {}, () => {});
+                    release();
+                    await oldOpen;
+                } finally { window.fetch = original; }
+            }''', [first['id'], second['id']])
+            expect(page.locator('#meta-title')).to_contain_text('SecondModel')
+            expect(page.locator('#meta-dialog .meta-layer').first).to_be_visible()
+            browser.close()
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
