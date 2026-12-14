@@ -18,18 +18,6 @@
     --green: #268554;
     --orange: #93631e;
     --red: #c94048;
-    /* One colour per MetaBlock layer family. A layer is read by its family,
-       exactly like the blocks on the canvas, never by a glyph. */
-    --family-linear: #3f6fc4;
-    --family-conv: #0e8f8a;
-    --family-norm: #7b4fc7;
-    --family-activation: #c2811b;
-    --family-attention: #c23f78;
-    --family-embedding: #2f8a52;
-    --family-regularization: #6d7a8c;
-    --family-operation: #6f8a35;
-    --family-io: #8a5a3c;
-    --family-composite: #4c4a55;
     --shadow: 0 2px 6px #1f192708, 0 8px 24px #1f19270d;
     --inset: 8px;
     /* Border 1 + padding 4 + button 32: the dock, the history pill and the Logs
@@ -430,7 +418,7 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .node-output-tools .icon-button { width: 24px; height: 24px; }
 .node-output-tools .icon { width: 13px; height: 13px; }
 .inspector .node-result, .result-dialog .node-result { margin: 0; }
-/* Shared surfaces for code, settings, notebook output and MetaBlock editor. */
+/* Shared surfaces for code, settings and notebook output. */
 .toast { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%); z-index: 30; max-width: min(650px,70vw); background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); padding: 9px 13px; border-radius: 9px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .toast.error { color: var(--red); border-color: var(--red); }
 dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); width: min(820px,94vw); padding: 0; }
@@ -489,31 +477,6 @@ dialog::backdrop { background: #10101555; }
     #source-dialog { bottom: 100px; }
 }
 
-/* The MetaBlock is a nested workspace with the same floating chrome. */
-.meta-dialog .dialog-head { position: absolute; top: 8px; left: 8px; right: 8px; z-index: 4; border: 0; padding: 0; pointer-events: none; }
-.meta-dialog .dialog-head > div { background: var(--glass); backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; box-shadow: var(--shadow); pointer-events: auto; }
-.meta-shell { position: absolute; inset: 0; display: block; height: auto; }
-.meta-work { position: absolute; inset: 0; padding-top: 60px; padding-bottom: 60px; cursor: grab; }
-.meta-work.has-left-drawer { left: calc(var(--drawer-width) + 16px); }
-.meta-work.has-right-drawer { right: calc(var(--drawer-width) + 16px); }
-.meta-work.panning { cursor: grabbing; }
-.meta-left, .meta-right { position: absolute; z-index: 3; right: 8px; top: 68px; bottom: 56px; width: var(--drawer-width); border: 1px solid var(--line); border-radius: 11px; box-shadow: var(--shadow); }
-.meta-left { left: 8px; right: auto; }
-.meta-left .meta-palette { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; height: min(54vh, 480px); min-height: 150px; max-height: none; flex: none; padding: 2px 8px 24px 0; scroll-padding-block: 8px; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--muted) transparent; overflow-x: hidden; overflow-y: auto; align-content: start; }
-.meta-left .meta-palette-hint { padding: 4px 8px 0 0; color: var(--muted); font-size: 10px; }
-.meta-left .meta-palette-row { display: grid; flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; width: 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
-.meta-left .meta-palette button { width: 100%; min-width: 0; max-width: 100%; min-height: 34px; margin: 0; padding: 6px 8px; line-height: 1.2; text-align: left; justify-content: flex-start; }
-.meta-left .meta-parameters-heading { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line); }
-.meta-left-tabs { position: sticky; top: -12px; z-index: 2; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin: -4px -4px 8px; padding: 4px; border-bottom: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(14px); }
-.meta-left-tabs button { min-width: 0; margin: 0; padding: 7px 5px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--muted); font-size: 11px; text-align: center; white-space: nowrap; }
-.meta-left-tabs button[aria-selected="true"] { border-color: var(--line); background: var(--surface); color: var(--ink); }
-.meta-left-panel[hidden] { display: none; }
-.meta-left-panel > .meta-small { margin: 0 0 10px; color: var(--muted); }
-.meta-dock { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 4; padding: 4px; display: flex; align-items: center; gap: 3px; }
-.meta-layer { width: var(--card-width); padding-bottom: 10px; }
-.meta-layer .layer-head { height: var(--header-height); padding: 10px 12px; }
-.meta-layer { background: var(--glass); }
-.meta-layer .layer-head > span:last-child { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* The family is read on the block itself: a 3 px inner band and a very light
    veil, like a canvas block. No role glyph, no badge. */
 .meta-layer[data-family=linear], .meta-family-key[data-family=linear] { --family-color: var(--family-linear); }

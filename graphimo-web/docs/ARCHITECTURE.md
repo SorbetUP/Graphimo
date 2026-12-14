@@ -59,7 +59,7 @@ Actions are sequential and individually validated; a script is not an atomic mul
 ## Next gates
 
 1. Validate real UI on Mac (Playwright and manual). Add drag-to-connect and resizing; choose React Flow once npm is accessible. Integrate Perspective only when table exploration is useful.
-2. Add proper editable nested Group scopes; port existing MetaBlock host contracts and PyTorch/SSH add-ons rather than copying the marimo-specific execution path.
+2. Add proper editable nested Group scopes; retain reusable extension contracts rather than copying the marimo-specific execution path.
 3. Add per-definition dependency tracking (current source preamble changes invalidate all), explicit mutation contracts, version/alias tests and durable checkpoint adapters; establish resource budgets for concurrent execution.
 4. Add widgets with a Jupyter-compatible comm manager, and a Zeron WebView adapter. Integrate agents over MCP on the same core service.
 5. Migrate original projects with an explicit conversion tool; no automatic conversion from Graphimo 0.3.35 in this alpha.
@@ -67,9 +67,9 @@ Actions are sequential and individually validated; a script is not an atomic mul
 ## Extension RC1 (remplace les anciennes étapes 2 et 4 ci-dessus)
 
 - `groups.py`/`scopes.py` : projection d'une fonction de groupe en instances et ports frontière, éditions de la section gérée et reconstruction du source ordinaire ; navigation par chemin de module + chemin d'instances. `kernel_support.instrument_groups` instrumente les appels internes uniquement dans le noyau, sans modifier les fichiers publiables.
-- `extensions.py` : découverte des dialectes par entry points/manifest, état opaque, matérialisation de modules Python, historique d'édition et placement. Le dialecte PyTorch dans `addons/pytorch` reprend le compilateur et les contrats de la 0.3.35. La génération n'instancie pas de modèle dans le serveur. Les modèles sont créés dans IPykernel. Le SDK reste un contrat de cette RC, pas encore une API stable.
+- `extensions.py` : découverte des dialectes par entry points/manifest, état opaque, matérialisation de modules Python, historique d'édition et placement. Le SDK reste un contrat de cette RC, pas encore une API stable.
 - `outputs.py` : messages `display_data`, `execute_result`, `stream`, `error`, `clear_output`, `update_display_data`, stockage des bundles MIME et gestion d'un sous-ensemble des comms Jupyter. Les sorties sont conservées via l'ArtifactStore ; limite de 8 MiB par buffer, avec aperçu de DataFrame borné.
-- `web/renderers.js` : affichages MIME, tableaux, JSON, graphiques et contrôles standard. HTML filtré par défaut ; RC2 ajoute `custom-widgets.js` et `widget-frame.js`, un pont AFM et des frames à origine opaque avec activation explicite des scripts ; Plotly est servi localement depuis son paquet Python. `web/meta.js` : workbench des dialectes à partir de leur projection JSON.
-- Les modules Python générés dans `graphimo_models/` sont publiables avec le script principal. Conserver `.graphimo/.../metablocks/` si l'on souhaite continuer l'édition graphique du modèle. La suppression des sidecars conserve le code matérialisé, mais perd la représentation éditable.
+- `web/renderers.js` : affichages MIME, tableaux, JSON, graphiques et contrôles standard. HTML filtré par défaut ; RC2 ajoute `custom-widgets.js` et `widget-frame.js`, un pont AFM et des frames à origine opaque avec activation explicite des scripts ; Plotly est servi localement depuis son paquet Python.
+- Les modules Python générés dans `graphimo_models/` sont publiables avec le script principal. Les sidecars d'extensions existants restent conservés ; un dialecte absent ne peut pas être édité.
 
 Le contrôle des dépendances entre modules importés et les mutations en place demeure conservateur. Un changement de groupe ou de modèle recharge le noyau. Les sous-blocs ne sont pas encore des unités de snapshot autonomes. Les limites décrites dans le README sont les limites normatives de cette RC.

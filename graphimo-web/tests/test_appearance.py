@@ -29,7 +29,7 @@ def test_ui_ids_and_assets():
     document = Elements()
     document.feed((WEB / 'index.html').read_text())
     assert all(count == 1 for count in document.ids.values())
-    for module in ('app.js', 'meta.js'):
+    for module in ('app.js',):
         code = (WEB / module).read_text()
         for id_ in re.findall(r"\$\('([\w-]+)'\)", code):
             assert id_ in document.ids, (module, id_)
@@ -46,12 +46,6 @@ def test_role_icons_and_card_dimensions():
     for token in ('--card-width: 260px', '--header-height: 64px', '--port-row: 22px'):
         assert token in css
     assert '@import url(\'./outputs.css\')' in css
-
-
-def test_no_global_svg_rule_in_metablock():
-    css = (WEB / 'outputs.css').read_text()
-    assert '.meta-world svg' not in css
-    assert '#meta-edges {' in css
 
 
 def test_upstream_preview_and_edge_geometry():
@@ -173,138 +167,3 @@ assert.equal(properCrossing(crossingAvoided.points, firstCrossingPath), false, '
     subprocess.run([node, '--input-type=module'], input=script, text=True, check=True)
 
 
-def test_meta_layout_keeps_deep_attention_branches_forward_and_aligned():
-    """Deep attention branches wrap compactly without collisions at common widths."""
-    import shutil
-    import subprocess
-    import pytest
-
-    node = shutil.which('node')
-    if not node:
-        pytest.skip('Node.js unavailable')
-    script = (WEB / 'meta_layout.js').read_text() + r'''
-import assert from 'node:assert/strict';
-const names = [
-  'input', 'norm', 'q_proj', 'k_proj', 'v_proj', 'q_proj_split', 'k_proj_split', 'v_proj_split',
-  'q_rope', 'k_rope', 'q_scale', 'k_transpose', 'qk_matmul', 'causal_mask', 'softmax',
-  'attention_value', 'merge_heads', 'o_proj', 'attention_residual',
-];
-const elements = names.map(id => ({id}));
-const edges = [];
-const connect = (source, target) => edges.push({source: {element_id: source}, target: {element_id: target}});
-connect('input', 'norm');
-for (const name of ['q_proj', 'k_proj', 'v_proj']) connect('norm', name);
-for (const name of ['q', 'k', 'v']) connect(`${name}_proj`, `${name}_proj_split`);
-connect('q_proj_split', 'q_rope'); connect('k_proj_split', 'k_rope');
-connect('q_rope', 'q_scale'); connect('k_rope', 'k_transpose');
-connect('q_scale', 'qk_matmul'); connect('k_transpose', 'qk_matmul');
-connect('qk_matmul', 'causal_mask'); connect('causal_mask', 'softmax');
-connect('softmax', 'attention_value'); connect('v_proj_split', 'attention_value');
-connect('attention_value', 'merge_heads'); connect('merge_heads', 'o_proj');
-connect('input', 'attention_residual'); connect('o_proj', 'attention_residual');
-const graph = {elements: elements.map((element, index) => {
-  if (element.id === 'qk_matmul') return {...element,
-    inputs: [{name: 'left'}, {name: 'right'}], outputs: [{name: 'output'}]};
-  if (element.id === 'attention_value') return {...element,
-    inputs: [{name: 'weights'}, {name: 'value'}], outputs: [{name: 'context'}]};
-  if (element.id === 'v_proj_split') return {...element, inputs: [{name: 'input'}], outputs: [{name: 'value'}]};
-  if (element.id === 'softmax') return {...element, inputs: [{name: 'scores'}], outputs: [{name: 'weights'}]};
-  return {...element, inputs: [{name: 'input'}], outputs: [{name: 'output'}]};
-}), edges, layout: {}};
-graph.edges = graph.edges.map(edge => edge.source.element_id === 'softmax'
-  ? {...edge, source: {...edge.source, port: 'weights'}, target: {...edge.target, port: 'weights'}}
-  : edge.source.element_id === 'norm'
-    ? {...edge, source: {...edge.source, port: 'output'}, target: {...edge.target, port: 'input'}}
-  : edge.source.element_id === 'v_proj_split'
-    ? {...edge, source: {...edge.source, port: 'value'}, target: {...edge.target, port: 'value'}}
-    : edge.source.element_id === 'q_scale'
-      ? {...edge, source: {...edge.source, port: 'output'}, target: {...edge.target, port: 'left'}}
-      : edge.source.element_id === 'k_transpose'
-        ? {...edge, source: {...edge.source, port: 'output'}, target: {...edge.target, port: 'right'}}
-        : edge.source.element_id === 'qk_matmul'
-          ? {...edge, source: {...edge.source, port: 'output'}, target: {...edge.target, port: 'input'}}
-          : edge.source.element_id === 'attention_value'
-            ? {...edge, source: {...edge.source, port: 'context'}, target: {...edge.target, port: 'input'}}
-    : edge);
-const layout = assignMetaPositions(graph, 1440, {});
-assert.equal(layout.verticalFlow, false);
-assert.equal(layout.compactBranchedFlow, true);
-assert.equal(layout.wrapColumns, 5, 'deep attention stages fold into five-column snake bands');
-const p = layout.positions;
-assert.equal(p.q_proj.x, p.k_proj.x);
-assert.equal(p.k_proj.x, p.v_proj.x);
-assert.ok(p.q_proj.y < p.k_proj.y && p.k_proj.y < p.v_proj.y, 'Q/K/V sibling order remains stable in the folded stage');
-assert.equal(p.k_proj.y - p.q_proj.y, 164, 'parallel operator cards retain safe vertical clearance');
-assert.equal(p.v_proj.y - p.k_proj.y, 164, 'the third branch remains separated from K');
-assert.equal(p.q_proj_split.x, p.k_proj_split.x);
-assert.equal(p.k_proj_split.x, p.v_proj_split.x);
-assert.equal(p.q_proj_split.y, p.q_proj.y, 'projection and split preserve the Q lane');
-assert.equal(p.k_proj_split.y, p.k_proj.y, 'projection and split preserve the K lane');
-assert.equal(p.v_proj_split.y, p.v_proj.y, 'projection and split preserve the V lane');
-assert.notEqual(p.q_proj_split.x, p.q_proj.x, 'operators advance across the folded stage');
-assert.equal(p.q_proj_split.x - p.q_proj.x, 320, 'wide attention layouts reserve an extra port-and-cable gutter');
-assert.equal(p.q_scale.x, p.k_transpose.x, 'Q and K transforms share the next stage column');
-assert.ok(p.q_scale.y < p.k_transpose.y, 'Q/K transform order remains stable');
-const qk = graph.elements.find(element => element.id === 'qk_matmul');
-assert.equal(inputPortSide(graph, p, qk, 0), 'right', 'Q reaches qk_matmul from the physical side of its source');
-assert.equal(inputPortSide(graph, p, qk, 1), 'right', 'K shares the source-facing side when both operands arrive from the right');
-assert.equal(outputPortSide(graph, p, qk, 0), 'left', 'the score tensor leaves qk_matmul toward the left-side mask');
-const mask = graph.elements.find(element => element.id === 'causal_mask');
-assert.equal(inputPortSide(graph, p, mask, 0), 'right', 'causal_mask receives the score tensor from the right');
-const attention = graph.elements.find(element => element.id === 'attention_value');
-assert.equal(inputPortSide(graph, p, attention, 0), 'right', 'attention weights use their actual incoming side');
-assert.equal(inputPortSide(graph, p, attention, 1), 'right', 'V uses the same side as the weights in the folded graph');
-assert.equal(outputPortSide(graph, p, attention, 0), 'bottom', 'the attention context exits downward to merge_heads');
-assert.equal(edges.length, 21, 'the full attention DAG remains represented by every dependency');
-assert.ok(edges.every(edge => p[edge.target.element_id].x !== p[edge.source.element_id].x
-  || p[edge.target.element_id].y !== p[edge.source.element_id].y), 'connected operators never collapse onto one coordinate');
-const cards = elements.map(({id}) => ({id, ...p[id]}));
-for (let i = 0; i < cards.length; i++) for (let j = i + 1; j < cards.length; j++) {
-  const a = cards[i], b = cards[j];
-  assert.ok(a.x + 260 <= b.x || b.x + 260 <= a.x || a.y + 150 <= b.y || b.y + 150 <= a.y,
-    `${a.id} and ${b.id} stay separated at the compact layout pitch`);
-}
-const narrow = assignMetaPositions(graph, 800, {});
-assert.equal(narrow.compactBranchedFlow, true);
-assert.equal(narrow.wrapColumns, 3, 'tablet and narrow canvases use three-column bands');
-const narrowCards = elements.map(({id}) => ({id, ...narrow.positions[id]}));
-for (let i = 0; i < narrowCards.length; i++) for (let j = i + 1; j < narrowCards.length; j++) {
-  const a = narrowCards[i], b = narrowCards[j];
-  assert.ok(a.x + 260 <= b.x || b.x + 260 <= a.x || a.y + 150 <= b.y || b.y + 150 <= a.y,
-    `narrow layout keeps ${a.id} and ${b.id} separated`);
-}
-const narrowBounds = {
-  width: Math.max(...narrowCards.map(card => card.x + 260)) - Math.min(...narrowCards.map(card => card.x)),
-  height: Math.max(...narrowCards.map(card => card.y + 150)) - Math.min(...narrowCards.map(card => card.y)),
-};
-assert.ok(narrowBounds.width <= 850, 'narrow layout bounds stay close to the viewport width');
-assert.ok(narrowBounds.height < 1800, 'folded attention graph remains a finite, fit-able canvas');
-const sidePanel = assignMetaPositions(graph, 500, {});
-assert.equal(sidePanel.wrapColumns, 3, 'a desktop canvas narrowed by a side panel keeps three columns to avoid excess graph height');
-const phone = assignMetaPositions(graph, 420, {});
-assert.equal(phone.wrapColumns, 2, 'very narrow canvases still use two-column bands');
-const medium = assignMetaPositions(graph, 1100, {});
-assert.equal(medium.wrapColumns, 4, 'a side-panel-width canvas folds into four columns');
-const mediumCards = elements.map(({id}) => ({id, ...medium.positions[id]}));
-for (let i = 0; i < mediumCards.length; i++) for (let j = i + 1; j < mediumCards.length; j++) {
-  const a = mediumCards[i], b = mediumCards[j];
-  assert.ok(a.x + 260 <= b.x || b.x + 260 <= a.x || a.y + 150 <= b.y || b.y + 150 <= a.y,
-    `four-column layout keeps ${a.id} and ${b.id} separated`);
-}
-const mediumBounds = {
-  width: Math.max(...mediumCards.map(card => card.x + 260)) - Math.min(...mediumCards.map(card => card.x)),
-  height: Math.max(...mediumCards.map(card => card.y + 150)) - Math.min(...mediumCards.map(card => card.y)),
-};
-assert.ok(mediumBounds.width < 1200 && mediumBounds.height < 1600, 'drawer layout balances total canvas width and height');
-const movedMedium = assignMetaPositions(graph, 1100, {q_proj: {x: 1200, y: 1100}});
-assert.deepEqual(movedMedium.positions.q_proj, {x: 1200, y: 1100}, 'responsive layout preserves explicitly saved card positions');
-
-const chain = Array.from({length: 30}, (_, i) => ({id: `chain-${i}`}));
-const chainEdges = chain.slice(1).map((element, i) => ({
-  source: {element_id: chain[i].id}, target: {element_id: element.id},
-}));
-const chainLayout = assignMetaPositions({elements: chain, edges: chainEdges}, 1440, {});
-assert.equal(chainLayout.verticalFlow, false);
-assert.equal(chainLayout.wrapColumns, 5, 'deep simple chains retain compact multi-band layout');
-'''
-    subprocess.run([node, '--input-type=module'], input=script, text=True, check=True)
