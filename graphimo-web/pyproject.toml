@@ -16,6 +16,6 @@ graphimo-web = "graphimo_web.server:main"
 [project.entry-points."graphimo_web.metablocks"]
 "pytorch.model" = "graphimo_web.addons.pytorch.dialect:registration"
 [tool.setuptools.package-data]
-graphimo_web = ["web/*", "web/fonts/*.woff2", "web/fonts/LICENSE.txt", "addons/*/manifest.json"]
+graphimo_web = ["web/*", "web/fonts/*.woff2", "web/byhand-assets/*.woff2", "web/fonts/LICENSE.txt", "addons/*/manifest.json"]
 [tool.setuptools.packages.find]
 include = ["graphimo_web*"]
