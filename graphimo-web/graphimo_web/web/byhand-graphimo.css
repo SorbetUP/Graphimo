@@ -1,0 +1,37 @@
+/* Graphimo ports and editor controls remain interactive around ByHand SVGs. */
+#meta-dialog .meta-layer[data-node-type] { background: transparent; border-color: transparent; box-shadow: none; }
+#meta-dialog .meta-layer[data-node-type].active { background: transparent; border-color: transparent; box-shadow: none; }
+#meta-dialog .meta-layer .layer-head { position: relative; min-width: 180px; min-height: 40px; padding: 0; }
+#meta-dialog .meta-layer .byhand-node { width: 180px; height: 40px; flex: none; pointer-events: none; }
+#meta-dialog .meta-layer .layer-head > .layer-name,
+#meta-dialog .meta-layer .layer-head > .meta-io-arrow,
+#meta-dialog .meta-layer .layer-head > .meta-op-glyph,
+#meta-dialog .meta-layer > .layer-dims { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#meta-dialog .meta-layer.active .byhand-node .face { stroke: var(--bh-fg); stroke-width: 2.6px; fill: var(--bh-accent-soft); }
+#meta-dialog .meta-layer .meta-open-group { position: absolute; right: 4px; bottom: 3px; }
+#meta-dialog .meta-layer .meta-repeat-badge { position: absolute; right: 5px; top: 4px; }
+#meta-dialog .meta-layer:focus-visible { outline: 2px solid var(--bh-accent-ink); outline-offset: 3px; }
+/* The clone's diagram container is embedded in Graphimo's positioned shell. */
+#meta-dialog .meta-work.bh-diagram { position: absolute; height: auto; display: block; }
+@media (min-width: 960px) {
+  #meta-dialog .meta-code-pane { width: var(--pane-width, 368px); }
+  #meta-dialog .meta-work.has-right-drawer { right: var(--drawer-width); }
+}
+#meta-dialog .meta-work.has-right-drawer ~ .meta-divider { display: none; }
+/* The camera's origin accounts for this inset beneath the floating tools. */
+#meta-dialog .diagram-alone .byhand main.meta-work { padding: 60px 0 24px; }
+
+/* Expanded definitions use the clone's outlined, titled group treatment. */
+#meta-dialog .meta-expand-group { position: relative; z-index: 3; border: 1px solid var(--bh-muted); border-radius: 4px; background: var(--bh-fam-group); color: var(--bh-fg); cursor: pointer; width: 22px; height: 22px; padding: 0; line-height: 18px; }
+#meta-dialog .meta-layer > .layer-head > .meta-expand-group { position: absolute; right: 45px; bottom: 3px; }
+#meta-dialog .meta-expanded-group { position: relative; min-width: 220px; width: max-content; margin: 8px 0 0; padding: 14px; border: 1.4px solid var(--bh-muted); border-radius: 5px; background: var(--bh-fam-group); }
+#meta-dialog .meta-expanded-message { margin: 4px; color: var(--bh-muted); font-size: 12px; }
+#meta-dialog .meta-expanded-graph { position: relative; }
+#meta-dialog .meta-expanded-edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+#meta-dialog .meta-child-wire { fill: none; stroke: var(--bh-muted); stroke-width: 1.5px; }
+#meta-dialog .meta-child-node { position: absolute; width: max-content; display: flex; flex-direction: column; align-items: center; }
+#meta-dialog .meta-child-body { position: relative; display: flex; align-items: center; gap: 4px; }
+#meta-dialog .meta-child-select { display: block; border: 0; padding: 0; background: transparent; cursor: pointer; }
+#meta-dialog .meta-child-select .byhand-node { display: block; width: 180px; height: 40px; }
+#meta-dialog .meta-child-select.active .face { stroke: var(--bh-fg); stroke-width: 2.6px; fill: var(--bh-accent-soft); }
+#meta-dialog .meta-child-select:focus-visible, #meta-dialog .meta-expand-group:focus-visible { outline: 2px solid var(--bh-accent-ink); outline-offset: 3px; }

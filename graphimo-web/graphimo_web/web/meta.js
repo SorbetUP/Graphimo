@@ -1,7 +1,8 @@
+import { byhandNode, bindByhandKeys } from './byhand.js';
 import { icon, routeWireAroundBoxes, sampleWireGeometry, edgePath } from './appearance.js';
 import { request } from './api.js';
 import { byId as $, element as el, ask } from './dom.js';
-import { assignMetaPositions, assignByhandVerticalPositions, inputPortSide, outputPortSide } from './meta_layout.js';
+import { assignByhandVerticalPositions, inputPortSide, outputPortSide } from './meta_layout.js';
 // A MetaBlock layer is read by its family, the way a paper figure is read:
 // linear, convolution, normalization, activation, attention, embedding,
 // regularization, operation, input/output and composed blocks each own a
@@ -255,12 +256,16 @@ let model = null, selected = null, pending = null, owner = null, positions = {},
 const META_TOP_INSET = 60;
 function applyCamera() {
     const world = $('meta-world'), work = $('meta-work'), nodes = $('meta-nodes');
+    world.style.setProperty('--meta-camera-scale', cameraScale);
     world.style.transformOrigin = 'top left';
     world.style.transform = `translate(${cameraX}px, ${cameraY}px) scale(${cameraScale})`;
     const zoomTier = cameraScale < 0.7 ? 'overview' : cameraScale < 1.25 ? 'normal' : 'detail';
+    const tierChanged = work.dataset.zoomTier !== zoomTier;
     work.dataset.zoomTier = zoomTier;
     if (nodes)
         nodes.dataset.zoomTier = zoomTier;
+    if (tierChanged && nodes?.children.length)
+        reflowMetaLayout();
     $('meta-zoom-level').textContent = Math.round(cameraScale * 100) + '%';
     work.style.overflow = 'hidden';
     requestAnimationFrame(redrawEdges);
@@ -505,6 +510,10 @@ function applySelectedLayerFocus() {
     if (!selected || !model)
         return;
     const work = $('meta-work');
+    // Browser focus or scrolling a layer into view can scroll the work area.
+    // Camera coordinates assume its origin is unscrolled.
+    work.scrollLeft = 0;
+    work.scrollTop = 0;
     const cards = new Map([...document.querySelectorAll('.meta-layer')].map(card => [card.dataset.element, card]));
     const nextFocusIds = new Set([selected]);
     for (const edge of model.edges || []) {
@@ -538,6 +547,17 @@ function applySelectedLayerFocus() {
     cameraX = work.clientWidth / 2 - centerX * cameraScale;
     cameraY = work.clientHeight / 2 - META_TOP_INSET - centerY * cameraScale;
     applyCamera();
+    // Zoom tiers can change card heights (for example by revealing shapes).
+    // Recenter using the dimensions actually rendered at the new zoom.
+    const renderedBounds = focusCards.reduce((result, card) => {
+        const x = Number.parseFloat(card.style.left) || 0, y = Number.parseFloat(card.style.top) || 0;
+        return {left: Math.min(result.left, x), top: Math.min(result.top, y),
+            right: Math.max(result.right, x + card.offsetWidth),
+            bottom: Math.max(result.bottom, y + card.offsetHeight)};
+    }, {left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity});
+    cameraX = work.clientWidth / 2 - (renderedBounds.left + renderedBounds.right) / 2 * cameraScale;
+    cameraY = work.clientHeight / 2 - META_TOP_INSET - (renderedBounds.top + renderedBounds.bottom) / 2 * cameraScale;
+    applyCamera();
     redrawEdges();
 }
 function toggleMetaDrawer(name, id) {
@@ -564,12 +584,181 @@ function fitByUser() {
     drawerCameraRestore = null;
     fitLayers();
 }
+let viewRequestGeneration = 0, viewTargetId = null;
+// Serialize reads and mutations for each model, while allowing unrelated models
+// to open independently. A failed operation must not block subsequent actions.
+const modelQueues = new Map(), modelRevisions = new Map();
+function enqueueModel(id, operation) {
+    const previous = modelQueues.get(id) || Promise.resolve();
+    const current = previous.catch(() => {}).then(operation);
+    modelQueues.set(id, current);
+    current.finally(() => {
+        if (modelQueues.get(id) === current) modelQueues.delete(id);
+    }).catch(() => {});
+    return current;
+}
+function rememberRevision(id, view) {
+    modelRevisions.set(id, view.revision);
+    return view;
+}
+// Expansion is keyed by occurrence path, never by definition or element ID alone.
+let expansionGeneration = 0, expanded = new Set(), projections = new Map(), childSelection = null;
+function resetExpansions() {
+    expansionGeneration++;
+    expanded = new Set(); projections = new Map(); childSelection = null;
+}
+function invalidateProjections() {
+    expansionGeneration++;
+    projections = new Map(); childSelection = null;
+}
+const occurrenceKey = path => JSON.stringify(path);
+function toggleExpansion(path) {
+    const key = occurrenceKey(path);
+    if (expanded.has(key)) {
+        expanded.delete(key);
+        if (childSelection) {
+            const selectedPath = JSON.parse(childSelection.path);
+            if (path.every((part, index) => selectedPath[index] === part)) childSelection = null;
+        }
+        if (projections.get(key)?.error) projections.delete(key);
+    } else expanded.add(key);
+    render();
+}
+function loadProjection(path, groupId) {
+    const key = occurrenceKey(path);
+    if (projections.has(key)) return;
+    const generation = expansionGeneration, id = model.id, revision = model.revision;
+    projections.set(key, { loading: true });
+    request('meta/view', { id, scope: 'group:' + groupId }).then(view => {
+        if (generation !== expansionGeneration || model?.id !== id || model?.revision !== revision) return;
+        projections.set(key, view.revision === revision ? { view } : { error: 'Model changed. Reopen this group to refresh.' });
+        if (expanded.has(key)) render();
+    }).catch(error => {
+        if (generation !== expansionGeneration || model?.id !== id || model?.revision !== revision) return;
+        projections.set(key, { error: error.message });
+        if (expanded.has(key)) render();
+    });
+}
+function expansionButton(path, name) {
+    const key = occurrenceKey(path), isOpen = expanded.has(key);
+    const control = el('button', 'meta-expand-group', isOpen ? '−' : '+');
+    control.type = 'button';
+    control.setAttribute('aria-expanded', String(isOpen));
+    control.setAttribute('aria-label', `${isOpen ? 'Collapse' : 'Expand'} ${name}`);
+    control.onpointerdown = event => event.stopPropagation();
+    control.onclick = event => { event.stopPropagation(); toggleExpansion(path); };
+    return control;
+}
+function renderExpansion(path, groupId, ancestors) {
+    const key = occurrenceKey(path);
+    if (!expanded.has(key)) return null;
+    const frame = el('section', 'meta-expanded-group');
+    frame.dataset.instancePath = key;
+    frame.setAttribute('aria-label', 'Expanded group');
+    if (ancestors.includes(groupId)) {
+        frame.append(el('p', 'meta-expanded-message', 'Recursive group — open its scope to inspect.'));
+        return frame;
+    }
+    loadProjection(path, groupId);
+    const entry = projections.get(key);
+    if (!entry.view) {
+        frame.append(el('p', 'meta-expanded-message', entry.error || 'Loading group…'));
+        return frame;
+    }
+    const view = entry.view, graph = el('div', 'meta-expanded-graph');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.classList.add('meta-expanded-edges');
+    svg.setAttribute('aria-hidden', 'true');
+    graph.append(svg);
+    for (const element of view.elements || []) {
+        const childPath = [...path, element.id];
+        const node = el('div', 'meta-child-node');
+        node.dataset.element = element.id;
+        node.dataset.instancePath = occurrenceKey(childPath);
+        const body = el('div', 'meta-child-body');
+        const select = el('button', 'meta-child-select');
+        select.type = 'button';
+        select.setAttribute('aria-label', `Select ${element.name}`);
+        select.append(byhandNode(element, metaNodeType(element), element.name, layerDimsSummary(element)));
+        select.onclick = event => {
+            event.stopPropagation(); selected = null;
+            childSelection = { path: occurrenceKey(childPath), element, scope: view.scope };
+            document.querySelectorAll('.meta-child-select.active').forEach(item => item.classList.remove('active'));
+            document.querySelectorAll('#meta-nodes > .meta-layer.active').forEach(item => item.classList.remove('active'));
+            select.classList.add('active'); updateFocusControl();
+            renderInspector($('meta-right')); highlightCodeForElement(element.id, element);
+        };
+        if (childSelection?.path === occurrenceKey(childPath)) select.classList.add('active');
+        body.append(select);
+        if (element.group_id) body.append(expansionButton(childPath, element.name));
+        node.append(body);
+        if (element.group_id) {
+            const nested = renderExpansion(childPath, element.group_id, [...ancestors, groupId]);
+            if (nested) node.append(nested);
+        }
+        graph.append(node);
+    }
+    graph._projection = view;
+    frame.append(graph);
+    return frame;
+}
+function layoutExpandedGraphs() {
+    // Lay out deepest frames first so their measured size is included in the parent.
+    const graphs = [...document.querySelectorAll('.meta-expanded-graph')].reverse();
+    for (const graph of graphs) {
+        const nodes = [...graph.querySelectorAll(':scope > .meta-child-node')];
+        const sizes = Object.fromEntries(nodes.map(node => [node.dataset.element, { width: node.offsetWidth, height: node.offsetHeight }]));
+        const layout = assignByhandVerticalPositions({ ...graph._projection, layout: {} }, sizes);
+        let width = 220, height = 60;
+        for (const node of nodes) {
+            const pos = layout.positions[node.dataset.element];
+            node.style.left = pos.x + 'px'; node.style.top = pos.y + 'px';
+            width = Math.max(width, pos.x + node.offsetWidth + 24);
+            height = Math.max(height, pos.y + node.offsetHeight + 24);
+        }
+        graph.style.width = (width + 160) + 'px'; graph.style.height = height + 'px';
+    }
+}
+function drawExpandedEdges() {
+    for (const graph of document.querySelectorAll('.meta-expanded-graph')) {
+        const svg = graph.querySelector(':scope > svg'), rect = graph.getBoundingClientRect();
+        svg.replaceChildren();
+        const nodes = [...graph.querySelectorAll(':scope > .meta-child-node')];
+        const boxes = nodes.map(node => {
+            const r = node.getBoundingClientRect();
+            return { id: node.dataset.element, left: (r.left - rect.left) / cameraScale,
+                right: (r.right - rect.left) / cameraScale, top: (r.top - rect.top) / cameraScale,
+                bottom: (r.bottom - rect.top) / cameraScale };
+        });
+        let lane = 0;
+        for (const edge of graph._projection.edges || []) {
+            const source = nodes.find(node => node.dataset.element === edge.source.element_id)?.querySelector(':scope > .meta-child-body');
+            const target = nodes.find(node => node.dataset.element === edge.target.element_id)?.querySelector(':scope > .meta-child-body');
+            if (!source || !target) continue;
+            const a = source.closest('.meta-child-node').getBoundingClientRect(), b = target.getBoundingClientRect();
+            const ax = (a.left + a.width / 2 - rect.left) / cameraScale, ay = (a.bottom - rect.top) / cameraScale;
+            const bx = (b.left + b.width / 2 - rect.left) / cameraScale, by = (b.top - rect.top) / cameraScale;
+            const obstacles = boxes.filter(box => box.id !== edge.source.element_id && box.id !== edge.target.element_id);
+            const routed = routeByhandVerticalEdge(ax, ay, bx, by, 'top', obstacles, by < ay, lane++);
+            const wire = document.createElementNS(svg.namespaceURI, 'path');
+            wire.setAttribute('d', buildRoundedOrthogonalPath(routed.points, 8));
+            wire.setAttribute('class', 'meta-child-wire');
+            wire.dataset.edgeId = edge.id;
+            svg.append(wire);
+        }
+    }
+}
 function focusConnectionShortcut() {
     const shortcut = $('meta-skip-connections');
     if (!shortcut.hidden)
         shortcut.focus({ preventScroll: true });
 }
 export async function openMeta(id, instance, notify, refresh) {
+    viewTargetId = id;
+    const generation = ++viewRequestGeneration;
+    const nextModel = await enqueueModel(id, async () => rememberRevision(id, await request('meta/view', { id })));
+    if (generation !== viewRequestGeneration) return;
+    resetExpansions();
     owner = instance;
     onChange = notify;
     refreshRoot = refresh;
@@ -580,7 +769,7 @@ export async function openMeta(id, instance, notify, refresh) {
     paletteSearch = '';
     paletteCategory = 'All';
     updateFocusControl();
-    model = await request('meta/view', { id });
+    model = nextModel;
     $('meta-inspect-live').classList.toggle('hidden', !owner || !!model.unavailable);
     $('meta-inspect-live').hidden = !owner || !!model.unavailable;
     cameraScale = 1;
@@ -600,13 +789,28 @@ export async function openMeta(id, instance, notify, refresh) {
     focusConnectionShortcut();
 }
 async function edit(op, data = {}) {
+    const generation = viewRequestGeneration;
+    const id = model.id, scope = model.scope;
+    const refreshEditedRoot = refreshRoot;
     try {
-        model = await request('meta/edit/' + op, { id: model.id, scope: model.scope, revision: model.revision, ...data });
+        const nextModel = await enqueueModel(id, async () => {
+            const edited = rememberRevision(id,
+                await request('meta/edit/' + op, { id, scope, revision: modelRevisions.get(id), ...data }));
+            // An action can be made in the still-visible old scope while a
+            // navigation is queued. Keep that action and refresh the new scope.
+            if (generation === viewRequestGeneration && viewTargetId === id && model?.id === id && model.scope !== scope)
+                return rememberRevision(id, await request('meta/view', { id, scope: model.scope }));
+            return edited;
+        });
         if (op === 'materialize')
-            await refreshRoot();
-        render();
+            await refreshEditedRoot();
+        if (generation !== viewRequestGeneration || viewTargetId !== id || model?.id !== id) return;
+        model = nextModel;
+        invalidateProjections();
+        if (generation === viewRequestGeneration) render();
     }
     catch (e) {
+        if (generation !== viewRequestGeneration || viewTargetId !== id || model?.id !== id) return;
         $('meta-error').textContent = e.message;
         onChange(e.message, true);
     }
@@ -615,8 +819,15 @@ function intent(type, args = {}) {
     return edit('apply', { intent: { type, scope: model.scope, ...args } });
 }
 async function openScope(scope) {
+    const id = model.id;
+    viewTargetId = id;
+    const generation = ++viewRequestGeneration;
     try {
-        model = await request('meta/view', { id: model.id, scope });
+        const nextModel = await enqueueModel(id, async () => rememberRevision(id,
+            await request('meta/view', { id, scope })));
+        if (generation !== viewRequestGeneration) return;
+        resetExpansions();
+        model = nextModel;
         selected = null;
         pending = null;
         focusIds = null;
@@ -625,7 +836,7 @@ async function openScope(scope) {
         focusConnectionShortcut();
     }
     catch (e) {
-        onChange(e.message, true);
+        if (generation === viewRequestGeneration) onChange(e.message, true);
     }
 }
 function field(value, handler, kind = 'text', disabled = false) {
@@ -682,10 +893,7 @@ function measureCardSizes() {
 }
 function depthPositions(sizes = measureCardSizes()) {
     const key = model.id + ':' + model.scope;
-    const vertical = (model.elements || []).length < 17;
-    const result = vertical
-        ? assignByhandVerticalPositions(model, sizes, model.layout || {})
-        : assignMetaPositions(model, Math.max(320, $('meta-work')?.clientWidth || window.innerWidth), model.layout || {});
+    const result = assignByhandVerticalPositions(model, sizes, model.layout || {});
     lastLayoutMeta = result;
     const work = $('meta-work');
     if (work)
@@ -1065,6 +1273,7 @@ function redrawEdges() {
         }
     }
     // Keep the forward path visually continuous above long skip/residual routes.
+    drawExpandedEdges();
     svg.append(residualEdges, mainEdges);
     drawEdgeShapes(mainEdges, shapeLabels, cards);
 }
@@ -1300,14 +1509,14 @@ function elementsForCodeLine(lineText) {
     }
     return primary.length ? primary : secondary;
 }
-function highlightCodeForElement(elementId) {
+function highlightCodeForElement(elementId, projectedElement = null) {
     const pane = document.getElementById('meta-code-pane');
     if (!pane)
         return;
     const rows = pane.querySelectorAll('.meta-code-line');
     for (const row of rows)
         row.classList.remove('is-highlighted');
-    const element = (model?.elements || []).find(item => item.id === elementId);
+    const element = projectedElement || (model?.elements || []).find(item => item.id === elementId);
     const re = elementCodeMatchers(element);
     if (!re)
         return;
@@ -1692,7 +1901,7 @@ function render(fit = false) {
                 ev.stopPropagation();
                 openScope('group:' + e.group_id);
             };
-            head.append(open);
+            head.append(open, expansionButton([e.id], e.name));
             card.ondblclick = ev => {
                 ev.stopPropagation();
                 openScope('group:' + e.group_id);
@@ -1704,8 +1913,23 @@ function render(fit = false) {
                 zoomToLayer(e.id, 1.4);
             };
         }
-        card.append(head);
         const dimsSummary = layerDimsSummary(e);
+        const visualLabel = head.querySelector('.meta-layer-title')?.textContent || e.name;
+        const visual = byhandNode(e, nodeType, visualLabel, dimsSummary);
+        head.prepend(visual);
+        card.append(head);
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-label', `${e.name} (${e.kind})`);
+        card.onkeydown = event => {
+            if (event.target !== card) return;
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault(); event.stopPropagation();
+                if (event.key === 'Enter' && e.group_id) openScope('group:' + e.group_id);
+                else card.click();
+            }
+        };
+
         if (dimsSummary) {
             const dimsEl = el('div', 'layer-dims', dimsSummary);
             dimsEl.title = dimsSummary;
@@ -1718,11 +1942,13 @@ function render(fit = false) {
             if (ev.button !== 0)
                 return;
             head.setPointerCapture(ev.pointerId);
-            gesture = { id: e.id, x: ev.clientX, y: ev.clientY, origin: { ...p }, card };
+            gesture = { id: e.id, x: ev.clientX, y: ev.clientY, origin: { x: parseFloat(card.style.left), y: parseFloat(card.style.top) }, card, moved: false };
         };
         head.onpointermove = ev => {
             if (gesture?.id !== e.id)
                 return;
+            if (!gesture.moved && Math.hypot(ev.clientX - gesture.x, ev.clientY - gesture.y) < 4) return;
+            gesture.moved = true;
             const q = { x: Math.max(0, gesture.origin.x + (ev.clientX - gesture.x) / cameraScale), y: Math.max(0, gesture.origin.y + (ev.clientY - gesture.y) / cameraScale) };
             pos[e.id] = q;
             card.style.left = q.x + 'px';
@@ -1730,20 +1956,22 @@ function render(fit = false) {
             redrawEdges();
         };
         head.onpointerup = () => {
+            const moved = gesture?.id === e.id && gesture.moved;
             gesture = null;
+            if (!moved) return;
             model.layout = { ...(model.layout || {}), [e.id]: { ...pos[e.id] } };
             request('meta/layout', { id: model.id, scope: model.scope, element: e.id, ...pos[e.id] }).catch(err => onChange(err.message, true));
         };
         card.onclick = () => {
             clearLayerFocus();
             selected = e.id;
+            childSelection = null;
             updateFocusControl();
             for (const c of nodes.children)
                 c.classList.toggle('active', c.dataset.element === selected);
             redrawEdges();
             renderInspector(right);
             highlightCodeForElement(selected);
-            showMetaDrawer('inspector');
         };
         const topInputs = [], bottomOutputs = [];
         for (let index = 0; index < Math.max(1, e.inputs.length, e.outputs.length); index++) {
@@ -1807,10 +2035,15 @@ function render(fit = false) {
             shape.append(el('span', 'shape-key sr-only', 'shape'), document.createTextNode(' '), dims);
             card.append(shape);
         }
+        if (e.group_id) {
+            const frame = renderExpansion([e.id], e.group_id, model.scope.startsWith('group:') ? [model.scope.slice(6)] : []);
+            if (frame) card.append(frame);
+        }
         nodes.append(card);
         maxX = Math.max(maxX, p.x + card.offsetWidth);
         maxY = Math.max(maxY, p.y + card.offsetHeight);
     }
+    layoutExpandedGraphs();
     const measured = measureCardSizes();
     const refined = depthPositions(measured);
     maxX = 500;
@@ -1830,6 +2063,7 @@ function render(fit = false) {
     $('meta-edges').setAttribute('height', maxY);
     requestAnimationFrame(fit ? fitLayers : redrawEdges);
     renderInspector(right);
+    if (childSelection) highlightCodeForElement(childSelection.element.id, childSelection.element);
 }
 function buildLayerDetail(e, nodeType) {
     if (nodeType !== 'linear' && e.kind !== 'embedding' && nodeType !== 'norm' && nodeType !== 'activation' && nodeType !== 'composite')
@@ -1922,6 +2156,14 @@ async function inspectLiveModel() {
 }
 function renderInspector(right) {
     right.replaceChildren();
+    if (childSelection) {
+        const { element, scope } = childSelection;
+        right.append(el('h4', '', 'Layer'), el('strong', '', element.name),
+            el('p', 'meta-small', element.kind),
+            el('p', 'meta-small', 'Open this group scope to edit its shared definition.'),
+            button('Open scope to edit', () => openScope(scope)));
+        return;
+    }
     const e = model.elements?.find(x => x.id === selected);
     if (e) {
         right.append(el('h4', '', 'Layer'), el('strong', '', e.name), el('p', 'meta-small', e.kind));
@@ -1985,7 +2227,7 @@ function renderInspector(right) {
     }
 }
 $('meta-close').onclick = () => $('meta-dialog').close();
-$('meta-dialog').addEventListener('close', () => hideEdgeTooltip());
+$('meta-dialog').addEventListener('close', () => { viewRequestGeneration++; viewTargetId = null; resetExpansions(); hideEdgeTooltip(); });
 $('meta-undo').onclick = () => edit('undo');
 $('meta-redo').onclick = () => edit('redo');
 $('meta-materialize').onclick = () => edit('materialize');
@@ -2086,6 +2328,12 @@ $('meta-zoom-in').onclick = () => setCameraScale(cameraScale * 1.2);
     $('meta-code-close').onclick = () => $('meta-code-dialog').close();
 
 const metaWork = $('meta-work');
+bindByhandKeys(metaWork, {
+    zoom: direction => setCameraScale(cameraScale * (direction > 0 ? 1.2 : 1 / 1.2)),
+    fit: fitByUser,
+    clear: () => { selected = null; pending = null; render(); },
+    pan: key => { cameraInteraction++; if (key === 'ArrowLeft') cameraX -= 40; if (key === 'ArrowRight') cameraX += 40; if (key === 'ArrowUp') cameraY -= 40; if (key === 'ArrowDown') cameraY += 40; applyCamera(); },
+});
 metaWork.addEventListener('pointerdown', event => {
     if (event.button !== 0 || event.target.closest('.meta-layer, #meta-edges, .meta-left, .meta-right, .meta-code-pane, .meta-breadcrumbs, .meta-pill, .meta-divider, .meta-skip-connections'))
         return;
@@ -2131,6 +2379,20 @@ $('meta-inspector').title = 'Layer inspector';
 const metaDivider = $('meta-divider');
 if (metaDivider) {
     let dividerDrag = null;
+    const resizeCodePane = width => {
+        const dialog = $('meta-dialog');
+        const shell = dialog.querySelector('.meta-shell');
+        const bounded = Math.round(Math.max(240, Math.min(shell.clientWidth - 280, width)));
+        dialog.style.setProperty('--pane-width', `${bounded}px`);
+        metaDivider.setAttribute('aria-valuenow', String(bounded));
+        requestAnimationFrame(redrawEdges);
+    };
+    metaDivider.addEventListener('keydown', event => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        const current = $('meta-code-pane').getBoundingClientRect().width;
+        resizeCodePane(current + (event.key === 'ArrowLeft' ? 20 : -20));
+    });
     metaDivider.addEventListener('pointerdown', event => {
         if (event.button !== 0)
             return;
@@ -2146,9 +2408,7 @@ if (metaDivider) {
         if (!dividerDrag || dividerDrag.pointerId !== event.pointerId)
             return;
         const rect = dividerDrag.shell.getBoundingClientRect();
-        const width = Math.round(Math.max(240, Math.min(rect.width - 280, rect.right - event.clientX)));
-        dividerDrag.dialog.style.setProperty('--pane-width', `${width}px`);
-        requestAnimationFrame(redrawEdges);
+        resizeCodePane(rect.right - event.clientX);
     });
     const finishDividerDrag = event => {
         if (dividerDrag?.pointerId !== event.pointerId)
