@@ -38,6 +38,66 @@ def architecture(model):
             items.append(dict(describe(layer), name=path, parent=parent, inputs=[]))
         return items
 
+    def overview():
+        # Trace the outer forward without inlining the transformer blocks.
+        class Outer(torch.fx.Tracer):
+            def is_leaf_module(self, module, path):
+                return not isinstance(module, (nn.ModuleList, nn.Sequential))
+
+        items, ids, nested = [], {}, []
+        for n in Outer().trace(model).nodes:
+            label = getattr(n.target, '__name__', str(n.target))
+            links = list(dict.fromkeys(i for x in n.all_input_nodes for i in ids[x]))
+            if n.op == 'get_attr' or label in ('expand', 'getitem', 'transpose', 'getattr'):
+                ids[n] = links
+                continue
+            item = dict(kind=label, name=label, inputs=links)
+            if n.op == 'placeholder':
+                item['kind'] = 'Input'
+            elif n.op == 'output':
+                item['kind'] = 'Output'
+            elif n.op == 'call_module':
+                layer = model.get_submodule(label)
+                prefix, _, index = label.rpartition('.')
+                if index.isdigit() and isinstance(model.get_submodule(prefix), nn.ModuleList):
+                    if items and items[-1]['name'] == prefix and links == [len(items)-1]:
+                        ids[n] = links
+                        items[-1]['count'] += 1
+                        nested.append((links[0], label, layer, True))
+                        continue
+                    item.update(name=prefix, kind='ModuleList', count=1)
+                    nested.append((len(items), label, layer, True))
+                else:
+                    item.update(describe(layer))
+                    nested.append((len(items), label, layer, False))
+            elif label == 'embedding':
+                item['kind'] = 'Token Embedding'
+                weight = n.args[1]
+                if getattr(weight, 'op', '') == 'get_attr':
+                    item['detail'] = ' × '.join(map(str, model.get_parameter(weight.target).shape))
+            elif label == 'matmul':
+                item['kind'] = 'MatMul'
+            elif label == 'add':
+                item['kind'] = '+'
+            ids[n] = [len(items)]
+            items.append(item)
+
+        # Breadth first so a deep first block cannot crowd out its siblings.
+        for parent, path, layer, include in nested:
+            if len(items) >= 501:
+                break
+            if include:
+                nested_parent = parent
+                parent = len(items)
+                items.append(dict(describe(layer), name=path, parent=nested_parent, inputs=[]))
+            for key, child in layer.named_children():
+                if len(items) >= 501:
+                    break
+                name = path + '.' + key
+                nested.append((len(items), name, child, False))
+                items.append(dict(describe(child), name=name, parent=parent, inputs=[]))
+        return items
+
     def trace():
         if isinstance(model, (nn.Linear, *activations)):
             return [dict(describe(model), name='', inputs=[])]
@@ -62,7 +122,7 @@ def architecture(model):
     try:
         # Keep deep architectures navigable instead of unrolling repeated layers.
         if len(list(islice(model.modules(), 81))) > 80:
-            return dict(mode='modules', nodes=hierarchy(), curves=curves)
+            return dict(mode='overview', nodes=overview(), curves=curves)
         nodes = trace()
         return dict(mode='flow', nodes=nodes, curves=curves)
     except Exception:

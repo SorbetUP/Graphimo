@@ -9,17 +9,21 @@ window.liveDiagram = (graph, open) => {
     const text = (x,y,value,cls='') => `<text x="${x}" y="${y}" class="${cls}">${escape(value)}</text>`;
     const nodes = graph.nodes.slice(0,500);
     const hierarchy = graph.mode === 'modules';
-    const positions = new Map();
-    const groups = new Set(nodes.map(n => n.parent));
-    let y = 42, drawing = '', edges = '';
+    const children = new Map();
     nodes.forEach((node,i) => {
-        const parent = positions.get(node.parent);
-        if (parent && node.parent !== 0 && !open.has('n'+node.parent)) return;
-        const x = hierarchy ? Math.min(115,24 + (node.name ? node.name.split('.').length*14 : 0)) : 52;
+        if (!children.has(node.parent)) children.set(node.parent, []);
+        children.get(node.parent).push(i);
+    });
+    const center = 170;
+    function draw(i,y,depth) {
+        const node = nodes[i], id = 'n'+i;
+        const kids = children.get(i) || [];
+        const expanded = kids.length && open.has(id);
         const curve = graph.curves[node.curve];
-        const h = node.widths ? 110 : curve ? 88 : 46;
-        const group = hierarchy && groups.has(i);
-        const title = node.kind;
+        const io = ['Input','Output'].includes(node.kind);
+        const op = node.kind === '+';
+        const title = node.count ? 'Group × '+node.count : node.kind.replace(/_\d+$/, '');
+        const h = node.widths ? 110 : curve ? 88 : io || op ? 26 : node.detail ? 44 : 34;
         let art = '';
         if (node.widths) {
             const [a,b] = node.widths;
@@ -35,28 +39,45 @@ window.liveDiagram = (graph, open) => {
             art = line(0,py(0),92,py(0),'axis') + line(46,8,46,80,'axis');
             const points = curve.map((v,k) => (92*k/(curve.length-1))+','+py(v));
             art += `<polyline class="curve" points="${points.join(' ')}"/>`;
-        } else {
-            art = group ? text(32,28,i===0 || open.has('n'+i)?'−':'+','fold')
-                : `<circle cx="32" cy="23" r="6" class="neuron"/>`;
         }
-        const labelX = curve || node.widths ? 110 : 52;
-        const secondary = node.detail || (node.name !== title ? node.name.split('.').pop() : '');
-        art += text(labelX,h/2+(secondary?-3:5),title.slice(0,25),'layer-title');
-        if (secondary) art += text(labelX,h/2+15,secondary.slice(0,27),'layer-detail');
-        drawing += `<g class="node live-layer" data-id="n${i}" transform="translate(${x} ${y})"><title>${escape(node.name+' · '+title)}</title><rect width="260" height="${h}" fill="transparent"/>${art}</g>`;
-        positions.set(i,{x,y,h});
-        if (parent) edges += `<path d="M${parent.x+10} ${parent.y+40} V${y+h/2} H${x-4}"/>`;
+        let body = '', bottom = y+h;
+        if (expanded) {
+            for (const child of kids) {
+                const part = draw(child,bottom+9,depth+1);
+                bottom = part.bottom;
+                body += part.svg;
+            }
+            bottom += 10;
+        }
+        const glyph = node.widths || curve;
+        const width = expanded ? Math.max(246,304-depth*16) : glyph ? 228 : Math.min(228,Math.max(156,title.length*8+32));
+        const face = io ? '' : op ? '<circle class="layer-face" r="13" cy="13"/>' :
+            `<rect class="layer-face" x="${-width/2}" width="${width}" height="${bottom-y}" rx="7"/>`;
+        const details = node.detail || '';
+        const name = text(glyph?4:0,h/2+(details?-3:5),io ? node.name : title, 'layer-title');
+        const label = details ? text(glyph?4:0,h/2+14,details,'layer-detail') : '';
+        const fold = kids.length ? text(width/2-14, h/2+4,expanded?'−':'+','fold') : '';
+        const kind = io?'io':node.kind.includes('Embedding')?'embedding':node.kind==='MatMul'?'output':glyph?'glyph':'module';
+        const svg = `<g class="node live-layer ${kind}" data-id="${id}" data-kind="${escape(node.kind).replaceAll('"','&quot;')}" transform="translate(${center} ${y})"><title>${escape(node.name+' · '+node.kind)}</title>${face}<g transform="translate(-104 0)">${art}</g>${name}${label}${fold}</g>`;
+        return {svg:svg+body,bottom};
+    }
+    const ends = new Map();
+    let y = 52, edges = '', drawing = '';
+    for (const i of children.get(undefined) || []) {
+        const node = nodes[i], part = draw(i,y,0);
+        drawing += part.svg;
         for (const src of node.inputs) {
-            const from = positions.get(src);
-            if (!from) continue;
-            const sy = from.y+from.h, lane = 12+(src%5)*7;
-            const path = src === i-1 ? 'V'+(y-3) : `v8 H${lane} V${y-11} H98 v8`;
-            edges += `<path d="M98 ${sy} ${path}"/><path d="M95 ${y-7} l3 4 3 -4"/>`;
+            const start = ends.get(src);
+            if (start == null) continue;
+            const lane = src%2 ? 4+(src%3)*5 : 336-(src%3)*5;
+            const path = src === i-1 ? '' : `v7 H${lane} V${y-8} H${center}`;
+            edges += `<path d="M${center} ${start} ${path} V${y-2} m-3 -4 l3 4 3 -4"/>`;
+            if (path) edges += `<circle cx="${center}" cy="${start+7}" r="2" fill="currentColor"/>`;
         }
-        y += h+(hierarchy?8:28);
-    });
-    const h = y+56;
-    const label = hierarchy ? 'Module hierarchy' : 'PyTorch · FX';
-    return {w:380,h,vb:'0 0 380 '+h,svg:text(48,22,label+(graph.nodes.length>500?' · first 500':''),'layer-detail')+
-        '<g class="live-edges">'+edges+'</g>'+drawing};
+        ends.set(i,part.bottom);
+        y = part.bottom+23;
+    }
+    const h = y+57;
+    const caption = hierarchy ? text(170,30,'Module hierarchy','layer-detail') : '';
+    return {w:340,h,vb:'0 0 340 '+h,svg:caption+'<g class="live-edges">'+edges+'</g>'+drawing};
 };

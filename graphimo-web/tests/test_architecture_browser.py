@@ -82,7 +82,7 @@ def test_terminal_and_byhand_reference(tmp_path):
             expect(page.locator('.library-tabs button')).to_have_count(3)
             page.locator('[data-palette-entry="byhand.pytorch"]').click()
             frame = page.frame_locator('#addon-frame')
-            layer = frame.locator('g.node[data-id="n1"]').first
+            layer = frame.locator('g.node[data-kind="DeltaLayer"]').first
             expect(layer).to_be_visible(timeout=45000)
             expect(frame.locator('body')).to_contain_text('import torch')
             for theme in ('dark', 'light'):
@@ -91,6 +91,8 @@ def test_terminal_and_byhand_reference(tmp_path):
                 expect(frame.locator('html')).to_have_css('color-scheme', theme)
                 assert frame.locator('html').evaluate("el => getComputedStyle(el).getPropertyValue('--surface').trim()") == background
             before = frame.locator('g.node').count()
+            expect(frame.locator('g.node[data-kind="Linear"]')).to_have_count(0)
+            expect(frame.locator('g.node[data-kind="ModuleList"]')).to_contain_text('Group × 9')
             layer.dblclick()
             expect(page.locator('#undo')).to_be_enabled()
             assert frame.locator('g.node').count() > before
@@ -128,7 +130,7 @@ def test_terminal_and_byhand_reference(tmp_path):
             import importlib.util
             if importlib.util.find_spec('torch'):
                 expect(frame.locator('.model-message')).to_contain_text('8 parameters', timeout=45000)
-                expect(frame.locator('.neuron')).to_have_count(7)
+                expect(frame.locator('.neuron')).to_have_count(5)  # 3 inputs + 2 outputs
                 source.fill(tiny.replace('torch.nn.Sigmoid(), ', ''))
                 expect(frame.locator('.curve')).to_have_count(2, timeout=45000)
             page.locator('#model-back').click()

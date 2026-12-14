@@ -470,3 +470,12 @@ body {
 .live-layer .axis,.live-edges { fill:none; stroke:var(--muted); opacity:.65; }
 .live-layer.lit .layer-title,.live-layer:hover .layer-title { fill:var(--primary); }
 .live-layer.lit .neuron { fill:var(--primary); }
+.bl-drawing .live-layer text { text-anchor:middle; }
+.bl-drawing .live-layer.glyph text { text-anchor:start; }
+.bl-drawing .live-layer .layer-face { fill:var(--surface); stroke:var(--muted); stroke-width:1.3; }
+.bl-drawing .embedding .layer-face { fill:var(--bh-fam-embedding-soft); stroke:var(--orange); }
+.bl-drawing .output .layer-face { fill:var(--bh-fam-output-soft); stroke:var(--green); }
+.bl-drawing .live-layer.io text { font-style:italic; font-weight:400; }
+.bl-drawing .live-layer .fold { fill:var(--muted); font-weight:400; }
+.bl-drawing .live-layer:hover .layer-face,.bl-drawing .live-layer.lit .layer-face { fill:var(--primary-soft); stroke:var(--primary); }
+.bl-drawing .live-edges { stroke:var(--ink); stroke-width:1.35; stroke-linejoin:round; }
