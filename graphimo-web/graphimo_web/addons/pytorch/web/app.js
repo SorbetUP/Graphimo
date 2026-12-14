@@ -23,7 +23,7 @@
   const CODE = window.BYHAND_CODE;
   const BLOCKS = MODEL.blocks;
   const LADDER = [25, 33, 50, 67, 80, 100, 125, 150, 200];
-  const PAD = 13.8;
+  const PAD = 13.8, TOP = 46, BOTTOM = 58;
 
 
   const params = new URLSearchParams(location.search);
@@ -45,9 +45,6 @@
   const view = {
     open: new Set(),
     scale: null,
-    baseLeft: null,
-    panX: 0,
-    panY: 0,
     selected: null,
     paper: false,
     heads: true,
@@ -320,7 +317,7 @@
         element.querySelector('.bare-side').textContent = node.kind+' '+node.widths.join(' → ');
       }
     }
-    if (!preserve) { view.scale = null; view.baseLeft = null; view.panX = view.panY = 0; }
+    if (!preserve) { view.scale = null; section._canvas.scrollTo(0,0); }
     applyPaper();
     layout();
     if (view.selected) {
@@ -376,19 +373,15 @@
     const canvas = section._canvas;
     const svg = section._svg;
     const availW = canvas.clientWidth - PAD * 2;
-    const availH = canvas.clientHeight - PAD * 2 - 46;
+    const availH = canvas.clientHeight - TOP - BOTTOM;
     if (view.scale == null) {
       view.scale = Math.max(.05, Math.min(1.2, availW / st.w, availH / st.h));
     }
     const width = st.w * view.scale;
-    if (view.baseLeft == null) {
-      view.baseLeft = Math.max(PAD, Math.floor((canvas.clientWidth - width) / 2));
-    }
+    // Keep the entire SVG in the scrollable area, including after a zoom.
+    const inset = Math.max(PAD, (canvas.clientWidth - width) / 2);
     svg.style.width = width + 'px';
-    svg.style.maxWidth = 'none';
-    canvas.style.paddingLeft = view.baseLeft+'px';
-    canvas.style.paddingTop = PAD+'px';
-    svg.style.transform = 'translate('+view.panX+'px,'+view.panY+'px)';
+    canvas.style.padding = TOP+'px '+inset+'px '+BOTTOM+'px';
     section._pct.textContent = Math.round(view.scale * 100) + '%';
   }
 
@@ -396,9 +389,6 @@
     view.manualZoom = false;
     q('.canvas').scrollTo(0,0);
     view.scale = null;
-    view.baseLeft = null;
-    view.panX = 0;
-    view.panY = 0;
     layout();
     updateHint();
   }
@@ -406,17 +396,20 @@
   function zoomStep(dir, event) {
     const canvas = q('.canvas');
     const box = canvas.getBoundingClientRect();
-    const cx = (event ? event.clientX - box.left : box.width/2) + canvas.scrollLeft;
-    const cy = (event ? event.clientY - box.top : box.height/2) + canvas.scrollTop;
+    const svg = canvas.querySelector('svg');
+    const before = svg.getBoundingClientRect();
+    const cx = event ? event.clientX : box.left + box.width/2;
+    const cy = event ? event.clientY : box.top + box.height/2;
     const cur = (view.scale || 1) * 100;
     const next = dir > 0 ? LADDER.find(v => v > cur + 0.5) : [...LADDER].reverse().find(v => v < cur - 0.5);
     if (!next) return;
     const ratio = next / cur;
-    view.panX = (cx-view.baseLeft)*(1-ratio) + view.panX*ratio;
-    view.panY = (cy-PAD)*(1-ratio) + view.panY*ratio;
     view.manualZoom = true;
     view.scale = next / 100;
     layout();
+    const after = svg.getBoundingClientRect();
+    canvas.scrollBy(after.left + (cx-before.left)*ratio - cx,
+                    after.top + (cy-before.top)*ratio - cy);
     updateHint();
   }
 
@@ -424,12 +417,13 @@
 
   function bindCanvas(section) {
     const canvas = section._canvas;
+    canvas.addEventListener('scroll', updateHint);
     canvas.addEventListener('pointerdown', e => {
       if (e.button !== 0) return;
       const startX = e.clientX;
       const startY = e.clientY;
-      const baseX = view.panX;
-      const baseY = view.panY;
+      const baseX = canvas.scrollLeft;
+      const baseY = canvas.scrollTop;
       let moved = false;
       const move = ev => {
         const dx = ev.clientX - startX;
@@ -439,9 +433,7 @@
           canvas.classList.add('panning');
         }
         if (!moved) return;
-        view.panX = baseX + dx;
-        view.panY = baseY + dy;
-        layout();
+        canvas.scrollTo(baseX - dx, baseY - dy);
       };
       const up = () => {
         window.removeEventListener('pointermove', move);
@@ -623,11 +615,9 @@
       case 'ArrowLeft': case 'ArrowRight': case 'ArrowUp': case 'ArrowDown':
         if (q('.canvas')) {
           e.preventDefault();
-          if (e.key === 'ArrowLeft') view.panX -= 40;
-          if (e.key === 'ArrowRight') view.panX += 40;
-          if (e.key === 'ArrowUp') view.panY -= 40;
-          if (e.key === 'ArrowDown') view.panY += 40;
-          layout();
+          const x = e.key === 'ArrowLeft' ? -40 : e.key === 'ArrowRight' ? 40 : 0;
+          const y = e.key === 'ArrowUp' ? -40 : e.key === 'ArrowDown' ? 40 : 0;
+          q('.canvas').scrollBy(x,y);
           updateHint();
         }
         break;
@@ -635,7 +625,6 @@
   });
 
   window.addEventListener('resize', () => {
-    view.baseLeft = null;
     layout();
     updateHint();
   });
