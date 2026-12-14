@@ -439,3 +439,11 @@ body {
 .embedded .bh-diagram .bl-drawing rect.face { rx:8px; }
 .embedded .bh-diagram .bar .zoom { background:var(--surface); border-radius:10px; }
 .embedded .diagram-alone .byhand .part { background:var(--bg); }
+.model-source { flex:1; min-height:0; resize:none; padding:12px 12px 110px; background:var(--surface); color:var(--ink); border:none; font:12px/1.65 var(--bh-mono); tab-size:4; }
+.model-message { flex:none; padding:8px 12px; color:var(--muted); font:11px system-ui; overflow-wrap:anywhere; border-bottom:1px solid var(--line); }
+.embedded .slot .pane-head button { cursor:pointer; padding:6px 9px; border:none; border-radius:7px; color:var(--ink); background:var(--bg); font:600 12px system-ui; }
+.embedded .slot .pane-head .model-run { color:var(--primary); background:var(--primary-soft); }
+.embedded .slot .pane-head button:disabled { opacity:.42; }
+.module-tree { flex:1; min-width:0; overflow:auto; padding:70px 20px 110px; font:13px system-ui; color:var(--ink); }
+.module-tree div { border:1px solid var(--line); border-radius:9px; margin-top:9px; padding:10px; background:var(--surface); overflow-wrap:anywhere; }
+.embedded [hidden] {display:none!important}

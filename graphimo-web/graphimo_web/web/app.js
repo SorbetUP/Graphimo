@@ -507,6 +507,7 @@ function inlineInput(n, p) {
     i.onclick = e => e.stopPropagation();
     return i;
 }
+let activeEditor, activeModel;
 let openingModel = 0, graphTool = 'select';
 function inModel() { return document.body.classList.contains('in-model'); }
 function architecture() { return inModel() ? $('byhand').contentWindow?.architecture : null; }
@@ -538,6 +539,12 @@ async function openInterior(n) {
         const frame = $('byhand');
         frame.onload = () => {
             if (!inModel()) return;
+            activeModel = n.id;
+            activeEditor = frame.contentWindow.attachModelEditor(view,
+                (current, source) => action('meta/edit/save_model', {
+                    id: current.id, revision: current.revision, file_hash: current.file_hash, source
+                }), () => action('run', {id:n.id, force:true}));
+            activeEditor.refresh(n.runtime);
             frame.contentWindow.addEventListener('model-navigation', syncHistory);
             frame.contentWindow.addEventListener('pointerdown', () => showMenu(false));
             syncHistory();
@@ -547,6 +554,8 @@ async function openInterior(n) {
     } catch (error) { toast(error.message, true); }
 }
 function exitArchitecture() {
+    if (activeEditor?.dirty() && !confirm('Discard unsaved model edits?')) return false;
+    activeEditor = activeModel = null;
     openingModel++;
     showMenu(false);
     showDrawer(null);
@@ -1813,6 +1822,7 @@ async function refresh(force = false) {
             viewportKey = nextViewportKey;
             initialFitPending = !restoreViewport(viewportKey);
         }
+        activeEditor?.refresh(state.instances.find(item => item.id === activeModel)?.runtime);
         $('project-name').textContent = state.name;
         syncHistory();
         $('project-menu-label').textContent = state.name;
@@ -2094,7 +2104,7 @@ $('refresh-library').onclick = () => refresh(true);
 $('collapse-library').onclick = () => showDrawer(null);
 $('select-tool').onclick = () => setTool('select');
 $('pan-tool').onclick = () => setTool('pan');
-$('add-tool').onclick = () => { if (inModel()) exitArchitecture(); togglePalette(); };
+$('add-tool').onclick = () => { if (inModel() && exitArchitecture() === false) return; togglePalette(); };
 $('close-inspector').onclick = () => showDrawer(null);
 document.querySelectorAll('[data-category]').forEach(b => b.onclick = () => setCategory(b.dataset.category));
 function showMenu(open) {

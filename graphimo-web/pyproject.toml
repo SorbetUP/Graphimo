@@ -13,6 +13,6 @@ test = ["pytest", "httpx", "playwright"]
 [project.scripts]
 graphimo-web = "graphimo_web.server:main"
 [tool.setuptools.package-data]
-graphimo_web = ["web/*", "web/xterm/*", "web/byhand/*", "web/byhand/assets/*", "web/byhand/data/*", "web/fonts/*.woff2", "web/fonts/LICENSE.txt", "addons/*/manifest.json"]
+graphimo_web = ["web/*", "web/xterm/*", "web/byhand/*", "web/byhand/assets/*", "web/byhand/data/*", "web/fonts/*.woff2", "web/fonts/LICENSE.txt", "addons/*/manifest.json", "addons/*/*.txt"]
 [tool.setuptools.packages.find]
 include = ["graphimo_web*"]

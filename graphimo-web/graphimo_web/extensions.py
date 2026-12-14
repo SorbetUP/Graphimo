@@ -94,6 +94,12 @@ class ExtensionManager:
         if r['dialect'] not in self.plugins:
             return {'id': ident, 'unavailable': True, 'name': r['name'], 'state': r['state'], 'revision': revision}
         view=self.plugin(r).project(r['state'], scope)
+        if hasattr(self.plugin(r), 'validate_source'):
+            original = self.module_path(r).read_text()
+            view['file_hash'] = self.project.hash(original)
+            view['legacy'] = 'source' not in r['state'] and ' -> dict:' in original
+            if not view['legacy'] and original != self.plugin(r).materialize(r['state'], r['function']):
+                raise GraphError('Module was edited externally. Reconcile it before opening the editor.')
         layouts = self.project.read_json('meta_layout.json', {}).get(ident, {})
         layout = layouts.get(scope, {})
         return {**view, 'id': ident, 'revision': revision, 'materialized': r['materialized'] == revision, 'function': r['function'], 'can_undo': bool(self.history.get(ident, {}).get('undo')), 'can_redo': bool(self.history.get(ident, {}).get('redo')), 'layout': layout}
@@ -106,6 +112,25 @@ class ExtensionManager:
         if data.get('revision') and data['revision'] != self.revision(r['state']):
             raise GraphError('MetaBlock changed; reopen before editing')
         history=self.history.setdefault(ident, {'undo': [], 'redo': []})
+        if action == 'save_model' and hasattr(plugin, 'validate_source'):
+            if data.get('revision') != self.revision(r['state']):
+                raise GraphError('Model has changed. Reopen before editing.')
+            source = data.get('source')
+            plugin.validate_source(source)
+            path = self.module_path(r)
+            original = path.read_text()
+            if data.get('file_hash') != p.hash(original):
+                raise GraphError('Module changed on disk. Reopen before saving.')
+            previous = copy.deepcopy(r)
+            r['state']['source'] = source
+            try:
+                self.materialize(r)
+                p.reload()
+            except Exception:
+                atomic_text(path, original)
+                self.save(previous)
+                raise
+            return self.view(ident)
         if action == 'apply' and not hasattr(plugin, 'apply'):
             raise GraphError('This architecture is read-only')
         if action == 'apply':
