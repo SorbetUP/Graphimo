@@ -483,6 +483,8 @@ def test_visual_browser(tmp_path):
             meta.locator('.node-header strong').dblclick()
             expect(page.locator('#meta-dialog')).to_be_visible()
             expect(page.locator('.meta-layer')).to_have_count(len(model['elements']))
+            expect(page.locator('#meta-dialog svg.byhand-node')).to_have_count(len(model['elements']))
+            assert page.locator('#meta-dialog .byhand-node g').evaluate_all('(nodes) => nodes.map(n => n.dataset.id)') == [e['id'] for e in model['elements']]
             expect(page.locator('#meta-focus-toggle')).to_be_hidden()
             assert len(model['elements']) >= 36
             expect(page.locator('#meta-work')).to_have_attribute('data-vertical', 'true')

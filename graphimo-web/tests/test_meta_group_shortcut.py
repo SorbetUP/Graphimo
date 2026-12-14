@@ -1,6 +1,7 @@
 """Computer-driven browser regression for discovering nested PyTorch layers."""
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -72,6 +73,11 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             expect(meta.locator('.node-open')).to_have_attribute('aria-label', 'Open model graph for build_ShortcutAttention')
             meta.locator('.node-open').click()
             expect(page.locator('#meta-dialog')).to_be_visible()
+            assert page.locator('#meta-dialog svg.byhand-node').count() == page.locator('#meta-dialog .meta-layer').count() > 0
+            first_layer = page.locator('#meta-dialog .meta-layer').first
+            first_layer.focus()
+            first_layer.press('Space')
+            expect(first_layer).to_have_class(re.compile(r'\bactive\b'))
             expect(page.locator('#meta-left')).to_be_hidden()
             expect(page.locator('#meta-library')).to_have_attribute('aria-expanded', 'false')
             expect(page.locator('#meta-right')).to_be_hidden()
