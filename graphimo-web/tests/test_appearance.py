@@ -46,6 +46,9 @@ def test_role_icons_and_card_dimensions():
     for token in ('--card-width: 260px', '--header-height: 64px', '--port-row: 22px'):
         assert token in css
     assert '@import url(\'./outputs.css\')' in css
+    outputs = (WEB / 'outputs.css').read_text()
+    for selector in ('.mime-output img', '.table-toolbar', '.custom-output iframe'):
+        assert selector in outputs
 
 
 def test_upstream_preview_and_edge_geometry():
