@@ -584,7 +584,23 @@ function fitByUser() {
     drawerCameraRestore = null;
     fitLayers();
 }
-let viewRequestGeneration = 0;
+let viewRequestGeneration = 0, viewTargetId = null;
+// Serialize reads and mutations for each model, while allowing unrelated models
+// to open independently. A failed operation must not block subsequent actions.
+const modelQueues = new Map(), modelRevisions = new Map();
+function enqueueModel(id, operation) {
+    const previous = modelQueues.get(id) || Promise.resolve();
+    const current = previous.catch(() => {}).then(operation);
+    modelQueues.set(id, current);
+    current.finally(() => {
+        if (modelQueues.get(id) === current) modelQueues.delete(id);
+    }).catch(() => {});
+    return current;
+}
+function rememberRevision(id, view) {
+    modelRevisions.set(id, view.revision);
+    return view;
+}
 // Expansion is keyed by occurrence path, never by definition or element ID alone.
 let expansionGeneration = 0, expanded = new Set(), projections = new Map(), childSelection = null;
 function resetExpansions() {
@@ -738,8 +754,9 @@ function focusConnectionShortcut() {
         shortcut.focus({ preventScroll: true });
 }
 export async function openMeta(id, instance, notify, refresh) {
+    viewTargetId = id;
     const generation = ++viewRequestGeneration;
-    const nextModel = await request('meta/view', { id });
+    const nextModel = await enqueueModel(id, async () => rememberRevision(id, await request('meta/view', { id })));
     if (generation !== viewRequestGeneration) return;
     resetExpansions();
     owner = instance;
@@ -773,16 +790,26 @@ export async function openMeta(id, instance, notify, refresh) {
 }
 async function edit(op, data = {}) {
     const generation = viewRequestGeneration;
+    const id = model.id, scope = model.scope;
     try {
-        const nextModel = await request('meta/edit/' + op, { id: model.id, scope: model.scope, revision: model.revision, ...data });
-        if (generation !== viewRequestGeneration) return;
+        const nextModel = await enqueueModel(id, async () => {
+            const edited = rememberRevision(id,
+                await request('meta/edit/' + op, { id, scope, revision: modelRevisions.get(id), ...data }));
+            // An action can be made in the still-visible old scope while a
+            // navigation is queued. Keep that action and refresh the new scope.
+            if (generation === viewRequestGeneration && viewTargetId === id && model?.id === id && model.scope !== scope)
+                return rememberRevision(id, await request('meta/view', { id, scope: model.scope }));
+            return edited;
+        });
+        if (generation !== viewRequestGeneration || viewTargetId !== id || model?.id !== id) return;
         model = nextModel;
         invalidateProjections();
         if (op === 'materialize')
             await refreshRoot();
-        render();
+        if (generation === viewRequestGeneration) render();
     }
     catch (e) {
+        if (generation !== viewRequestGeneration || viewTargetId !== id || model?.id !== id) return;
         $('meta-error').textContent = e.message;
         onChange(e.message, true);
     }
@@ -791,9 +818,12 @@ function intent(type, args = {}) {
     return edit('apply', { intent: { type, scope: model.scope, ...args } });
 }
 async function openScope(scope) {
+    const id = model.id;
+    viewTargetId = id;
     const generation = ++viewRequestGeneration;
     try {
-        const nextModel = await request('meta/view', { id: model.id, scope });
+        const nextModel = await enqueueModel(id, async () => rememberRevision(id,
+            await request('meta/view', { id, scope })));
         if (generation !== viewRequestGeneration) return;
         resetExpansions();
         model = nextModel;
@@ -2196,7 +2226,7 @@ function renderInspector(right) {
     }
 }
 $('meta-close').onclick = () => $('meta-dialog').close();
-$('meta-dialog').addEventListener('close', () => { viewRequestGeneration++; resetExpansions(); hideEdgeTooltip(); });
+$('meta-dialog').addEventListener('close', () => { viewRequestGeneration++; viewTargetId = null; resetExpansions(); hideEdgeTooltip(); });
 $('meta-undo').onclick = () => edit('undo');
 $('meta-redo').onclick = () => edit('redo');
 $('meta-materialize').onclick = () => edit('materialize');
