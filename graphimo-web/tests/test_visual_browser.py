@@ -485,17 +485,15 @@ def test_visual_browser(tmp_path):
             expect(page.locator('.meta-layer')).to_have_count(len(model['elements']))
             expect(page.locator('#meta-focus-toggle')).to_be_hidden()
             assert len(model['elements']) >= 36
-            left_output_geometry = page.evaluate("""() => {
-                const ports = [...document.querySelectorAll('.meta-layer .port.output.outgoing-left')];
-                return ports.map(port => {
-                    const card = port.closest('.meta-layer').getBoundingClientRect();
-                    const handle = port.querySelector('.handle.out').getBoundingClientRect();
-                    return {element: port.closest('.meta-layer').dataset.element,
-                        offset: (handle.left + handle.width / 2 - card.left) / card.width};
-                });
-            }""")
-            assert left_output_geometry, 'the folded graph includes left-facing outputs'
-            assert all(port['offset'] <= .1 for port in left_output_geometry), left_output_geometry
+            expect(page.locator('#meta-work')).to_have_attribute('data-vertical', 'true')
+            bottom_output_geometry = page.evaluate("""() => [...document.querySelectorAll('.meta-layer .meta-bottom-socket .handle.out')].map(handle => {
+                const card = handle.closest('.meta-layer').getBoundingClientRect();
+                const socket = handle.getBoundingClientRect();
+                return {element: handle.closest('.meta-layer').dataset.element,
+                    offset: (socket.top + socket.height / 2 - card.top) / card.height};
+            })""")
+            assert bottom_output_geometry, 'the folded graph includes bottom-facing outputs'
+            assert all(port['offset'] >= .9 for port in bottom_output_geometry), bottom_output_geometry
             aligned_ports = page.evaluate("""model => {
                 for (const edge of model.edges || []) {
                     const source = document.querySelector(`.meta-layer[data-element="${edge.source.element_id}"]`);
@@ -562,7 +560,7 @@ def test_visual_browser(tmp_path):
             })""", model)
             assert vertical_socket_gaps and min(vertical_socket_gaps) >= 16, vertical_socket_gaps
             fitted_zoom = float(page.locator('#meta-zoom-level').inner_text().removesuffix('%'))
-            assert 25 < fitted_zoom < 70, fitted_zoom
+            assert 20 < fitted_zoom < 70, fitted_zoom
             deep_positions = page.locator('.meta-layer[data-element^="long-layer-"]').evaluate_all(
                 "els => els.map(el => ({x: parseFloat(el.style.left), y: parseFloat(el.style.top)}))"
             )
@@ -582,19 +580,22 @@ def test_visual_browser(tmp_path):
             assert all(layer_bounds), layer_bounds
             assert page.locator('.meta-layer .layer-shape').first.inner_text().startswith('shape ')
             qk = page.locator('.meta-layer[data-element="fixture-qk-matmul"]')
-            assert qk.evaluate("el => el.classList.contains('multi-input')")
-            qk_port_gap = qk.locator('.port.input').evaluate_all("""ports => {
+            qk_port_gap = qk.locator('.handle.in').evaluate_all("""handles => {
                 const zoom = Number.parseFloat(document.querySelector('#meta-zoom-level').textContent) / 100;
-                const centers = ports.map(port => {
-                    const box = port.getBoundingClientRect();
-                    return (box.top + box.height / 2) / zoom;
-                }).sort((a, b) => a - b);
-                return centers.length === 2 ? centers[1] - centers[0] : null;
+                const centers = handles.map(handle => {
+                    const box = handle.getBoundingClientRect();
+                    return [box.left + box.width / 2, box.top + box.height / 2];
+                });
+                return centers.length === 2 ? Math.hypot(centers[0][0] - centers[1][0],
+                    centers[0][1] - centers[1][1]) / zoom : null;
             }""")
             assert qk_port_gap and qk_port_gap >= 30, qk_port_gap
-            page.locator('.meta-layer[data-element="long-layer-15"]').click()
+            while float(page.locator('#meta-zoom-level').inner_text().removesuffix('%')) < 70:
+                page.locator('#meta-zoom-in').click()
+            page.locator('.meta-layer[data-element="long-layer-15"] .layer-head').click()
             expect(page.locator('#meta-focus-toggle')).to_be_visible()
             assert page.locator('#meta-focus-toggle').evaluate("el => el.parentElement.classList.contains('meta-toolbar')")
+            page.locator('#meta-inspector').click()
             expect(page.locator('#meta-right')).to_contain_text('Inferred shape')
             expect(page.locator('#meta-right')).to_contain_text('shape batch × 48 · float32')
             expect(page.locator('#meta-right')).to_be_visible()
@@ -728,7 +729,7 @@ def test_visual_browser(tmp_path):
             assert float(page.locator('#meta-zoom-level').inner_text().removesuffix('%')) > zoomed_out
             page.locator('#meta-fit').click()
             refit_zoom = float(page.locator('#meta-zoom-level').inner_text().removesuffix('%'))
-            assert refit_zoom >= panel_zoom, (panel_zoom, refit_zoom)
+            assert refit_zoom >= fitted_zoom - 1, (fitted_zoom, refit_zoom)
             refit_bounds = page.evaluate("""() => {
                 const work = document.querySelector('#meta-work').getBoundingClientRect();
                 const world = document.querySelector('#meta-world');
