@@ -19,7 +19,7 @@ window.attachModelEditor = (view, save, run, highlight) => {
     const dirty = () => editor.value !== view.source;
     let previous, timer, saving = false, running = false, started = false;
     // A projection is a snapshot, never a restored Python object.
-    const cacheKey = () => 'byhand:projection:v1:' + view.id;
+    const cacheKey = () => 'byhand:projection:v2:' + view.id;
     function cached() {
         try {
             const entry = JSON.parse(sessionStorage.getItem(cacheKey()));

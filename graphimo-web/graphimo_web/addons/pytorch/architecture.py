@@ -38,103 +38,124 @@ def architecture(model):
             items.append(dict(describe(layer), name=path, parent=parent, inputs=[]))
         return items
 
-    def overview():
-        # Trace the outer forward without inlining the transformer blocks.
-        class Outer(torch.fx.Tracer):
-            def is_leaf_module(self, module, path):
-                return not isinstance(module, (nn.ModuleList, nn.Sequential))
-
-        items, ids, nested = [], {}, []
-        for n in Outer().trace(model).nodes:
-            label = getattr(n.target, '__name__', str(n.target))
-            links = list(dict.fromkeys(i for x in n.all_input_nodes for i in ids[x]))
-            if n.op == 'get_attr' or label in ('expand', 'getitem', 'transpose', 'getattr'):
-                ids[n] = links
+    def operation(node):
+        label = getattr(node.target, '__name__', str(node.target))
+        for cls in activations:
+            if label.lower().rstrip('_') != cls.__name__.lower():
                 continue
-            item = dict(kind=label, name=label, inputs=links)
-            if n.op == 'placeholder':
-                item['kind'] = 'Input'
-            elif n.op == 'output':
-                item['kind'] = 'Output'
-                outputs = n.args[0]
-                if isinstance(outputs, dict) and 'logits' in outputs:
-                    item['outputs'] = {key: ids[node] for key, node in outputs.items() if isinstance(node, torch.fx.Node)}
-                    if 'logits' in item['outputs']:
-                        item.update(name='logits', inputs=item['outputs']['logits'])
-            elif n.op == 'call_module':
-                layer = model.get_submodule(label)
-                prefix, _, index = label.rpartition('.')
-                if index.isdigit() and isinstance(model.get_submodule(prefix), nn.ModuleList):
-                    if items and items[-1]['name'] == prefix and links == [len(items)-1]:
-                        ids[n] = links
-                        items[-1]['count'] += 1
-                        nested.append((links[0], label, layer, True))
-                        continue
-                    item.update(name=prefix, kind='ModuleList', count=1)
-                    nested.append((len(items), label, layer, True))
-                else:
-                    item.update(describe(layer))
-                    nested.append((len(items), label, layer, False))
-            elif label == 'embedding':
-                item['kind'] = 'Token Embedding'
-                weight = n.args[1]
-                if getattr(weight, 'op', '') == 'get_attr':
-                    item['detail'] = ' × '.join(map(str, model.get_parameter(weight.target).shape))
-            elif label == 'matmul':
-                item['kind'] = 'MatMul'
-                rhs = n.args[1]
-                if getattr(rhs, 'op', '') == 'call_function' and rhs.args[1:] == ('T',):
-                    weight = rhs.args[0]
-                    if getattr(weight, 'target', None) == 'lmhead':
-                        vocab, dim = model.get_parameter('lmhead').shape
-                        item.update(kind='LM Head', detail=f'{dim} → {vocab}')
-            elif label == 'add':
-                item['kind'] = '+'
-            ids[n] = [len(items)]
-            items.append(item)
+            # Sample only known elementwise functions with literal arguments.
+            try:
+                x = torch.linspace(-4, 4, 65)
+                fn = node.target if callable(node.target) else getattr(torch.Tensor, label)
+                values = fn(x, *node.args[1:], **node.kwargs)
+                key = str((label, node.args[1:], node.kwargs))
+                curves[key] = values.tolist()
+                return dict(kind=cls.__name__, curve=key)
+            except (TypeError, AttributeError, RuntimeError):
+                break
+        return dict(kind='+' if label == 'add' else label)
 
-        # Breadth first so a deep first block cannot crowd out its siblings.
+    class Outer(torch.fx.Tracer):
+        def is_leaf_module(self, module, path):
+            return not isinstance(module, (nn.ModuleList, nn.Sequential))
+
+    def overview():
+        items, nested = [], []
+
+        def project(module, parent=None, path=''):
+            ids = {}
+            for n in Outer().trace(module).nodes:
+                if len(items) >= 500:
+                    break
+                label = getattr(n.target, '__name__', str(n.target))
+                links = list(dict.fromkeys(i for x in n.all_input_nodes for i in ids[x]))
+                if (n.op == 'get_attr' or label in ('expand', 'getitem', 'transpose', 'getattr')
+                        or (parent is not None and n.op == 'output')
+                        or (parent is not None and n.op == 'placeholder' and len(n.users) == 1
+                            and next(iter(n.users)) == n.next)):
+                    ids[n] = links
+                    continue
+                item = dict(kind=label, name=path+label, inputs=links)
+                if parent is not None:
+                    item['parent'] = parent
+                if n.op == 'placeholder':
+                    item.update(kind='Input', name=label)
+                elif n.op == 'output':
+                    item['kind'] = 'Output'
+                    outputs = n.args[0]
+                    if isinstance(outputs, dict):
+                        ports = {str(k): ids[v] for k,v in outputs.items() if isinstance(v, torch.fx.Node)}
+                        if ports:
+                            key = 'logits' if 'logits' in ports else next(iter(ports))
+                            item.update(name=key, inputs=ports[key], outputs=ports)
+                elif n.op == 'call_module':
+                    layer = module.get_submodule(label)
+                    prefix, _, index = label.rpartition('.')
+                    if index.isdigit() and isinstance(module.get_submodule(prefix), nn.ModuleList):
+                        if (items and items[-1]['name'] == path+prefix and links == [len(items)-1]
+                                and items[-1].get('repeat') == type(layer).__name__
+                                and len(n.all_input_nodes[0].users) == 1):
+                            ids[n] = links
+                            items[-1]['count'] += 1
+                            nested.append((links[0], path+label, layer, True))
+                            continue
+                        item.update(name=path+prefix, kind='ModuleList', count=1, repeat=type(layer).__name__)
+                        nested.append((len(items), path+label, layer, True))
+                    else:
+                        item.update(describe(layer))
+                        nested.append((len(items), path+label, layer, False))
+                elif label == 'embedding':
+                    item['kind'] = 'Token Embedding'
+                    weight = n.args[1]
+                    if getattr(weight, 'op', '') == 'get_attr':
+                        item['detail'] = ' × '.join(map(str, module.get_parameter(weight.target).shape))
+                elif label == 'matmul':
+                    item['kind'] = 'MatMul'
+                    rhs = n.args[1]
+                    if getattr(rhs, 'op', '') == 'call_function' and rhs.args[1:] == ('T',):
+                        if getattr(rhs.args[0], 'target', None) == 'lmhead':
+                            vocab, dim = module.get_parameter('lmhead').shape
+                            item.update(kind='LM Head', detail=f'{dim} → {vocab}')
+                elif n.op in ('call_function','call_method'):
+                    item.update(operation(n))
+                ids[n] = [len(items)]
+                items.append(item)
+
+        project(model)
+        # Keep each scope independent. A failed trace only affects that scope.
         for parent, path, layer, include in nested:
-            if len(items) >= 501:
+            if len(items) >= 500:
                 break
             if include:
-                nested_parent = parent
-                parent = len(items)
-                items.append(dict(describe(layer), name=path, parent=nested_parent, inputs=[]))
-            for key, child in layer.named_children():
-                if len(items) >= 501:
-                    break
-                name = path + '.' + key
-                nested.append((len(items), name, child, False))
-                items.append(dict(describe(child), name=name, parent=parent, inputs=[]))
-        return items
-
-    def trace():
-        if isinstance(model, (nn.Linear, *activations)):
-            return [dict(describe(model), name='', inputs=[])]
-        graph = torch.fx.symbolic_trace(model)
-        items, ids = [], {}
-        for node in islice(graph.graph.nodes, 501):
-            label = getattr(node.target, '__name__', str(node.target))
-            item = {'kind': label}
-            if node.op == 'call_module':
-                item = describe(graph.get_submodule(node.target))
-            elif node.op in ('call_function', 'call_method'):
-                for cls in activations:
-                    if label.lower() == cls.__name__.lower() and len(node.args) == 1 and not node.kwargs:
-                        item = describe(cls())
+                previous = items[parent].get('last')
+                items[parent]['last'] = len(items)
+                items.append(dict(describe(layer), name=path, parent=parent,
+                                  inputs=[] if previous is None else [previous]))
+                parent = len(items)-1
+            if type(layer).__module__.startswith('torch.nn.') or path.count('.') > 10:
+                continue
+            start, queued = len(items), len(nested)
+            try:
+                project(layer, parent, path+'.')
+            except Exception:
+                del items[start:]
+                del nested[queued:]
+                for key, child in layer.named_children():
+                    if len(items) >= 500:
                         break
-            elif node.op in ('placeholder', 'output'):
-                item['kind'] = 'Input' if node.op == 'placeholder' else 'Output'
-            ids[node] = len(items)
-            items.append(dict(item, name=label, inputs=[ids[n] for n in node.all_input_nodes]))
+                    name = path + '.' + key
+                    nested.append((len(items), name, child, False))
+                    items.append(dict(describe(child), name=name, parent=parent, inputs=[]))
+        for item in items:
+            item.pop('last', None)
         return items
 
     try:
-        # Keep deep architectures navigable instead of unrolling repeated layers.
-        if len(list(islice(model.modules(), 81))) > 80:
-            return dict(mode='overview', nodes=overview(), curves=curves)
-        nodes = trace()
-        return dict(mode='flow', nodes=nodes, curves=curves)
+        if isinstance(model, (nn.Linear, *activations)):
+            nodes = [dict(describe(model), name='', inputs=[])]
+        else:
+            nodes = overview()
+        mode = 'overview' if any('parent' in n for n in nodes) else 'flow'
+        return dict(mode=mode, nodes=nodes, curves=curves)
     except Exception:
         return dict(mode='modules', nodes=hierarchy(), curves=curves)
