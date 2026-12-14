@@ -1,6 +1,7 @@
 """Computer-driven browser regression for discovering nested PyTorch layers."""
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -72,10 +73,20 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             expect(meta.locator('.node-open')).to_have_attribute('aria-label', 'Open model graph for build_ShortcutAttention')
             meta.locator('.node-open').click()
             expect(page.locator('#meta-dialog')).to_be_visible()
+            assert page.locator('#meta-dialog svg.byhand-node').count() == page.locator('#meta-dialog .meta-layer').count() > 0
+            first_layer = page.locator('#meta-dialog .meta-layer').first
+            first_layer.focus()
+            first_layer.press('Space')
+            expect(first_layer).to_have_class(re.compile(r'\bactive\b'))
             expect(page.locator('#meta-left')).to_be_hidden()
             expect(page.locator('#meta-library')).to_have_attribute('aria-expanded', 'false')
             expect(page.locator('#meta-right')).to_be_hidden()
             expect(page.locator('#meta-code-pane')).to_be_visible()
+            divider = page.locator('#meta-divider')
+            initial_width = page.locator('#meta-code-pane').bounding_box()['width']
+            divider.focus()
+            divider.press('ArrowLeft')
+            assert page.locator('#meta-code-pane').bounding_box()['width'] == initial_width + 20
             expect(page.locator('#meta-code-pane .meta-code-line').first).to_be_visible()
             expect(page.locator('#meta-code-pane-copy')).to_have_text('Copy code')
             expect(page.locator('#meta-shape-status')).to_have_text('shapes OK')
@@ -182,7 +193,7 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             expect(page.locator('#meta-edge-tooltip')).to_have_text('x_alias.output → q_proj.input')
             expect(page.locator('.meta-layer .port-name[title="left"]').first).to_have_attribute('aria-label', 'Input left')
             page.locator('#meta-fit').click()
-            page.wait_for_function("() => new Set([...document.querySelectorAll('.meta-layer')].map(card => card.style.left)).size === 4")
+            page.wait_for_function("() => document.querySelector('#meta-work').dataset.vertical === 'true' && document.querySelectorAll('#meta-edges .meta-wire').length > 0")
             attention_wire_crossings = page.evaluate("""() => {
                 const paths = [...document.querySelectorAll('#meta-edges .meta-wire')];
                 const wires = paths.map(path => {
@@ -215,6 +226,7 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             assert not attention_wire_crossings, f"Attention graph has crossing wires after Fit: {attention_wire_crossings}"
             initial_zoom = page.evaluate("() => Number(document.querySelector('#meta-zoom-level').textContent.replace('%',''))")
             page.locator('.meta-layer').first.click()
+            page.locator('#meta-inspector').click()
             expect(page.locator('#meta-right')).to_be_visible()
             edge_focus = page.evaluate("""() => {
                 const selected = document.querySelector('.meta-layer.active')?.dataset.element;
@@ -259,7 +271,7 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             expect(page.locator('#meta-left')).to_be_hidden()
             page.locator('#meta-library').click()
             expect(page.locator('#meta-left')).to_be_visible()
-            page.wait_for_function("() => new Set([...document.querySelectorAll('.meta-layer')].map(card => card.style.left)).size === 4")
+            page.wait_for_function("() => document.querySelector('#meta-work').dataset.vertical === 'true' && document.querySelectorAll('#meta-edges .meta-wire').length > 0")
             shape_label_collisions = page.evaluate("""() => {
                 const collisions = [];
                 for (const card of document.querySelectorAll('.meta-layer:not(.focus-hidden)')) {
@@ -294,11 +306,16 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
                 const wires = [...document.querySelectorAll('#meta-edges path.meta-wire')];
                 return wires.length && Math.max(...wires.map(error)) < 3;
             }""")
-            input_spacing = page.evaluate("""() => ({
-                query_key: document.querySelector('.meta-layer[data-element="qk_matmul"]')?.classList.contains('multi-input'),
-                value_matmul: document.querySelector('.meta-layer[data-element="attention_value"]')?.classList.contains('multi-input'),
-            })""")
-            assert input_spacing == {'query_key': True, 'value_matmul': False}, input_spacing
+            input_spacing = page.evaluate("""() => {
+                const handles = ['left', 'right'].map(port =>
+                    document.getElementById(`meta-qk_matmul-in-${port}`)?.getBoundingClientRect());
+                if (handles.some(handle => !handle)) return null;
+                const [a, b] = handles;
+                return {distance: Math.hypot((a.left + a.width / 2) - (b.left + b.width / 2),
+                    (a.top + a.height / 2) - (b.top + b.height / 2)),
+                    minimum: (Math.max(a.width, a.height) + Math.max(b.width, b.height)) / 2};
+            }""")
+            assert input_spacing and input_spacing['distance'] >= input_spacing['minimum'], input_spacing
             edge_tooltips = page.evaluate("""() => {
                 const left = document.querySelector('#meta-edges .edge-hit[data-source="q_scale.output"][data-target="qk_matmul.left"]');
                 const right = document.querySelector('#meta-edges .edge-hit[data-source="k_transpose.output"][data-target="qk_matmul.right"]');
@@ -586,15 +603,19 @@ def test_meta_block_exposes_direct_shortcut_to_grouped_layers(tmp_path):
             d_model.press('Tab')
             expect(d_model).to_have_value('33')
             expect(page.locator('#meta-materialized')).to_contain_text('Draft')
-            expect(page.locator('.meta-layer .layer-shape').filter(has_text='33').first).to_be_visible()
+            page.locator('.meta-layer[data-element="q_proj"]').hover()
+            expect(page.locator('.meta-layer[data-element="q_proj"] .layer-shape')).to_contain_text('33')
+            expect(page.locator('.meta-layer[data-element="q_proj"] .layer-shape')).to_be_visible()
             page.locator('#meta-undo').click()
             expect(page.locator('#meta-panel-parameters label').filter(has_text='d_model').locator('input')).to_have_value('32')
             expect(page.locator('#meta-materialized')).to_have_text('Python synchronized')
-            expect(page.locator('.meta-layer .layer-shape').filter(has_text='32').first).to_be_visible()
+            page.locator('.meta-layer[data-element="q_proj"]').hover()
+            expect(page.locator('.meta-layer[data-element="q_proj"] .layer-shape')).to_contain_text('32')
+            expect(page.locator('.meta-layer[data-element="q_proj"] .layer-shape')).to_be_visible()
             page.get_by_role('tab', name='Layers · 27').click()
             expect(page.get_by_role('tabpanel', name='Layers · 27')).to_be_visible()
             page.locator('#meta-library').click()
-            page.wait_for_function("() => document.querySelector('#meta-left').classList.contains('hidden') && new Set([...document.querySelectorAll('.meta-layer')].map(card => card.style.left)).size === 4")
+            page.wait_for_function("() => document.querySelector('#meta-left').classList.contains('hidden') && document.querySelector('#meta-work').dataset.vertical === 'true' && document.querySelectorAll('#meta-edges .meta-wire').length > 0")
             expect(page.locator('#meta-group-shortcut')).to_be_hidden()
             pan_point = page.evaluate("""() => {
                 const work = document.querySelector('#meta-work').getBoundingClientRect();
@@ -733,6 +754,77 @@ def test_nested_meta_runtime_actions_keep_the_root_group_owner(tmp_path):
                 await openMeta(id, null, () => {}, () => {});
             }""", model['id'])
             expect(page.locator('#meta-inspect-live')).to_be_hidden()
+            browser.close()
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=5)
+
+
+def test_opening_new_model_ignores_late_previous_view(tmp_path):
+    """An earlier real view response must not replace the newly opened model."""
+    notebook = tmp_path / 'model-switch.py'
+    shutil.copy(ROOT / 'examples' / 'demo.py', notebook)
+    project = Project(notebook)
+    try:
+        extensions = ExtensionManager(project)
+        first = extensions.create('pytorch.model', 'FirstModel', {'template': 'llama_decoder_layer'})
+        second = extensions.create('pytorch.model', 'SecondModel', {'template': 'self_attention'})
+    finally:
+        project.close()
+
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    process = subprocess.Popen(
+        [sys.executable, '-m', 'graphimo_web', str(notebook), '--port', str(port), '--no-browser'],
+        cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        url = f'http://127.0.0.1:{port}'
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(url, timeout=.5).close()
+                break
+            except OSError:
+                time.sleep(.1)
+        else:
+            pytest.fail('Graphimo Web server did not start')
+        with sync_playwright() as playwright:
+            binary = os.environ.get('CHROMIUM_PATH') or shutil.which('chromium')
+            browser = playwright.chromium.launch(executable_path=binary, headless=True,
+                                                args=['--no-sandbox'] if binary else [])
+            page = browser.new_page()
+            page.goto(url)
+            page.wait_for_selector('.node[data-kind="meta"]')
+            page.evaluate('''async ([first, second]) => {
+                const original = window.fetch;
+                let release;
+                const gate = new Promise(resolve => { release = resolve; });
+                let fetched;
+                const ready = new Promise(resolve => { fetched = resolve; });
+                window.fetch = async (url, options) => {
+                    const response = await original(url, options);
+                    if (url === '/api/meta/view' && JSON.parse(options.body).id === first) {
+                        fetched();
+                        await gate;
+                    }
+                    return response;
+                };
+                try {
+                    const {openMeta} = await import('/assets/meta.js');
+                    const oldOpen = openMeta(first, null, () => {}, () => {});
+                    await ready;
+                    await openMeta(second, null, () => {}, () => {});
+                    release();
+                    await oldOpen;
+                } finally { window.fetch = original; }
+            }''', [first['id'], second['id']])
+            expect(page.locator('#meta-title')).to_contain_text('SecondModel')
+            expect(page.locator('#meta-dialog .meta-layer').first).to_be_visible()
             browser.close()
     finally:
         process.terminate()
