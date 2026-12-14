@@ -278,6 +278,7 @@ def test_custom_nonlinearity_and_layer_workbench_playwright(tmp_path):
             expect(act_card).to_be_visible()
             expect(act_card).to_contain_text("Swish")
             act_card.click()
+            page.locator("#meta-inspector").click()
             expect(page.locator("#meta-right")).to_be_visible()
 
             # Edit label and expression in Inspector.

@@ -94,7 +94,13 @@ class ExtensionManager:
         if r['dialect'] not in self.plugins:
             return {'id': ident, 'unavailable': True, 'name': r['name'], 'state': r['state'], 'revision': revision}
         view=self.plugin(r).project(r['state'], scope)
-        return {**view, 'id': ident, 'revision': revision, 'materialized': r['materialized'] == revision, 'function': r['function'], 'can_undo': bool(self.history.get(ident, {}).get('undo')), 'can_redo': bool(self.history.get(ident, {}).get('redo')), 'layout': self.project.read_json('meta_layout.json', {}).get(ident, {}).get(scope, {})}
+        layouts = self.project.read_json('meta_layout.json', {}).get(ident, {})
+        # The UI can address forward as either forward or method:forward.
+        if r['dialect'] == 'pytorch.model' and scope in ('root', 'forward', 'method:forward'):
+            layout = {**layouts.get('root', {}), **layouts.get('forward', {}), **layouts.get('method:forward', {})}
+        else:
+            layout = layouts.get(scope, {})
+        return {**view, 'id': ident, 'revision': revision, 'materialized': r['materialized'] == revision, 'function': r['function'], 'can_undo': bool(self.history.get(ident, {}).get('undo')), 'can_redo': bool(self.history.get(ident, {}).get('redo')), 'layout': layout}
     def edit(self, ident, action, data):
         p=self.project
         p.check_idle()
@@ -126,9 +132,11 @@ class ExtensionManager:
         return self.view(ident, data.get('scope', 'forward'))
 
     def layout(self, ident, scope, element, x, y):
-        self.load(ident)
+        record = self.load(ident)
         x, y = position(x, y)
         values=self.project.read_json('meta_layout.json', {})
+        if record['dialect'] == 'pytorch.model' and scope in ('root', 'forward', 'method:forward'):
+            scope = 'method:forward'
         values.setdefault(ident, {}).setdefault(scope, {})[element]={'x': x, 'y': y}
         self.project.persist('meta_layout.json', values)
 

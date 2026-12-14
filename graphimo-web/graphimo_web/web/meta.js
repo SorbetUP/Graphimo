@@ -1,7 +1,7 @@
 import { icon, routeWireAroundBoxes, sampleWireGeometry, edgePath } from './appearance.js';
 import { request } from './api.js';
 import { byId as $, element as el, ask } from './dom.js';
-import { assignMetaPositions, assignByhandVerticalPositions, inputPortSide, outputPortSide } from './meta_layout.js';
+import { assignByhandVerticalPositions, inputPortSide, outputPortSide } from './meta_layout.js';
 // A MetaBlock layer is read by its family, the way a paper figure is read:
 // linear, convolution, normalization, activation, attention, embedding,
 // regularization, operation, input/output and composed blocks each own a
@@ -255,12 +255,16 @@ let model = null, selected = null, pending = null, owner = null, positions = {},
 const META_TOP_INSET = 60;
 function applyCamera() {
     const world = $('meta-world'), work = $('meta-work'), nodes = $('meta-nodes');
+    world.style.setProperty('--meta-camera-scale', cameraScale);
     world.style.transformOrigin = 'top left';
     world.style.transform = `translate(${cameraX}px, ${cameraY}px) scale(${cameraScale})`;
     const zoomTier = cameraScale < 0.7 ? 'overview' : cameraScale < 1.25 ? 'normal' : 'detail';
+    const tierChanged = work.dataset.zoomTier !== zoomTier;
     work.dataset.zoomTier = zoomTier;
     if (nodes)
         nodes.dataset.zoomTier = zoomTier;
+    if (tierChanged && nodes?.children.length)
+        reflowMetaLayout();
     $('meta-zoom-level').textContent = Math.round(cameraScale * 100) + '%';
     work.style.overflow = 'hidden';
     requestAnimationFrame(redrawEdges);
@@ -682,10 +686,7 @@ function measureCardSizes() {
 }
 function depthPositions(sizes = measureCardSizes()) {
     const key = model.id + ':' + model.scope;
-    const vertical = (model.elements || []).length < 17;
-    const result = vertical
-        ? assignByhandVerticalPositions(model, sizes, model.layout || {})
-        : assignMetaPositions(model, Math.max(320, $('meta-work')?.clientWidth || window.innerWidth), model.layout || {});
+    const result = assignByhandVerticalPositions(model, sizes, model.layout || {});
     lastLayoutMeta = result;
     const work = $('meta-work');
     if (work)
@@ -1718,11 +1719,13 @@ function render(fit = false) {
             if (ev.button !== 0)
                 return;
             head.setPointerCapture(ev.pointerId);
-            gesture = { id: e.id, x: ev.clientX, y: ev.clientY, origin: { ...p }, card };
+            gesture = { id: e.id, x: ev.clientX, y: ev.clientY, origin: { x: parseFloat(card.style.left), y: parseFloat(card.style.top) }, card, moved: false };
         };
         head.onpointermove = ev => {
             if (gesture?.id !== e.id)
                 return;
+            if (!gesture.moved && Math.hypot(ev.clientX - gesture.x, ev.clientY - gesture.y) < 4) return;
+            gesture.moved = true;
             const q = { x: Math.max(0, gesture.origin.x + (ev.clientX - gesture.x) / cameraScale), y: Math.max(0, gesture.origin.y + (ev.clientY - gesture.y) / cameraScale) };
             pos[e.id] = q;
             card.style.left = q.x + 'px';
@@ -1730,7 +1733,9 @@ function render(fit = false) {
             redrawEdges();
         };
         head.onpointerup = () => {
+            const moved = gesture?.id === e.id && gesture.moved;
             gesture = null;
+            if (!moved) return;
             model.layout = { ...(model.layout || {}), [e.id]: { ...pos[e.id] } };
             request('meta/layout', { id: model.id, scope: model.scope, element: e.id, ...pos[e.id] }).catch(err => onChange(err.message, true));
         };
@@ -1743,7 +1748,6 @@ function render(fit = false) {
             redrawEdges();
             renderInspector(right);
             highlightCodeForElement(selected);
-            showMetaDrawer('inspector');
         };
         const topInputs = [], bottomOutputs = [];
         for (let index = 0; index < Math.max(1, e.inputs.length, e.outputs.length); index++) {

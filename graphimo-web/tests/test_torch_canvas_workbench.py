@@ -64,6 +64,8 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             )
             page = browser.new_page(viewport={'width': 1440, 'height': 900})
             errors = []
+            layout_requests = []
+            page.on('request', lambda request: layout_requests.append(request.url) if request.url.endswith('/api/meta/layout') else None)
             page.on('pageerror', lambda error: errors.append(str(error)))
             try:
                 page.goto(url)
@@ -150,6 +152,17 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             expect(page.locator('.meta-layer', has_text='relu')).to_have_count(1)
             expect(code_pane).not_to_have_text(after_param_code)
 
+            # Connect a real newly-created layer using the visible port controls.
+            relu = page.locator('.meta-layer', has_text='relu')
+            source = page.locator('.meta-layer[data-kind="linear"]').first
+            source.locator('.meta-port.out').first.click()
+            expect(source.locator('.meta-port.out.pending').first).to_be_visible()
+            with page.expect_response(lambda response: '/api/meta/edit' in response.url) as edit_response:
+                relu.locator('.meta-port.in').first.click()
+            assert edit_response.value.ok
+            page.locator('#meta-undo').click()
+            expect(relu).to_have_count(1)
+
             # Diagnostic banner sits inside #meta-work below #meta-breadcrumbs and never overlaps #meta-left or #meta-code-pane.
             diag_banner = page.locator('#meta-diagnostics')
             expect(diag_banner).to_be_visible()
@@ -196,6 +209,11 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             page.locator('.meta-layer[data-node-type="composite"]').first.dblclick()
             expect(breadcrumbs.locator('.meta-crumb-link')).to_be_visible()
             expect(breadcrumbs).to_contain_text('group:')
+            assert page.locator('.meta-layer').count() > 16
+            expect(page.locator('#meta-work')).to_have_attribute('data-vertical', 'true')
+            screenshot_dir = os.environ.get('GRAPHIMO_VISUAL_SCREENSHOTS')
+            if screenshot_dir:
+                page.screenshot(path=str(Path(screenshot_dir) / 'byhand-group.png'))
             expect(page.locator('.meta-layer[data-node-type="activation"][data-kind="silu"]').first).to_contain_text('σ · SiLU')
             expect(page.locator('.meta-layer[data-node-type="activation"][data-kind="softmax"]').first).to_contain_text('Softmax')
             expect(page.locator('.meta-layer[data-node-type="op"] .meta-op-glyph').first).to_be_visible()
@@ -215,6 +233,10 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             expect(nodes).to_have_attribute('data-zoom-tier', 'overview')
             expect(linear_card.locator('.port-name').first).to_be_hidden()
             expect(linear_card.locator('.meta-layer-detail')).to_be_hidden()
+            output = linear_card.locator('.meta-port.out').first
+            expect(output).to_be_visible()
+            output.click()
+            expect(linear_card.locator('.meta-port.out.pending').first).to_be_visible()
 
             for _ in range(8):
                 if work.get_attribute('data-zoom-tier') == 'normal':
@@ -231,14 +253,22 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             expect(page.locator('#meta-zoom-level')).to_have_text('140%')
             expect(linear_card.locator('.meta-layer-detail')).to_be_visible()
             expect(linear_card.locator('.meta-layer-detail')).to_contain_text('params')
+            cards = page.locator('.meta-layer').evaluate_all('els => els.map(el => ({x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight}))')
+            for i, a in enumerate(cards):
+                for b in cards[i + 1:]:
+                    assert a['x'] + a['w'] <= b['x'] or b['x'] + b['w'] <= a['x'] or a['y'] + a['h'] <= b['y'] or b['y'] + b['h'] <= a['y'], (a, b)
 
             # 8. Bidirectional Code <-> Diagram highlighting.
+            before_click_layout_requests = len(layout_requests)
             linear_card.click()
+            page.wait_for_timeout(250)
+            assert len(layout_requests) == before_click_layout_requests
             highlighted_lines = code_pane.locator('.meta-code-line.is-highlighted')
             expect(highlighted_lines.first).to_be_attached()
-            page.locator('#meta-inspector').click()
             expect(code_pane).to_be_visible()
             expect(highlighted_lines.first).to_be_visible()
+            if screenshot_dir:
+                page.screenshot(path=str(Path(screenshot_dir) / 'byhand-code-selection.png'))
             highlighted_lines.first.hover()
             expect(page.locator('.meta-layer.is-code-hovered').first).to_be_visible()
             assert linear_card.evaluate('el => el.classList.contains("is-code-hovered")')
@@ -250,6 +280,26 @@ def test_torch_canvas_three_pane_workbench_live_code_and_breadcrumbs(tmp_path):
             expect(page.locator('#meta-code-toggle')).to_have_attribute('aria-expanded', 'true')
             page.locator('#meta-code-toggle').click()
             expect(page.locator('#meta-code-pane')).to_be_hidden()
+
+            # A real drag persists its position across a browser reload.
+            page.set_viewport_size({'width': 1440, 'height': 900})
+            page.locator('#meta-fit').click()
+            head = linear_card.locator('.layer-head')
+            box = head.bounding_box()
+            before_drag = len(layout_requests)
+            page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+            page.mouse.down()
+            page.mouse.move(box['x'] + box['width'] / 2 + 40, box['y'] + box['height'] / 2 + 30, steps=5)
+            with page.expect_response(lambda response: response.url.endswith('/api/meta/layout')) as saved:
+                page.mouse.up()
+            assert saved.value.ok and len(layout_requests) == before_drag + 1
+            saved_position = linear_card.evaluate('el => [el.style.left, el.style.top]')
+            page.reload()
+            meta = page.locator('.node[data-kind="meta"]').first
+            meta.hover()
+            meta.locator('.node-open').click()
+            expect(page.locator('#meta-dialog')).to_be_visible()
+            assert page.locator('.meta-layer[data-node-type="linear"]').first.evaluate('el => [el.style.left, el.style.top]') == saved_position, (saved.value.request.post_data_json, page.locator('.meta-layer[data-node-type="linear"]').first.get_attribute('data-element'))
             assert errors == []
             browser.close()
     finally:
