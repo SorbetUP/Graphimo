@@ -93,7 +93,8 @@ def test_minimap_and_grid_snap(tmp_path):
             assert _no_overlap(rects['minimap'], rects['dock']), rects
 
             # Open Logs drawer and verify #minimap shifts left and does not overlap .drawer, #logs-btn, or .dock.
-            page.locator('#logs-btn').click()
+            page.locator('#more-btn').click()
+            page.locator('#run-logs').click()
             expect(page.locator('#logs')).to_be_visible()
             rects_drawer = page.evaluate("""() => ({
                 minimap: document.querySelector('#minimap').getBoundingClientRect(),
@@ -148,7 +149,8 @@ def test_minimap_and_grid_snap(tmp_path):
             )
             assert (pos_free['x'] % 30 != 0) or (pos_free['y'] % 30 != 0), pos_free
 
-            page.locator('#logs-btn').click()
+            page.locator('#more-btn').click()
+            page.locator('#run-logs').click()
             for width in (747, 651):
                 page.set_viewport_size({'width': width, 'height': 822})
                 expect(page.locator('#logs')).to_be_visible()

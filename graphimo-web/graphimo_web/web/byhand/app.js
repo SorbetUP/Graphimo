@@ -1,0 +1,535 @@
+(function () {
+  'use strict';
+
+  const MODEL = window.BYHAND_MODEL;
+  const CODE = window.BYHAND_CODE;
+  const BLOCKS = MODEL.blocks;
+  const LADDER = [25, 33, 50, 67, 80, 100, 125, 150, 200];
+  const PAD = 13.8;
+  const BASE_KEY = BLOCKS.map(() => '0').join('');
+
+  const params = new URLSearchParams(location.search);
+  const stacked = params.get('stack') === '1';
+
+  function backendKey() {
+    const code = params.get('code');
+    if (!code) return null;
+    if (code === 'pytorch') {
+      if (params.get('flavor') === 'hf') return 'pytorch-hf';
+      if (params.get('einsum') === 'no') return 'pytorch-plain';
+      return 'pytorch';
+    }
+    if (code === 'jax') return 'jax';
+    if (code === 'mlx') return 'mlx';
+    return null;
+  }
+
+  const view = {
+    open: new Set(),
+    scale: null,
+    baseLeft: null,
+    panX: 0,
+    panY: 0,
+    selected: null,
+    paper: false,
+    heads: true,
+    backend: backendKey(),
+    sizes: (params.get('sizes') || '').split(',').map(Number).filter(n => n > 0),
+  };
+
+  const root = document.getElementById('root');
+  const q = sel => root.querySelector(sel);
+  const qa = sel => [...root.querySelectorAll(sel)];
+  const stateKey = () => BLOCKS.map(b => (view.open.has(b) ? '1' : '0')).join('');
+  const state = () => MODEL.states[stateKey()] || MODEL.states[BASE_KEY];
+  const backend = () => (view.backend ? CODE.backends[view.backend] : null);
+
+  function el(tag, attrs, html) {
+    const node = document.createElement(tag);
+    if (attrs) for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (html != null) node.innerHTML = html;
+    return node;
+  }
+
+  // ---------- shell ----------
+
+  function build() {
+    root.textContent = '';
+    const shell = el('div', { class: 'shell bh', 'data-density': 'comfort' });
+    if (view.heads) shell.classList.add('bh-heads-on');
+    const alone = el('div', { class: 'diagram-alone' });
+    const bh = el('div', { class: 'bh byhand' });
+    const main = el('main');
+    const split = el('div', { class: stacked ? 'split column' : 'split row' });
+
+    const panes = [];
+    if (view.backend) {
+      panes.push(diagramPane());
+      panes.push(codePane(view.backend));
+    } else {
+      panes.push(diagramPane());
+    }
+
+    panes.forEach((pane, i) => {
+      const part = el('div', { class: 'part' });
+      const share = view.sizes[i] || 1 / panes.length;
+      part.style.flex = share + ' 1 0px';
+      part.appendChild(pane);
+      split.appendChild(part);
+      if (i < panes.length - 1) split.appendChild(divider());
+    });
+
+    main.appendChild(split);
+    bh.appendChild(main);
+    alone.appendChild(bh);
+    shell.appendChild(alone);
+    root.appendChild(shell);
+  }
+
+  function divider() {
+    const d = el('div', { class: 'divider', role: 'separator', tabindex: '0', 'aria-orientation': 'vertical', 'aria-valuenow': '50' });
+    d.addEventListener('pointerdown', startDivider);
+    d.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const parts = qa('.split > .part');
+      if (parts.length < 2) return;
+      const delta = e.key === 'ArrowLeft' ? -0.02 : 0.02;
+      splitTo(Math.max(0.15, Math.min(0.85, (parseFloat(parts[0].style.flex) || 0.5) + delta)), true);
+    });
+    return d;
+  }
+
+  function splitTo(ratio, commit) {
+    const parts = qa('.split > .part');
+    parts.forEach((p, i) => { p.style.flex = (i === 0 ? ratio : 1 - ratio) + ' 1 0px'; });
+    layout();
+    if (commit) {
+      const url = new URL(location.href);
+      url.searchParams.set('sizes', [ratio, 1 - ratio].map(n => n.toFixed(2)).join(','));
+      history.replaceState(null, '', url);
+    }
+  }
+
+  function startDivider(e) {
+    e.preventDefault();
+    const rect = q('.split').getBoundingClientRect();
+    const ratioAt = x => Math.max(0.15, Math.min(0.85, (x - rect.left) / rect.width));
+    const move = ev => splitTo(ratioAt(ev.clientX), false);
+    const up = ev => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      splitTo(ratioAt(ev.clientX), true);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  // ---------- panes ----------
+
+  function diagramPane() {
+    const section = el('section', { class: 'slot', 'aria-label': 'Diagram', 'data-pane': '0' });
+    section.append(el('div', { class: 'pane-head' }, '<span class="which fixed">Diagram' + CODE.heads.diagram + '</span>'));
+
+    const diagram = el('div', { class: 'bh-diagram' });
+    const bar = el('div', { class: 'bar' });
+    const zoom = el('span', { class: 'zoom', role: 'group', 'aria-label': 'Zoom' });
+    const out = el('button', { type: 'button', 'aria-label': 'Zoom out', title: 'Zoom out (−)' }, '−');
+    const pct = el('button', { type: 'button', class: 'pct', title: 'Fit to the panel (0)' }, '100%');
+    const inn = el('button', { type: 'button', 'aria-label': 'Zoom in', title: 'Zoom in (+)' }, '+');
+    out.addEventListener('click', () => zoomStep(-1));
+    inn.addEventListener('click', () => zoomStep(1));
+    pct.addEventListener('click', fit);
+    zoom.append(out, pct, inn);
+
+    const more = el('span', { class: 'more' });
+    const dots = el('button', { type: 'button', class: 'dots', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': 'More options', title: 'More options' }, '⋮');
+    const menu = el('div', { class: 'menu', role: 'menu', 'aria-label': 'Diagram options', hidden: '' });
+    const paperItem = menuItem('Paper direction (bottom up)', 'Draw the input at the bottom and the output at the top, as the papers do', view.paper, () => {
+      view.paper = !view.paper;
+      paint(paperItem, view.paper);
+      applyPaper();
+      updateHint();
+    });
+    const headsItem = menuItem('Heads', null, view.heads, () => {
+      view.heads = !view.heads;
+      q('.shell').classList.toggle('bh-heads-on', view.heads);
+      paint(headsItem, view.heads);
+    });
+    menu.append(paperItem, headsItem);
+    dots.addEventListener('click', e => {
+      e.stopPropagation();
+      const open = menu.hasAttribute('hidden');
+      menu.toggleAttribute('hidden', !open);
+      dots.setAttribute('aria-expanded', String(open));
+    });
+    document.addEventListener('click', () => {
+      menu.setAttribute('hidden', '');
+      dots.setAttribute('aria-expanded', 'false');
+    });
+    more.append(dots, menu);
+    bar.append(zoom, more);
+
+    const canvas = el('div', { class: 'canvas', tabindex: '-1' });
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'bl-drawing scheme-classic');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', MODEL.label);
+    canvas.appendChild(svg);
+    const hint = el('span', { class: 'open-hint', 'aria-hidden': 'true', hidden: '' });
+    diagram.append(bar, canvas, hint);
+    section.append(diagram);
+
+    section._canvas = canvas;
+    section._svg = svg;
+    section._hint = hint;
+    section._pct = pct;
+    bindCanvas(section);
+    return section;
+  }
+
+  function menuItem(label, title, checked, onClick) {
+    const b = el('button', { type: 'button', role: 'menuitemcheckbox', 'aria-checked': String(checked) });
+    if (title) { b.title = title; b.setAttribute('tabindex', '-1'); }
+    b.innerHTML = '<span class="tick" aria-hidden="true">' + (checked ? '✓' : '') + '</span>' + label;
+    b.addEventListener('click', e => { e.stopPropagation(); onClick(); });
+    return b;
+  }
+
+  function paint(button, checked) {
+    button.setAttribute('aria-checked', String(checked));
+    button.querySelector('.tick').textContent = checked ? '✓' : '';
+  }
+
+  function codePane(key) {
+    const b = CODE.backends[key];
+    const section = el('section', { class: 'slot', 'aria-label': b.title, 'data-pane': '1' });
+    section.append(el('div', { class: 'pane-head' }, b.head));
+    section.append(el('div', { class: 'bh-code-host' }, b.html));
+    return section;
+  }
+
+  // ---------- diagram render ----------
+
+  function render() {
+    const section = q('section[aria-label="Diagram"]');
+    if (!section) return;
+    const st = state();
+    const svg = section._svg;
+    svg.setAttribute('viewBox', st.vb);
+    svg.setAttribute('width', st.w);
+    svg.setAttribute('height', st.h);
+    svg.innerHTML = st.svg;
+    view.scale = null;
+    view.baseLeft = null;
+    view.panX = 0;
+    view.panY = 0;
+    applyPaper();
+    layout();
+    if (view.selected) {
+      qa('.lit').forEach(n => n.classList.remove('lit'));
+      qa('[data-id="' + view.selected + '"]').forEach(n => {
+        if (n.matches('g.node, g.group, g.group-title')) n.classList.add('lit');
+      });
+    }
+    updateHint();
+    syncCode();
+  }
+
+  function applyPaper() {
+    const svg = q('svg.bl-drawing');
+    if (!svg || !view.paper) return;
+    const st = state();
+    const NS = 'http://www.w3.org/2000/svg';
+    const wrap = document.createElementNS(NS, 'g');
+    wrap.setAttribute('transform', 'translate(0,' + st.h + ') scale(1,-1)');
+    while (svg.firstChild) wrap.appendChild(svg.firstChild);
+    svg.appendChild(wrap);
+
+    // Mirror the drawing, then flip every positioned piece back so its own
+    // contents keep their order and orientation. Bare glyphs mirror whole.
+    const handled = new Set();
+    for (const node of wrap.querySelectorAll('[style*="transform: translate"]')) {
+      const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(node.style.transform || '');
+      if (!m) continue;
+      if (/\bbare-/.test(node.getAttribute('class') || '')) {
+        node.querySelectorAll('text[y]').forEach(t => {
+          t.setAttribute('transform', 'scale(1,-1)');
+          handled.add(t);
+        });
+        continue;
+      }
+      node.style.transform = '';
+      node.style.transformOrigin = '';
+      node.setAttribute('transform', 'translate(' + m[1] + ',' + m[2] + ') scale(1,-1)');
+      node.dataset.flipped = '1';
+      node.querySelectorAll('text').forEach(t => handled.add(t));
+    }
+    for (const text of wrap.querySelectorAll('text[y]')) {
+      if (handled.has(text) || text.hasAttribute('transform') || text.closest('[data-flipped]')) continue;
+      const y = parseFloat(text.getAttribute('y')) || 0;
+      if (y) text.setAttribute('transform', 'translate(0,' + y + ') scale(1,-1)');
+    }
+  }
+
+  function layout() {
+    const section = q('section[aria-label="Diagram"]');
+    if (!section) return;
+    const st = state();
+    const canvas = section._canvas;
+    const svg = section._svg;
+    const availW = canvas.clientWidth - PAD * 2;
+    const availH = canvas.clientHeight - PAD * 2;
+    if (view.scale == null) {
+      view.scale = Math.max(0.03, Math.min(availW / st.w, availH / st.h));
+    }
+    const width = st.w * view.scale;
+    if (view.baseLeft == null) {
+      view.baseLeft = Math.max(PAD, Math.floor((canvas.clientWidth - width) / 2));
+    }
+    svg.style.width = width + 'px';
+    svg.style.maxWidth = 'none';
+    canvas.style.paddingLeft = view.baseLeft + view.panX + 'px';
+    canvas.style.paddingTop = PAD + view.panY + 'px';
+    section._pct.textContent = Math.round(view.scale * 100) + '%';
+  }
+
+  function fit() {
+    view.scale = null;
+    view.baseLeft = null;
+    view.panX = 0;
+    view.panY = 0;
+    layout();
+    updateHint();
+  }
+
+  function zoomStep(dir) {
+    const cur = (view.scale || 1) * 100;
+    const next = dir > 0 ? LADDER.find(v => v > cur + 0.5) : [...LADDER].reverse().find(v => v < cur - 0.5);
+    if (!next) return;
+    view.scale = next / 100;
+    layout();
+    updateHint();
+  }
+
+  // ---------- interactions ----------
+
+  function bindCanvas(section) {
+    const canvas = section._canvas;
+    canvas.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const baseX = view.panX;
+      const baseY = view.panY;
+      let moved = false;
+      const move = ev => {
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (!moved && Math.abs(dx) + Math.abs(dy) > 3) {
+          moved = true;
+          canvas.classList.add('panning');
+        }
+        if (!moved) return;
+        view.panX = baseX + dx;
+        view.panY = baseY + dy;
+        layout();
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        canvas.classList.remove('panning');
+        if (!moved && !panOnly) {
+          const node = e.target.closest('g.node[data-id], g.group-title[data-id], g.group[data-id]');
+          select(node ? node.dataset.id : null);
+        }
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', up);
+    });
+
+    canvas.addEventListener('wheel', e => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      zoomStep(e.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
+
+    canvas.addEventListener('dblclick', e => {
+      if (panOnly) return;
+      const node = e.target.closest('g.node[data-id]');
+      if (node && BLOCKS.includes(node.dataset.id)) {
+        select(node.dataset.id);
+        toggle();
+      }
+    });
+  }
+
+  // Only expose navigation to the embedding Graphimo canvas.
+  const undo = [], redo = [];
+  let panOnly = false;
+  function snapshot() { return {open: [...view.open], selected: view.selected}; }
+  function notify() {
+    window.dispatchEvent(new CustomEvent('model-navigation'));
+  }
+  function remember() {
+    undo.push(snapshot());
+    if (undo.length > 100) undo.shift();
+    redo.length = 0;
+    notify();
+  }
+  function navigate(from, to) {
+    if (!from.length) return;
+    to.push(snapshot());
+    const previous = from.pop();
+    view.open = new Set(previous.open);
+    view.selected = previous.selected;
+    render();
+    notify();
+  }
+  window.architecture = {
+    fit, previous: () => navigate(undo, redo), next: () => navigate(redo, undo),
+    get canUndo() { return undo.length > 0; },
+    get canRedo() { return redo.length > 0; },
+    pan(value) { panOnly = value; q('section[aria-label="Diagram"]')._canvas.style.cursor = value ? 'grab' : ''; },
+    reset() { remember(); view.open.clear(); view.selected = null; render(); },
+  };
+
+  function select(id) {
+    if (id !== view.selected) remember();
+    view.selected = id;
+    qa('.lit').forEach(n => n.classList.remove('lit'));
+    if (id) {
+      qa('[data-id="' + id + '"]').forEach(n => {
+        if (n.matches('g.node, g.group, g.group-title')) n.classList.add('lit');
+      });
+    }
+    updateHint();
+    syncCode();
+  }
+
+  function updateHint() {
+    const section = q('section[aria-label="Diagram"]');
+    if (!section) return;
+    const hint = section._hint;
+    const id = view.selected;
+    if (!id || !BLOCKS.includes(id)) {
+      hint.setAttribute('hidden', '');
+      return;
+    }
+    const target = q('g.group-title[data-id="' + id + '"], g.node[data-id="' + id + '"]');
+    if (!target) {
+      hint.setAttribute('hidden', '');
+      return;
+    }
+    const diagram = section.querySelector('.bh-diagram').getBoundingClientRect();
+    const rect = target.getBoundingClientRect();
+    hint.innerHTML = '<kbd>↵ Enter</kbd> to ' + (view.open.has(id) ? 'close' : 'open');
+    hint.removeAttribute('hidden');
+    hint.style.left = rect.right - diagram.left + 6 + 'px';
+    hint.style.top = rect.top - diagram.top + rect.height / 2 - 9.5 + 'px';
+  }
+
+  function toggle() {
+    const id = view.selected;
+    if (!id || !BLOCKS.includes(id)) return;
+    remember();
+    if (view.open.has(id)) view.open.delete(id);
+    else view.open.add(id);
+    render();
+  }
+
+  // ---------- code sync ----------
+
+  function syncCode() {
+    const b = backend();
+    if (!b) return;
+    const code = q('.bh-code .code');
+    if (!code) return;
+    code.querySelectorAll('div.sel').forEach(d => d.classList.remove('sel'));
+    const lines = (b.map && b.map[view.selected]) || [];
+    if (!lines.length) return;
+    let last = null;
+    for (const i of lines) {
+      const line = code.querySelector('div[data-i="' + i + '"]');
+      if (!line) continue;
+      line.classList.add('sel');
+      last = line;
+    }
+    if (last) {
+      const target = last.offsetTop + last.offsetHeight / 2 - code.clientHeight / 2;
+      code.scrollTop = Math.max(0, Math.min(target, code.scrollHeight - code.clientHeight));
+    }
+  }
+
+  function bindCodeHover() {
+    const b = backend();
+    if (!b) return;
+    const reverse = {};
+    for (const [id, lines] of Object.entries(b.map || {})) {
+      for (const i of lines) (reverse[i] = reverse[i] || []).push(id);
+    }
+    qa('.bh-code .code div[data-i]').forEach(line => {
+      const ids = reverse[+line.dataset.i];
+      if (!ids) return;
+      const nodes = () => ids.flatMap(id => qa('g.node[data-id="' + id + '"], g.group-title[data-id="' + id + '"]'));
+      line.addEventListener('mouseenter', () => {
+        line.classList.add('hot');
+        nodes().forEach(n => n.classList.add('hot'));
+      });
+      line.addEventListener('mouseleave', () => {
+        line.classList.remove('hot');
+        nodes().forEach(n => n.classList.remove('hot'));
+      });
+    });
+  }
+
+  // ---------- keyboard ----------
+
+  document.addEventListener('keydown', e => {
+    if (e.target.matches('input, textarea')) return;
+    switch (e.key) {
+      case 'Enter':
+        if (view.selected && BLOCKS.includes(view.selected)) {
+          e.preventDefault();
+          toggle();
+        }
+        break;
+      case '+': case '=':
+        e.preventDefault();
+        zoomStep(1);
+        break;
+      case '-': case '_':
+        e.preventDefault();
+        zoomStep(-1);
+        break;
+      case '0':
+        e.preventDefault();
+        fit();
+        break;
+      case 'Escape':
+        select(null);
+        break;
+      case 'ArrowLeft': case 'ArrowRight': case 'ArrowUp': case 'ArrowDown':
+        if (q('.canvas')) {
+          e.preventDefault();
+          if (e.key === 'ArrowLeft') view.panX -= 40;
+          if (e.key === 'ArrowRight') view.panX += 40;
+          if (e.key === 'ArrowUp') view.panY -= 40;
+          if (e.key === 'ArrowDown') view.panY += 40;
+          layout();
+          updateHint();
+        }
+        break;
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    view.baseLeft = null;
+    layout();
+    updateHint();
+  });
+
+  build();
+  render();
+  bindCodeHover();
+})();

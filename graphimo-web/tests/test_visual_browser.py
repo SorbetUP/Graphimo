@@ -289,8 +289,8 @@ def test_visual_browser(tmp_path):
             page.locator('#collapse-library').click()
             assert page.locator('#zoom-label').inner_text() == zoom_before_drawer
             assert page.evaluate("Object.entries(localStorage).filter(([key]) => key.startsWith('graphimo-viewport:')).sort()") == viewport_before_drawer
-            page.locator('#add-tool').click()
-            page.locator('[data-category="artifacts"]').click()
+            page.locator('#more-btn').click()
+            page.locator('#artifacts-action').click()
             expect(page.locator('.artifact-record')).to_contain_text('dataset')
             expect(page.locator('.artifact-record')).to_contain_text('1.5 KiB')
             expect(page.locator('.artifact-record .artifact-id')).to_have_text('a' * 12 + '…' + 'a' * 8)
@@ -307,7 +307,8 @@ def test_visual_browser(tmp_path):
             page.locator('#result-close').click()
             page.locator('#collapse-library').click()
             assert page.locator('#zoom-label').inner_text() == zoom_before_drawer
-            page.locator('#logs-btn').click()
+            page.locator('#more-btn').click()
+            page.locator('#run-logs').click()
             expect(page.locator('#logs')).to_be_visible()
             page.wait_for_function("value => document.querySelector('#zoom-label').textContent !== value", arg=zoom_before_drawer)
             assert int(page.locator('#zoom-label').inner_text().removesuffix('%')) < int(zoom_before_drawer.removesuffix('%'))
@@ -468,7 +469,8 @@ def test_logs_show_helpful_empty_state(tmp_path):
                 if 'ERR_BLOCKED_BY_ADMINISTRATOR' in str(exc):
                     pytest.skip('Browser environment policy blocks offline navigation too.')
                 raise
-            page.locator('#logs-btn').click()
-            expect(page.locator('#log-text')).to_have_text('No runs yet. Run a block or the graph to see execution logs here.')
+            page.locator('#more-btn').click()
+            page.locator('#run-logs').click()
+            expect(page.locator('#log-text')).to_have_text('No runs yet. Run a block to see its output here.')
         finally:
             browser.close()

@@ -1,3 +1,4 @@
+import {openTerminal, endTerminal} from './terminal.js';
 import { initialize, request, download } from './api.js';
 import { renderMime, renderTable } from './renderers.js';
 import { syncCustomWidgets, standardWidgets } from './custom-widgets.js';
@@ -36,18 +37,14 @@ function showDrawer(name) {
     drawer = name;
     if (name) document.body.dataset.drawer = name;
     else delete document.body.dataset.drawer;
-    for (const id of ['library', 'inspector', 'logs'])
+    for (const id of ['library', 'inspector', 'logs', 'terminal'])
         $(id).classList.toggle('hidden', id !== name);
     // The dock's Add block button owns the library drawer, so it says whether
     // that drawer is open.
     $('add-tool').setAttribute('aria-expanded', String(name === 'library'));
-    for (const id of ['panel-tab-code', 'logs-tab-code']) {
-        const tab = $(id);
-        tab?.setAttribute('aria-pressed', String(name === 'inspector'));
-        if (tab) tab.disabled = !codeTarget;
-    }
-    for (const id of ['panel-tab-logs', 'logs-tab-logs'])
-        $(id)?.setAttribute('aria-pressed', String(name === 'logs'));
+    if (name === 'terminal') openTerminal();
+
+    $('logs-btn').setAttribute('aria-expanded', String(name === 'terminal'));
     // Every right drawer has the same width: switching between them keeps the
     // camera still, and only entering or leaving one refits the cards.
     if (name && !previousDrawer) {
@@ -74,6 +71,7 @@ function showDrawer(name) {
 }
 
 function setTool(value) {
+    architecture()?.pan(value === 'pan');
     tool = value;
     canvas.dataset.tool = value;
     for (const name of ['select', 'pan'])
@@ -82,10 +80,13 @@ function setTool(value) {
 
 function setCategory(value) {
     category = value;
+    $('library').querySelector('.panel-heading strong').textContent = value === 'artifacts' ? 'Artifacts' : 'Library';
+    $('library').querySelector('.library-tabs').classList.toggle('hidden', value === 'artifacts');
+    $('search').placeholder = value === 'artifacts' ? 'Search artifacts…' : 'Search blocks…';
     document.querySelectorAll('[data-category]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.category === value)));
     $('palette').classList.toggle('hidden', value !== 'all');
     $('components').classList.toggle('hidden', value === 'all');
-    $('new-function').classList.toggle('hidden', value !== 'nodes');
+    $('new-function').classList.toggle('hidden', value !== 'all');
     $('new-group').classList.toggle('hidden', value !== 'presets');
     renderLibrary();
 }
@@ -506,6 +507,64 @@ function inlineInput(n, p) {
     i.onclick = e => e.stopPropagation();
     return i;
 }
+let openingModel = 0, graphTool = 'select';
+function inModel() { return document.body.classList.contains('in-model'); }
+function architecture() { return inModel() ? $('byhand').contentWindow?.architecture : null; }
+function syncHistory() {
+    $('undo').disabled = inModel() ? !architecture()?.canUndo : state.busy || !state.can_undo;
+    $('redo').disabled = inModel() ? !architecture()?.canRedo : state.busy || !state.can_redo;
+}
+async function createArchitecture() {
+    const point = palettePoint();
+    const result = await action('meta/create', {dialect: 'byhand.pytorch', name:'Qwen4', parent:currentScope()?.path, ...point});
+    select(result.instance);
+    const node = state.instances.find(n => n.id === result.instance);
+    if (node) await openInterior(node);
+}
+async function openInterior(n) {
+    if (n.definition.kind === 'group') return openNested(n);
+    if (n.definition.kind !== 'meta') return openBlockCode(n.id);
+    const generation = ++openingModel;
+    try {
+        const view = await request('meta/view', {id:n.definition.scope});
+        if (generation !== openingModel || !state.instances.some(item => item.id === n.id)) return;
+        if (view.viewer !== 'byhand.pytorch') throw Error('This architecture viewer is unavailable.');
+        showDrawer(null);
+        showMenu(false);
+        graphTool = tool;
+        setTool('select');
+        document.body.classList.add('in-model');
+        $('architecture').classList.remove('hidden');
+        const frame = $('byhand');
+        frame.onload = () => {
+            if (!inModel()) return;
+            frame.contentWindow.addEventListener('model-navigation', syncHistory);
+            frame.contentWindow.addEventListener('pointerdown', () => showMenu(false));
+            syncHistory();
+        };
+        frame.src = '/assets/byhand/index.html?code=pytorch&einsum=no&fit=open&sizes=0.50%2C0.50';
+        syncHistory();
+    } catch (error) { toast(error.message, true); }
+}
+function exitArchitecture() {
+    openingModel++;
+    showMenu(false);
+    showDrawer(null);
+    document.body.classList.remove('in-model');
+    $('architecture').classList.add('hidden');
+    $('byhand').onload = null;
+    $('byhand').removeAttribute('src');
+    setTool(graphTool);
+    transform();
+    requestAnimationFrame(drawEdges);
+    syncHistory();
+}
+$('model-back').onclick = $('model-exit').onclick = exitArchitecture;
+$('model-fit').onclick = () => architecture()?.fit();
+$('model-reset').onclick = () => architecture()?.reset();
+$('model-logs').onclick = () => showDrawer(drawer === 'logs' ? null : 'logs');
+$('model-menu').onclick = () => showMenu(false);
+
 async function openNested(n) {
     if (n.definition.kind !== 'group')
         return;
@@ -775,6 +834,10 @@ function renderNodes() {
         const title = el('strong', '', displayFunctionName(n.function));
         title.title = n.function;
         heading.append(title);
+        if (d.kind === 'meta') {
+            title.textContent = displayFunctionName(n.function).replace(/^build_/, '');
+            heading.append(el('small', 'meta-caption', 'Architecture · MetaBlock'));
+        }
         // What the last rerun changed, and what it cost. Absent until a block has a
         // run with a fingerprint: "not run yet" must not read as "nothing changed".
         if (r.iteration?.caption) {
@@ -809,13 +872,13 @@ function renderNodes() {
             e.stopPropagation();
             safeAction('run', { id: n.id, parallel });
         });
-        if (d.kind === 'group') {
+        if (d.kind === 'meta' || d.kind === 'group') {
             const openLabel = 'Open ' + d.kind;
             const open = iconButton(el('button', 'node-open'), 'arrow', openLabel);
             open.title = openLabel;
             open.onclick = e => {
                 e.stopPropagation();
-                openNested(n);
+                openInterior(n);
             };
             quick.append(open);
         }
@@ -860,7 +923,7 @@ function renderNodes() {
         });
         card.addEventListener('dblclick', e => {
             if (!e.target.closest('.node-header')) return;
-            if (d.kind === 'group') openNested(n);
+            if (d.kind === 'group' || d.kind === 'meta') openInterior(n);
             else openBlockCode(n.id);
         });
         const body = el('div', 'node-body');
@@ -1032,17 +1095,12 @@ function renderNodes() {
 }
 function updateGroupSelectionControl() {
     const control = $('group-selection');
-    const hint = $('group-selection-hint');
+
     const nested = Boolean(currentScope());
     const enough = selectedIds.size >= 2;
     const busy = Boolean(state?.busy);
     control.disabled = !enough || nested || busy;
-    hint.textContent = busy
-        ? 'Wait for the current run to finish.'
-        : nested
-            ? 'Return to the root graph to create a Group from a selection.'
-            : 'Select at least two blocks first.';
-    hint.classList.toggle('hidden', enough && !nested && !busy);
+    control.hidden = control.disabled;
 }
 function select(id, render = true, additive = false) {
     if (additive) {
@@ -1344,7 +1402,7 @@ function renderLibrary() {
     list.replaceChildren();
     if (category === 'artifacts') {
         if (!artifactLoaded && !artifactLoading) void loadArtifactPage();
-        list.append(el('div', 'artifact-section-title', 'Artifacts'));
+
         const refreshArtifacts = button(artifactLoading ? 'Loading…' : 'Refresh artifacts', () => loadArtifactPage(false), artifactLoading, 'artifact-refresh');
         list.append(refreshArtifacts);
         const matchingArtifacts = artifactItems.filter(item => `${item.artifact_id} ${item.kind}`.toLowerCase().includes(q));
@@ -1500,8 +1558,7 @@ function showRunState() {
 // its family and its description; the keyboard alone selects and places. Only
 // the types the engine can really create are offered here: a node of the graph,
 // a widget control or a group.
-const PALETTE_RECENT_KEY = 'graphimo-palette-recent';
-const PALETTE_RECENT_MAX = 6;
+let addons = [];
 const PALETTE_FAMILIES = { function: 'Function', control: 'Control', group: 'Group', metablock: 'MetaBlock' };
 const PALETTE_CONTROLS = {
     Slider: ['w.FloatSlider(value=0.5, min=0, max=1)', 'Float slider 0–1, returns the live value.'],
@@ -1513,31 +1570,14 @@ const PALETTE_CONTROLS = {
     'Run Trigger': ['w.Button(description="Run", button_style="primary")', 'Button that triggers a run.'],
 };
 const PALETTE_SECTIONS = [
+    { id: 'control', title: 'Controls', hint: '' },
     { id: 'function', title: 'Functions', hint: 'No graph function yet.' },
-    { id: 'control', title: 'Controls', hint: 'No widget control available.' },
-    { id: 'group', title: 'Groups', hint: 'No group yet · select two blocks, then More ▸ Create Group from selection.' },
+    { id: 'metablock', title: 'MetaBlocks', hint: '' },
+    { id: 'group', title: 'Groups', hint: 'Right-click two selected blocks to group them.' },
 ];
 let paletteActive = 0, paletteVisible = [];
 const paletteCollapsed = new Set();
 
-function paletteRecentKeys() {
-    try {
-        const stored = JSON.parse(localStorage.getItem(PALETTE_RECENT_KEY) || '[]');
-        return Array.isArray(stored) ? stored.filter(key => typeof key === 'string').slice(0, PALETTE_RECENT_MAX) : [];
-    }
-    catch {
-        return [];
-    }
-}
-function paletteRemember(entry) {
-    const keys = [entry.key, ...paletteRecentKeys().filter(key => key !== entry.key)].slice(0, PALETTE_RECENT_MAX);
-    try {
-        localStorage.setItem(PALETTE_RECENT_KEY, JSON.stringify(keys));
-    }
-    catch {
-        // Storage may be disabled; the palette still works for this session.
-    }
-}
 function paletteDocLine(source) {
     // The definition source travels with the state, so a docstring is readable
     // here without touching the engine.
@@ -1566,13 +1606,23 @@ function paletteDescription(d, family) {
     return `${PALETTE_FAMILIES[family]} block · ${ports}`;
 }
 function palettePoint() {
-    // The palette is closed before placing, so the canvas centre is free; step
-    // away from an existing block instead of dropping the new one on top of it.
-    const point = local(innerWidth / 2, innerHeight / 2);
-    const taken = Object.values(positions).filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y));
-    for (let step = 0; step < 24 && taken.some(p => Math.abs(p.x - point.x) < 40 && Math.abs(p.y - point.y) < 40); step++)
-        Object.assign(point, { x: point.x + 32, y: point.y + 32 });
-    return point;
+    const center = local(innerWidth / 2, innerHeight / 2);
+    const origin = { x: center.x - CARD_WIDTH / 2, y: center.y - 75 };
+    const occupied = [...nodes.children].map(card => ({
+        x: card.offsetLeft, y: card.offsetTop, w: card.offsetWidth, h: card.offsetHeight,
+    }));
+    const gap = 30;
+    const clampToGrid = value => grid ? Math.round(value / GRID_STEP) * GRID_STEP : value;
+    const candidates = [origin];
+    for (const box of occupied) {
+        candidates.push({x:box.x, y:box.y + box.h + gap}, {x:box.x, y:box.y - 150 - gap},
+            {x:box.x + box.w + gap, y:box.y}, {x:box.x - CARD_WIDTH - gap, y:box.y});
+    }
+    const distance = p => Math.hypot(p.x - origin.x, p.y - origin.y);
+    return candidates.sort((a,b) => distance(a) - distance(b))
+        .map(p => ({x:clampToGrid(p.x), y:clampToGrid(p.y)}))
+        .find(p => occupied.every(box => p.x >= box.x + box.w + 12 || p.x + CARD_WIDTH + 12 <= box.x
+            || p.y >= box.y + box.h + 12 || p.y + 162 <= box.y));
 }
 async function palettePlaceDefinition(d) {
     const p = palettePoint();
@@ -1582,7 +1632,8 @@ async function palettePlaceDefinition(d) {
 function paletteEntries() {
     const entries = [];
     for (const d of state?.definitions || []) {
-        const family = d.kind === 'group' ? 'group' : d.kind === 'meta' ? 'metablock' : isControl(d) ? 'control' : 'function';
+        if (d.kind === 'meta') continue;
+        const family = d.kind === 'group' ? 'group' : isControl(d) ? 'control' : 'function';
         entries.push({
             key: `${family}:${d.name}`,
             family,
@@ -1592,36 +1643,24 @@ function paletteEntries() {
             place: () => palettePlaceDefinition(d),
         });
     }
-    for (const [label, [expression, description]] of Object.entries(PALETTE_CONTROLS)) {
-        entries.push({
-            key: `control-preset:${label}`,
-            family: 'control',
-            name: label,
-            signature: '() → ipywidgets',
-            description,
-            place: () => placeControl(label, expression),
-        });
+    if ($('search').value.trim()) for (const [label, [expression, description]] of Object.entries(PALETTE_CONTROLS)) {
+        entries.push({key: 'control:' + label, family:'control', name:label, signature:'', description, place:() => placeControl(label, expression)});
     }
+    if (addons.some(a => a.id === 'byhand.pytorch')) entries.push({
+        key: 'byhand.pytorch', family: 'metablock', name: 'PyTorch · ByHand',
+        signature: 'Qwen4-35B-A3B', description: 'Explore architecture and code', place: createArchitecture,
+    });
     return entries;
 }
 function paletteSections(query) {
     const q = query.trim().toLowerCase();
-    const entries = paletteEntries();
+    const entries = paletteEntries().filter(e => q || e.family !== 'control');
     const matches = entry => !q || `${entry.name} ${PALETTE_FAMILIES[entry.family]} ${entry.signature} ${entry.description}`.toLowerCase().includes(q);
     const sections = PALETTE_SECTIONS.map(section => ({
         ...section,
         entries: entries.filter(entry => entry.family === section.id && matches(entry)),
-    })).filter(section => !q || section.entries.length);
-    if (!q) {
-        const byKey = new Map(entries.map(entry => [entry.key, entry]));
-        sections.unshift({
-            id: 'recent',
-            title: 'Recently used',
-            hint: 'Blocks you place show up here.',
-            entries: paletteRecentKeys().map(key => byKey.get(key)).filter(Boolean),
-        });
-    }
-    return sections;
+    }));
+    return sections.filter(s => s.entries.length);
 }
 function paletteCard(entry, indexable, showFamily) {
     const card = el('button', 'palette-card');
@@ -1646,7 +1685,6 @@ function paletteCard(entry, indexable, showFamily) {
         });
     }
     card.addEventListener('click', () => {
-        paletteRemember(entry);
         closePalette();
         Promise.resolve(entry.place()).catch(() => {
             // action() already reports the service error to the user.
@@ -1723,7 +1761,6 @@ function paletteActivate() {
     const entry = paletteVisible[paletteActive];
     if (!entry)
         return;
-    paletteRemember(entry);
     closePalette();
     Promise.resolve(entry.place()).catch(() => {
         // action() already reports the service error to the user.
@@ -1777,15 +1814,12 @@ async function refresh(force = false) {
             initialFitPending = !restoreViewport(viewportKey);
         }
         $('project-name').textContent = state.name;
-        $('undo').disabled = state.busy || !state.can_undo;
-        $('redo').disabled = state.busy || !state.can_redo;
+        syncHistory();
         $('project-menu-label').textContent = state.name;
         $('project-pill').classList.toggle('hidden', !scope);
         $('scope-back').classList.toggle('hidden', !scope);
         $('new-group').disabled = state.busy;
-        $('run-all').replaceChildren(icon('play'), document.createTextNode(scope ? 'Run group' : 'Run graph'));
         renderGroupInterface();
-        $('run-all').disabled = state.busy;
         $('stop').disabled = !state.busy;
         showRunState();
         $('source-btn').disabled = state.busy;
@@ -1888,7 +1922,7 @@ function renderLogs() {
         const run = item.kind?.startsWith('run_');
         return { item, actor: run ? 'Run · ' + (item.run_id || '').slice(0, 8) : actor, detail: item.text };
     });
-    renderLogRows(rows, allLogs.length && logMode === 'runs' ? 'No run summary events yet. Choose All to inspect every event.' : 'No runs yet. Run a block or the graph to see execution logs here.');
+    renderLogRows(rows, allLogs.length && logMode === 'runs' ? 'No run summary events yet. Choose All to inspect every event.' : 'No runs yet. Run a block to see its output here.');
     $('logs-filter-runs').setAttribute('aria-pressed', String(logMode === 'runs'));
     $('logs-filter-all').setAttribute('aria-pressed', String(logMode === 'all'));
     $('logs-filter-events').setAttribute('aria-pressed', 'false');
@@ -2060,25 +2094,49 @@ $('refresh-library').onclick = () => refresh(true);
 $('collapse-library').onclick = () => showDrawer(null);
 $('select-tool').onclick = () => setTool('select');
 $('pan-tool').onclick = () => setTool('pan');
-$('add-tool').onclick = togglePalette;
+$('add-tool').onclick = () => { if (inModel()) exitArchitecture(); togglePalette(); };
 $('close-inspector').onclick = () => showDrawer(null);
 document.querySelectorAll('[data-category]').forEach(b => b.onclick = () => setCategory(b.dataset.category));
 function showMenu(open) {
-    $('more-menu').classList.toggle('hidden', !open);
+    $('more-menu').classList.toggle('hidden', !open || inModel());
+    $('model-menu').classList.toggle('hidden', !open || !inModel());
     $('more-btn').setAttribute('aria-expanded', String(open));
 }
-$('more-btn').onclick = () => showMenu($('more-menu').classList.contains('hidden'));
+$('more-btn').onclick = () => showMenu($('more-btn').getAttribute('aria-expanded') !== 'true');
 document.addEventListener('pointerdown', e => {
-    if (!e.target.closest('#more-menu,#more-btn')) showMenu(false);
+    if (!e.target.closest('#more-menu,#more-btn,#model-menu')) showMenu(false);
 });
 $('more-menu').addEventListener('click', e => { if (e.target.closest('button')) showMenu(false); });
 $('group-selection').onclick = () => void groupSelection();
+const contextMenu = $('context-menu');
+function closeContext() { contextMenu.classList.add('hidden'); }
+document.addEventListener('pointerdown', e => { if (!contextMenu.contains(e.target)) closeContext(); });
+window.addEventListener('resize', closeContext);
+contextMenu.addEventListener('click', closeContext);
 canvas.addEventListener('contextmenu', e => {
-    if (selectedIds.size >= 2 && !currentScope()) {
-        e.preventDefault();
-        updateGroupSelectionControl();
-        showMenu(true);
-    }
+    if (e.target.closest('input,textarea,select,.node-result')) return;
+    e.preventDefault();
+    showMenu(false);
+    const card = e.target.closest('.node');
+    if (card && !selectedIds.has(card.id.slice(5))) select(card.id.slice(5));
+    const node = selectedIds.size === 1 && state.instances.find(n => n.id === selected);
+    const multi = selectedIds.size > 1;
+    updateGroupSelectionControl();
+    $('context-title').textContent = node ? displayFunctionName(node.function) : multi ? selectedIds.size + ' selected' : 'Canvas';
+    $('context-run').hidden = !node || node.definition.kind === 'boundary';
+    $('context-run').disabled = !!node && $('node-' + node.id).querySelector('.node-run')?.disabled;
+    $('context-run').onclick = () => safeAction('run', {id:node.id, parallel});
+    $('context-open').hidden = !node || node.definition.kind === 'boundary';
+    $('context-open').textContent = node && ['group','meta'].includes(node.definition.kind) ? 'Open block' : 'Edit code';
+    $('context-open').onclick = () => openInterior(node);
+    $('context-clear').hidden = !selectedIds.size;
+    $('context-clear').onclick = () => select(null);
+    $('context-add').hidden = $('context-fit').hidden = Boolean(card || multi);
+    $('context-add').onclick = openPalette;
+    $('context-fit').onclick = () => fit(!!drawer);
+    contextMenu.classList.remove('hidden');
+    contextMenu.style.left = Math.max(6, Math.min(e.clientX, innerWidth-contextMenu.offsetWidth-6))+'px';
+    contextMenu.style.top = Math.max(6, Math.min(e.clientY, innerHeight-contextMenu.offsetHeight-6))+'px';
 });
 $('grid-toggle').prepend(icon('grid'));
 $('grid-toggle').onclick = () => {
@@ -2088,10 +2146,8 @@ $('grid-toggle').onclick = () => {
     $('grid-toggle').setAttribute('aria-pressed', String(grid));
 };
 $('zoom-reset').onclick = () => setZoom(1);
-$('undo').onclick = () => safeAction('edit/undo', {});
-$('redo').onclick = () => safeAction('edit/redo', {});
-const categoryIcons = {all: 'plus', nodes: 'node_instance', controls: 'control', meta: 'metablock', presets: 'preset', artifacts: 'library'};
-for (const tab of document.querySelectorAll('[data-category]')) tab.prepend(icon(categoryIcons[tab.dataset.category]));
+$('undo').onclick = () => inModel() ? architecture()?.previous() : safeAction('edit/undo', {});
+$('redo').onclick = () => inModel() ? architecture()?.next() : safeAction('edit/redo', {});
 const themes = ['system', 'light', 'dark'];
 let theme = 'system';
 try { theme = localStorage.getItem('graphimo-theme') || 'system'; } catch { /* browser storage may be disabled */ }
@@ -2109,22 +2165,30 @@ $('theme-toggle').onclick = () => {
 for (const [id, glyph, label] of [
     ['select-tool','select','Select (V)'], ['pan-tool','hand','Pan (H)'], ['add-tool','plus','Add block (B)'],
     ['refresh-library','reload','Refresh library'], ['more-btn','more','More actions'],
-    ['logs-btn','terminal','Logs'],
-    ['run-all','play','Run graph'], ['stop','stop','Interrupt kernel'], ['collapse-library','close','Close library'], ['close-inspector','close','Close code'], ['code-run','play','Run block'],
+    ['logs-btn','terminal','Terminal'], ['model-logs','history','Run logs'],
+    ['stop','stop','Interrupt kernel'], ['collapse-library','close','Close library'], ['close-inspector','close','Close code'], ['code-run','play','Run block'],
     ['close-logs','close','Close logs'], ['close-source','close','Close code'], ['close-settings','close','Close settings'],
     ['result-close','close','Close output']
 ]) iconButton($(id), glyph, label);
 $('stop').append('Interrupt kernel');
 for (const [id, glyph] of Object.entries({
-    'group-selection': 'group', 'source-btn': 'code', 'export-python': 'ordinary_python',
+    'run-logs':'history', 'artifacts-action':'library', 'group-selection': 'group', 'source-btn': 'code', 'export-python': 'ordinary_python',
     'export-graph-json': 'node_instance', reload: 'reload', settings: 'settings',
     'fit-menu': 'fit', 'zoom-reset': 'search',
 })) $(id).prepend(icon(glyph));
-$('run-all').onclick = () => safeAction('run', { parallel });
 $('stop').onclick = () => safeAction('interrupt', {});
 $('reload').onclick = () => safeAction('reload', {});
  $('fit-menu').onclick = () => { showMenu(false); fit(!!drawer); };
-$('logs-btn').onclick = () => showDrawer(drawer === 'logs' ? null : 'logs');
+$('logs-btn').onclick = () => showDrawer(drawer === 'terminal' ? null : 'terminal');
+$('close-term').onclick = () => showDrawer(null);
+$('restart-term').onclick = async () => {
+    if (await ask({title:'Restart shell?', message:'This ends the current terminal session.', confirmLabel:'Restart'})) {
+        endTerminal();
+        if (drawer === 'terminal') openTerminal();
+    }
+};
+$('run-logs').onclick = () => showDrawer('logs');
+$('artifacts-action').onclick = () => { $('search').value = ''; setCategory('artifacts'); openLibrary(); };
 $('logs-filter-runs').onclick = () => { logMode = 'runs'; renderLogs(); };
 $('logs-filter-all').onclick = () => { logMode = 'all'; renderLogs(); };
 $('logs-filter-events').onclick = () => { logMode = 'events'; renderLogs(); };
@@ -2170,10 +2234,6 @@ $('export-graph-json').onclick = async () => {
 };
 $('code-run').onclick = () => codeTarget && safeAction('run', { id: codeTarget, parallel });
 $('close-source').onclick = () => $('source-dialog').close();
-$('panel-tab-code').onclick = $('logs-tab-code').onclick = () => {
-    if (codeTarget) showDrawer('inspector');
-};
-$('panel-tab-logs').onclick = $('logs-tab-logs').onclick = () => showDrawer('logs');
 $('close-inspector').onclick = $('close-logs').onclick = () => showDrawer(null);
 $('save-source').onclick = async () => {
     try {
@@ -2218,6 +2278,12 @@ $('run-force').onclick = () => {
     $('settings-dialog').close();
 };
 window.addEventListener('keydown', e => {
+    if (e.target.closest('#terminal')) return;
+    if (e.key === 'Escape' && !contextMenu.classList.contains('hidden')) { closeContext(); return; }
+    if (document.body.classList.contains('in-model')) {
+        if (e.key === 'Escape') exitArchitecture();
+        return;
+    }
     if (e.key === 'Escape') {
         if ($('source-dialog').open) { $('source-dialog').close(); return; }
         if (document.querySelector('dialog[open]')) return;
@@ -2244,8 +2310,8 @@ window.addEventListener('keydown', e => {
     if (key === 'enter' && selected && !e.target.closest('button,a,[role="button"],[role="link"]')) {
         e.preventDefault();
         const selectedNode = state?.instances.find(node => node.id === selected);
-        if (selectedNode && selectedNode.definition.kind === 'group')
-            openNested(selectedNode);
+        if (selectedNode && ['group','meta'].includes(selectedNode.definition.kind))
+            openInterior(selectedNode);
         else
             openBlockCode(selected);
     }
@@ -2256,6 +2322,7 @@ try {
     setTool('select');
     setCategory(category);
     await initialize();
+    addons = await request('addons').catch(() => []);
     await refresh(true);
     setInterval(() => refresh(), 650);
 }

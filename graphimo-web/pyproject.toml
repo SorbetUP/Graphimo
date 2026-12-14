@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 name = "graphimo-web"
 version = "1.0.0rc5"
 requires-python = ">=3.10"
-dependencies = ["ipykernel>=7,<8", "jupyter-client>=8.6,<9", "cloudpickle>=3,<4", "fastapi>=0.110,<1", "uvicorn>=0.27,<1"]
+dependencies = ["ipykernel>=7,<8", "jupyter-client>=8.6,<9", "cloudpickle>=3,<4", "fastapi>=0.110,<1", "uvicorn>=0.27,<1", "websockets>=13,<16"]
 [project.optional-dependencies]
 science = ["numpy", "pandas", "matplotlib", "pillow", "plotly", "ipywidgets>=8,<9", "anywidget>=0.9,<1", "markdown-it-py", "vl-convert-python"]
 full = ["numpy", "pandas", "matplotlib", "pillow", "plotly", "ipywidgets>=8,<9", "anywidget>=0.9,<1", "markdown-it-py", "vl-convert-python", "torch>=2.4"]
@@ -13,6 +13,6 @@ test = ["pytest", "httpx", "playwright"]
 [project.scripts]
 graphimo-web = "graphimo_web.server:main"
 [tool.setuptools.package-data]
-graphimo_web = ["web/*", "web/fonts/*.woff2", "web/fonts/LICENSE.txt", "addons/*/manifest.json"]
+graphimo_web = ["web/*", "web/xterm/*", "web/byhand/*", "web/byhand/assets/*", "web/byhand/data/*", "web/fonts/*.woff2", "web/fonts/LICENSE.txt", "addons/*/manifest.json"]
 [tool.setuptools.packages.find]
 include = ["graphimo_web*"]

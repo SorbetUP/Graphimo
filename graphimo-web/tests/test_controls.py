@@ -185,8 +185,8 @@ def test_browser_slider_control(tmp_path):
                 raise
 
             expect(page.locator('.node')).to_have_count(2)
-            page.locator('#more-btn').click()
-            page.locator('#run-all').click()
+            page.locator('#node-2a2b3c4d').hover()
+            page.locator('#node-2a2b3c4d .node-run').click()
             expect(page.locator('.node[data-status="valid"]')).to_have_count(2, timeout=45000)
 
             slider = page.locator('#node-1a2b3c4d .node-result input[type="range"][aria-label="rate"]')
