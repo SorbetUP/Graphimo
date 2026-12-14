@@ -1,3 +1,4 @@
+import { byhandNode, bindByhandKeys } from './byhand.js';
 import { icon, routeWireAroundBoxes, sampleWireGeometry, edgePath } from './appearance.js';
 import { request } from './api.js';
 import { byId as $, element as el, ask } from './dom.js';
@@ -1720,8 +1721,21 @@ function render(fit = false) {
                 zoomToLayer(e.id, 1.4);
             };
         }
-        card.append(head);
         const dimsSummary = layerDimsSummary(e);
+        const visual = byhandNode(e, nodeType, e.name, dimsSummary);
+        head.prepend(visual);
+        card.append(head);
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.setAttribute('aria-label', `${e.name} (${e.kind})`);
+        card.onkeydown = event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault(); event.stopPropagation();
+                if (event.key === 'Enter' && e.group_id) openScope('group:' + e.group_id);
+                else card.click();
+            }
+        };
+
         if (dimsSummary) {
             const dimsEl = el('div', 'layer-dims', dimsSummary);
             dimsEl.title = dimsSummary;
@@ -2105,6 +2119,12 @@ $('meta-zoom-in').onclick = () => setCameraScale(cameraScale * 1.2);
     $('meta-code-close').onclick = () => $('meta-code-dialog').close();
 
 const metaWork = $('meta-work');
+bindByhandKeys(metaWork, {
+    zoom: direction => setCameraScale(cameraScale * (direction > 0 ? 1.2 : 1 / 1.2)),
+    fit: fitByUser,
+    clear: () => { selected = null; pending = null; render(); },
+    pan: key => { cameraInteraction++; if (key === 'ArrowLeft') cameraX -= 40; if (key === 'ArrowRight') cameraX += 40; if (key === 'ArrowUp') cameraY -= 40; if (key === 'ArrowDown') cameraY += 40; applyCamera(); },
+});
 metaWork.addEventListener('pointerdown', event => {
     if (event.button !== 0 || event.target.closest('.meta-layer, #meta-edges, .meta-left, .meta-right, .meta-code-pane, .meta-breadcrumbs, .meta-pill, .meta-divider, .meta-skip-connections'))
         return;
