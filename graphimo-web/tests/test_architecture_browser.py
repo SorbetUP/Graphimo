@@ -85,6 +85,11 @@ def test_terminal_and_byhand_reference(tmp_path):
             layer = frame.locator('g.node[data-id="deltalayer"]').first
             expect(layer).to_be_visible()
             expect(frame.locator('body')).to_contain_text('import torch')
+            for theme in ('dark', 'light'):
+                page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+                background = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()")
+                expect(frame.locator('html')).to_have_css('color-scheme', theme)
+                assert frame.locator('html').evaluate("el => getComputedStyle(el).getPropertyValue('--surface').trim()") == background
             before = frame.locator('g.node').count()
             layer.dblclick()
             expect(page.locator('#undo')).to_be_enabled()

@@ -653,9 +653,9 @@ body:not(.in-model) #model-logs { display:none; }
 #model-back { position:absolute; left:12px; top:12px; width:36px; height:36px; font-size:20px; border-radius:50%; }
 .in-model :is(#minimap,#map-toggle,.map-divider,#project-pill,#canvas) { display:none; }
 .in-model[data-drawer] .dock { margin-left:0; }
-.in-model :is(.dock,.history-pill,.utility-pill) { bottom:12px; border-radius:13px; border:1px solid var(--line); }
+
 #model-menu { bottom:66px; transform:translateX(-50%); }
 @media(max-width:650px) {
-    .in-model :is(.history-pill,.utility-pill) { bottom:64px; }
+    
     #model-menu { bottom:114px; }
 }
