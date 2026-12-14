@@ -20,3 +20,18 @@
 #meta-dialog .meta-work.has-right-drawer ~ .meta-divider { display: none; }
 /* The camera's origin accounts for this inset beneath the floating tools. */
 #meta-dialog .diagram-alone .byhand main.meta-work { padding: 60px 0 24px; }
+
+/* Expanded definitions use the clone's outlined, titled group treatment. */
+#meta-dialog .meta-expand-group { position: relative; z-index: 3; border: 1px solid var(--bh-muted); border-radius: 4px; background: var(--bh-fam-group); color: var(--bh-fg); cursor: pointer; width: 22px; height: 22px; padding: 0; line-height: 18px; }
+#meta-dialog .meta-layer > .layer-head > .meta-expand-group { position: absolute; right: 45px; bottom: 3px; }
+#meta-dialog .meta-expanded-group { position: relative; min-width: 220px; width: max-content; margin: 8px 0 0; padding: 14px; border: 1.4px solid var(--bh-muted); border-radius: 5px; background: var(--bh-fam-group); }
+#meta-dialog .meta-expanded-message { margin: 4px; color: var(--bh-muted); font-size: 12px; }
+#meta-dialog .meta-expanded-graph { position: relative; }
+#meta-dialog .meta-expanded-edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+#meta-dialog .meta-child-wire { fill: none; stroke: var(--bh-muted); stroke-width: 1.5px; }
+#meta-dialog .meta-child-node { position: absolute; width: max-content; display: flex; flex-direction: column; align-items: center; }
+#meta-dialog .meta-child-body { position: relative; display: flex; align-items: center; gap: 4px; }
+#meta-dialog .meta-child-select { display: block; border: 0; padding: 0; background: transparent; cursor: pointer; }
+#meta-dialog .meta-child-select .byhand-node { display: block; width: 180px; height: 40px; }
+#meta-dialog .meta-child-select.active .face { stroke: var(--bh-fg); stroke-width: 2.6px; fill: var(--bh-accent-soft); }
+#meta-dialog .meta-child-select:focus-visible, #meta-dialog .meta-expand-group:focus-visible { outline: 2px solid var(--bh-accent-ink); outline-offset: 3px; }

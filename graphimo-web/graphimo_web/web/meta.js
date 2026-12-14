@@ -585,6 +585,153 @@ function fitByUser() {
     fitLayers();
 }
 let viewRequestGeneration = 0;
+// Expansion is keyed by occurrence path, never by definition or element ID alone.
+let expansionGeneration = 0, expanded = new Set(), projections = new Map(), childSelection = null;
+function resetExpansions() {
+    expansionGeneration++;
+    expanded = new Set(); projections = new Map(); childSelection = null;
+}
+function invalidateProjections() {
+    expansionGeneration++;
+    projections = new Map(); childSelection = null;
+}
+const occurrenceKey = path => JSON.stringify(path);
+function toggleExpansion(path) {
+    const key = occurrenceKey(path);
+    if (expanded.has(key)) {
+        expanded.delete(key);
+        if (childSelection) {
+            const selectedPath = JSON.parse(childSelection.path);
+            if (path.every((part, index) => selectedPath[index] === part)) childSelection = null;
+        }
+        if (projections.get(key)?.error) projections.delete(key);
+    } else expanded.add(key);
+    render();
+}
+function loadProjection(path, groupId) {
+    const key = occurrenceKey(path);
+    if (projections.has(key)) return;
+    const generation = expansionGeneration, id = model.id, revision = model.revision;
+    projections.set(key, { loading: true });
+    request('meta/view', { id, scope: 'group:' + groupId }).then(view => {
+        if (generation !== expansionGeneration || model?.id !== id || model?.revision !== revision) return;
+        projections.set(key, view.revision === revision ? { view } : { error: 'Model changed. Reopen this group to refresh.' });
+        if (expanded.has(key)) render();
+    }).catch(error => {
+        if (generation !== expansionGeneration || model?.id !== id || model?.revision !== revision) return;
+        projections.set(key, { error: error.message });
+        if (expanded.has(key)) render();
+    });
+}
+function expansionButton(path, name) {
+    const key = occurrenceKey(path), isOpen = expanded.has(key);
+    const control = el('button', 'meta-expand-group', isOpen ? '−' : '+');
+    control.type = 'button';
+    control.setAttribute('aria-expanded', String(isOpen));
+    control.setAttribute('aria-label', `${isOpen ? 'Collapse' : 'Expand'} ${name}`);
+    control.onpointerdown = event => event.stopPropagation();
+    control.onclick = event => { event.stopPropagation(); toggleExpansion(path); };
+    return control;
+}
+function renderExpansion(path, groupId, ancestors) {
+    const key = occurrenceKey(path);
+    if (!expanded.has(key)) return null;
+    const frame = el('section', 'meta-expanded-group');
+    frame.dataset.instancePath = key;
+    frame.setAttribute('aria-label', 'Expanded group');
+    if (ancestors.includes(groupId)) {
+        frame.append(el('p', 'meta-expanded-message', 'Recursive group — open its scope to inspect.'));
+        return frame;
+    }
+    loadProjection(path, groupId);
+    const entry = projections.get(key);
+    if (!entry.view) {
+        frame.append(el('p', 'meta-expanded-message', entry.error || 'Loading group…'));
+        return frame;
+    }
+    const view = entry.view, graph = el('div', 'meta-expanded-graph');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.classList.add('meta-expanded-edges');
+    svg.setAttribute('aria-hidden', 'true');
+    graph.append(svg);
+    for (const element of view.elements || []) {
+        const childPath = [...path, element.id];
+        const node = el('div', 'meta-child-node');
+        node.dataset.element = element.id;
+        node.dataset.instancePath = occurrenceKey(childPath);
+        const body = el('div', 'meta-child-body');
+        const select = el('button', 'meta-child-select');
+        select.type = 'button';
+        select.setAttribute('aria-label', `Select ${element.name}`);
+        select.append(byhandNode(element, metaNodeType(element), element.name, layerDimsSummary(element)));
+        select.onclick = event => {
+            event.stopPropagation(); selected = null;
+            childSelection = { path: occurrenceKey(childPath), element, scope: view.scope };
+            document.querySelectorAll('.meta-child-select.active').forEach(item => item.classList.remove('active'));
+            document.querySelectorAll('#meta-nodes > .meta-layer.active').forEach(item => item.classList.remove('active'));
+            select.classList.add('active'); updateFocusControl();
+            renderInspector($('meta-right')); highlightCodeForElement(element.id, element);
+        };
+        if (childSelection?.path === occurrenceKey(childPath)) select.classList.add('active');
+        body.append(select);
+        if (element.group_id) body.append(expansionButton(childPath, element.name));
+        node.append(body);
+        if (element.group_id) {
+            const nested = renderExpansion(childPath, element.group_id, [...ancestors, groupId]);
+            if (nested) node.append(nested);
+        }
+        graph.append(node);
+    }
+    graph._projection = view;
+    frame.append(graph);
+    return frame;
+}
+function layoutExpandedGraphs() {
+    // Lay out deepest frames first so their measured size is included in the parent.
+    const graphs = [...document.querySelectorAll('.meta-expanded-graph')].reverse();
+    for (const graph of graphs) {
+        const nodes = [...graph.querySelectorAll(':scope > .meta-child-node')];
+        const sizes = Object.fromEntries(nodes.map(node => [node.dataset.element, { width: node.offsetWidth, height: node.offsetHeight }]));
+        const layout = assignByhandVerticalPositions({ ...graph._projection, layout: {} }, sizes);
+        let width = 220, height = 60;
+        for (const node of nodes) {
+            const pos = layout.positions[node.dataset.element];
+            node.style.left = pos.x + 'px'; node.style.top = pos.y + 'px';
+            width = Math.max(width, pos.x + node.offsetWidth + 24);
+            height = Math.max(height, pos.y + node.offsetHeight + 24);
+        }
+        graph.style.width = (width + 160) + 'px'; graph.style.height = height + 'px';
+    }
+}
+function drawExpandedEdges() {
+    for (const graph of document.querySelectorAll('.meta-expanded-graph')) {
+        const svg = graph.querySelector(':scope > svg'), rect = graph.getBoundingClientRect();
+        svg.replaceChildren();
+        const nodes = [...graph.querySelectorAll(':scope > .meta-child-node')];
+        const boxes = nodes.map(node => {
+            const r = node.getBoundingClientRect();
+            return { id: node.dataset.element, left: (r.left - rect.left) / cameraScale,
+                right: (r.right - rect.left) / cameraScale, top: (r.top - rect.top) / cameraScale,
+                bottom: (r.bottom - rect.top) / cameraScale };
+        });
+        let lane = 0;
+        for (const edge of graph._projection.edges || []) {
+            const source = nodes.find(node => node.dataset.element === edge.source.element_id)?.querySelector(':scope > .meta-child-body');
+            const target = nodes.find(node => node.dataset.element === edge.target.element_id)?.querySelector(':scope > .meta-child-body');
+            if (!source || !target) continue;
+            const a = source.closest('.meta-child-node').getBoundingClientRect(), b = target.getBoundingClientRect();
+            const ax = (a.left + a.width / 2 - rect.left) / cameraScale, ay = (a.bottom - rect.top) / cameraScale;
+            const bx = (b.left + b.width / 2 - rect.left) / cameraScale, by = (b.top - rect.top) / cameraScale;
+            const obstacles = boxes.filter(box => box.id !== edge.source.element_id && box.id !== edge.target.element_id);
+            const routed = routeByhandVerticalEdge(ax, ay, bx, by, 'top', obstacles, by < ay, lane++);
+            const wire = document.createElementNS(svg.namespaceURI, 'path');
+            wire.setAttribute('d', buildRoundedOrthogonalPath(routed.points, 8));
+            wire.setAttribute('class', 'meta-child-wire');
+            wire.dataset.edgeId = edge.id;
+            svg.append(wire);
+        }
+    }
+}
 function focusConnectionShortcut() {
     const shortcut = $('meta-skip-connections');
     if (!shortcut.hidden)
@@ -594,6 +741,7 @@ export async function openMeta(id, instance, notify, refresh) {
     const generation = ++viewRequestGeneration;
     const nextModel = await request('meta/view', { id });
     if (generation !== viewRequestGeneration) return;
+    resetExpansions();
     owner = instance;
     onChange = notify;
     refreshRoot = refresh;
@@ -624,8 +772,12 @@ export async function openMeta(id, instance, notify, refresh) {
     focusConnectionShortcut();
 }
 async function edit(op, data = {}) {
+    const generation = viewRequestGeneration;
     try {
-        model = await request('meta/edit/' + op, { id: model.id, scope: model.scope, revision: model.revision, ...data });
+        const nextModel = await request('meta/edit/' + op, { id: model.id, scope: model.scope, revision: model.revision, ...data });
+        if (generation !== viewRequestGeneration) return;
+        model = nextModel;
+        invalidateProjections();
         if (op === 'materialize')
             await refreshRoot();
         render();
@@ -643,6 +795,7 @@ async function openScope(scope) {
     try {
         const nextModel = await request('meta/view', { id: model.id, scope });
         if (generation !== viewRequestGeneration) return;
+        resetExpansions();
         model = nextModel;
         selected = null;
         pending = null;
@@ -1089,6 +1242,7 @@ function redrawEdges() {
         }
     }
     // Keep the forward path visually continuous above long skip/residual routes.
+    drawExpandedEdges();
     svg.append(residualEdges, mainEdges);
     drawEdgeShapes(mainEdges, shapeLabels, cards);
 }
@@ -1324,14 +1478,14 @@ function elementsForCodeLine(lineText) {
     }
     return primary.length ? primary : secondary;
 }
-function highlightCodeForElement(elementId) {
+function highlightCodeForElement(elementId, projectedElement = null) {
     const pane = document.getElementById('meta-code-pane');
     if (!pane)
         return;
     const rows = pane.querySelectorAll('.meta-code-line');
     for (const row of rows)
         row.classList.remove('is-highlighted');
-    const element = (model?.elements || []).find(item => item.id === elementId);
+    const element = projectedElement || (model?.elements || []).find(item => item.id === elementId);
     const re = elementCodeMatchers(element);
     if (!re)
         return;
@@ -1716,7 +1870,7 @@ function render(fit = false) {
                 ev.stopPropagation();
                 openScope('group:' + e.group_id);
             };
-            head.append(open);
+            head.append(open, expansionButton([e.id], e.name));
             card.ondblclick = ev => {
                 ev.stopPropagation();
                 openScope('group:' + e.group_id);
@@ -1780,6 +1934,7 @@ function render(fit = false) {
         card.onclick = () => {
             clearLayerFocus();
             selected = e.id;
+            childSelection = null;
             updateFocusControl();
             for (const c of nodes.children)
                 c.classList.toggle('active', c.dataset.element === selected);
@@ -1849,10 +2004,15 @@ function render(fit = false) {
             shape.append(el('span', 'shape-key sr-only', 'shape'), document.createTextNode(' '), dims);
             card.append(shape);
         }
+        if (e.group_id) {
+            const frame = renderExpansion([e.id], e.group_id, model.scope.startsWith('group:') ? [model.scope.slice(6)] : []);
+            if (frame) card.append(frame);
+        }
         nodes.append(card);
         maxX = Math.max(maxX, p.x + card.offsetWidth);
         maxY = Math.max(maxY, p.y + card.offsetHeight);
     }
+    layoutExpandedGraphs();
     const measured = measureCardSizes();
     const refined = depthPositions(measured);
     maxX = 500;
@@ -1872,6 +2032,7 @@ function render(fit = false) {
     $('meta-edges').setAttribute('height', maxY);
     requestAnimationFrame(fit ? fitLayers : redrawEdges);
     renderInspector(right);
+    if (childSelection) highlightCodeForElement(childSelection.element.id, childSelection.element);
 }
 function buildLayerDetail(e, nodeType) {
     if (nodeType !== 'linear' && e.kind !== 'embedding' && nodeType !== 'norm' && nodeType !== 'activation' && nodeType !== 'composite')
@@ -1964,6 +2125,14 @@ async function inspectLiveModel() {
 }
 function renderInspector(right) {
     right.replaceChildren();
+    if (childSelection) {
+        const { element, scope } = childSelection;
+        right.append(el('h4', '', 'Layer'), el('strong', '', element.name),
+            el('p', 'meta-small', element.kind),
+            el('p', 'meta-small', 'Open this group scope to edit its shared definition.'),
+            button('Open scope to edit', () => openScope(scope)));
+        return;
+    }
     const e = model.elements?.find(x => x.id === selected);
     if (e) {
         right.append(el('h4', '', 'Layer'), el('strong', '', e.name), el('p', 'meta-small', e.kind));
@@ -2027,7 +2196,7 @@ function renderInspector(right) {
     }
 }
 $('meta-close').onclick = () => $('meta-dialog').close();
-$('meta-dialog').addEventListener('close', () => { viewRequestGeneration++; hideEdgeTooltip(); });
+$('meta-dialog').addEventListener('close', () => { viewRequestGeneration++; resetExpansions(); hideEdgeTooltip(); });
 $('meta-undo').onclick = () => edit('undo');
 $('meta-redo').onclick = () => edit('redo');
 $('meta-materialize').onclick = () => edit('materialize');
