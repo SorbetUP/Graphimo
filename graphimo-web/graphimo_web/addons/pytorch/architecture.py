@@ -56,6 +56,11 @@ def architecture(model):
                 item['kind'] = 'Input'
             elif n.op == 'output':
                 item['kind'] = 'Output'
+                outputs = n.args[0]
+                if isinstance(outputs, dict) and 'logits' in outputs:
+                    item['outputs'] = {key: ids[node] for key, node in outputs.items() if isinstance(node, torch.fx.Node)}
+                    if 'logits' in item['outputs']:
+                        item.update(name='logits', inputs=item['outputs']['logits'])
             elif n.op == 'call_module':
                 layer = model.get_submodule(label)
                 prefix, _, index = label.rpartition('.')
@@ -77,6 +82,12 @@ def architecture(model):
                     item['detail'] = ' × '.join(map(str, model.get_parameter(weight.target).shape))
             elif label == 'matmul':
                 item['kind'] = 'MatMul'
+                rhs = n.args[1]
+                if getattr(rhs, 'op', '') == 'call_function' and rhs.args[1:] == ('T',):
+                    weight = rhs.args[0]
+                    if getattr(weight, 'target', None) == 'lmhead':
+                        vocab, dim = model.get_parameter('lmhead').shape
+                        item.update(kind='LM Head', detail=f'{dim} → {vocab}')
             elif label == 'add':
                 item['kind'] = '+'
             ids[n] = [len(items)]

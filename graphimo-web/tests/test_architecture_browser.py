@@ -93,6 +93,11 @@ def test_terminal_and_byhand_reference(tmp_path):
             before = frame.locator('g.node').count()
             expect(frame.locator('g.node[data-kind="Linear"]')).to_have_count(0)
             expect(frame.locator('g.node[data-kind="ModuleList"]')).to_contain_text('Group × 9')
+            picker = frame.get_by_role('combobox', name='Model output')
+            picker.select_option('first')
+            expect(frame.locator('g.node[data-kind="Mixer"]')).to_have_count(0)
+            picker.select_option('logits')
+            expect(frame.locator('g.node[data-kind="Mixer"]')).to_have_count(1)
             layer.dblclick()
             expect(page.locator('#undo')).to_be_enabled()
             assert frame.locator('g.node').count() > before
