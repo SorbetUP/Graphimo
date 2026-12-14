@@ -18,3 +18,5 @@
   #meta-dialog .meta-work.has-right-drawer { right: var(--drawer-width); }
 }
 #meta-dialog .meta-work.has-right-drawer ~ .meta-divider { display: none; }
+/* The camera's origin accounts for this inset beneath the floating tools. */
+#meta-dialog .diagram-alone .byhand main.meta-work { padding: 60px 0 24px; }

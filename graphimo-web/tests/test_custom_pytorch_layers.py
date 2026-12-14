@@ -287,6 +287,7 @@ def test_custom_nonlinearity_and_layer_workbench_playwright(tmp_path):
             label_input.fill("SquaredReLU")
             label_input.press("Enter")
             expect(act_card).to_contain_text("SquaredReLU")
+            expect(act_card.locator(".byhand-node text.label")).to_have_text("SquaredReLU")
 
             expr_input.fill("F.relu(x).pow(2)")
             expr_input.press("Enter")
