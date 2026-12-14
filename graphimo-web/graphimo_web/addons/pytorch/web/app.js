@@ -58,10 +58,20 @@
   const root = document.getElementById('root');
   const q = sel => root.querySelector(sel);
   const qa = sel => [...root.querySelectorAll(sel)];
-  let graph = null, drawing;
+  let graph = null, drawing, useLayout = false, liveMap;
+  const qwenLayout = window.BYHAND_MODEL;
+  const layoutMap = backendKey() && CODE.backends[backendKey()].map;
+  const slots = ['input','embedding','deltalayer','engram','residual-4','deltalayer-2',
+    'deltalayer-3','attentionlayer','layers','mixer','lm-head','output'];
+  const expected = ['Input','Token Embedding','DeltaLayer','Engram','+','DeltaLayer',
+    'DeltaLayer','AttentionLayer','ModuleList','Mixer','LM Head','Output'];
   const state = () => drawing || {w:300,h:300,vb:'0 0 300 300',svg:''};
-  window.setArchitecture = (next, source) => {
+  window.setArchitecture = (next, source, reference = false) => {
     graph = next;
+    view.manualZoom = false;
+    // The clone's 128 layouts describe only the bundled, unchanged Qwen forward.
+    useLayout = reference && next?.mode === 'overview' && next.nodes[8]?.count === 9 &&
+      expected.every((kind,i) => next.nodes[i]?.kind === kind);
     const picker = q('.outputs');
     const output = next?.nodes.find(n => n.outputs?.logits);
     picker.hidden = !output;
@@ -84,12 +94,11 @@
     const lines = source.split('\n');
     const map = {};
     next?.nodes.forEach((node,i) => {
-      if (node.parent != null) BLOCKS.push('n'+node.parent);
       const name = node.name.split('.').pop();
       const index = lines.findIndex(line => (name && line.includes('self.'+name+' ')) || line.includes('nn.'+node.kind+'('));
       if (index >= 0) map['n'+i] = [index];
     });
-    backend().map = map;
+    liveMap = map;
     render();
     notify();
   };
@@ -263,8 +272,20 @@
   // ---------- diagram render ----------
 
   function render() {
-    const preserve = drawing && view.selected;
-    drawing = graph ? window.liveDiagram(graph, view.open) : null;
+    const preserve = drawing && view.selected && view.manualZoom;
+    const template = useLayout && graph.nodes[11].name === 'logits';
+    BLOCKS.length = 0;
+    if (template) {
+      BLOCKS.push(...qwenLayout.blocks);
+      const key = qwenLayout.blocks.map(id => view.open.has(id) ? '1' : '0').join('');
+      drawing = qwenLayout.states[key];
+    } else {
+      graph?.nodes.forEach(node => {
+        if (node.parent != null) BLOCKS.push('n'+node.parent);
+      });
+      drawing = graph ? window.liveDiagram(graph, view.open) : null;
+    }
+    if (backend()) backend().map = template ? layoutMap : liveMap || {};
     const section = q('section[aria-label="Diagram"]');
     if (!section) return;
     const st = state();
@@ -273,6 +294,22 @@
     svg.setAttribute('width', st.w);
     svg.setAttribute('height', st.h);
     svg.innerHTML = st.svg;
+    if (template) slots.forEach((id,i) => {
+      for (const element of svg.querySelectorAll('[data-id="'+id+'"]')) {
+        element.dataset.kind = graph.nodes[i].kind;
+        element.dataset.module = graph.nodes[i].name;
+      }
+    });
+    if (template) {
+      for (const [slot, name] of [['linear-47','Mixer.share_linear1'], ['linear-48','Mixer.share_linear2']]) {
+        const node = graph.nodes.find(n => n.name === name);
+        const element = svg.querySelector('[data-id="'+slot+'"]');
+        if (!element || !node?.widths) continue;
+        element.dataset.module = name;
+        element.dataset.kind = node.kind;
+        element.querySelector('.bare-side').textContent = node.kind+' '+node.widths.join(' → ');
+      }
+    }
     if (!preserve) { view.scale = null; view.baseLeft = null; view.panX = view.panY = 0; }
     applyPaper();
     layout();
@@ -329,7 +366,7 @@
     const canvas = section._canvas;
     const svg = section._svg;
     const availW = canvas.clientWidth - PAD * 2;
-    const availH = canvas.clientHeight - PAD * 2;
+    const availH = canvas.clientHeight - PAD * 2 - 46;
     if (view.scale == null) {
       view.scale = Math.max(.05, Math.min(1.2, availW / st.w, availH / st.h));
     }
@@ -346,6 +383,7 @@
   }
 
   function fit() {
+    view.manualZoom = false;
     q('.canvas').scrollTo(0,0);
     view.scale = null;
     view.baseLeft = null;
@@ -366,6 +404,7 @@
     const ratio = next / cur;
     view.panX = (cx-view.baseLeft)*(1-ratio) + view.panX*ratio;
     view.panY = (cy-PAD)*(1-ratio) + view.panY*ratio;
+    view.manualZoom = true;
     view.scale = next / 100;
     layout();
     updateHint();
@@ -415,7 +454,7 @@
 
     canvas.addEventListener('dblclick', e => {
       if (panOnly) return;
-      const node = e.target.closest('g.node[data-id]');
+      const node = e.target.closest('g.node[data-id], g.group-title[data-id]');
       if (node && BLOCKS.includes(node.dataset.id)) {
         select(node.dataset.id);
         toggle();
@@ -519,7 +558,11 @@
       last = line;
     }
     if (last) {
-      const target = last.offsetTop + last.offsetHeight / 2 - code.clientHeight / 2;
+      const first = code.querySelector('div.sel');
+      const end = last.offsetTop + last.offsetHeight;
+      const target = end - first.offsetTop < code.clientHeight
+        ? (first.offsetTop + end - code.clientHeight) / 2
+        : first.offsetTop - 2 * first.offsetHeight;
       code.scrollTop = Math.max(0, Math.min(target, code.scrollHeight - code.clientHeight));
     }
   }
