@@ -1,6 +1,24 @@
 (function () {
   'use strict';
 
+  // Read the host's resolved theme, including explicit light/dark overrides.
+  if (parent !== window) {
+    const host = parent.document.documentElement;
+    function syncTheme() {
+      const source = getComputedStyle(host);
+      const root = document.documentElement;
+      root.style.colorScheme = source.colorScheme;
+      for (const key of ['bg','surface','line','ink','grid','primary','primary-soft','muted','green','orange','red'])
+        root.style.setProperty('--' + key, source.getPropertyValue('--' + key));
+      root.classList.add('embedded');
+    }
+    syncTheme();
+    const observer = new MutationObserver(syncTheme);
+    observer.observe(host, {attributes:true, attributeFilter:['data-theme']});
+    window.addEventListener('pagehide', () => observer.disconnect());
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncTheme);
+  }
+
   const MODEL = window.BYHAND_MODEL;
   const CODE = window.BYHAND_CODE;
   const BLOCKS = MODEL.blocks;
@@ -204,7 +222,7 @@
   function codePane(key) {
     const b = CODE.backends[key];
     const section = el('section', { class: 'slot', 'aria-label': b.title, 'data-pane': '1' });
-    section.append(el('div', { class: 'pane-head' }, b.head));
+    section.append(el('div', { class: 'pane-head' }, '<strong>PyTorch</strong><span>Qwen4-35B-A3B</span>'));
     section.append(el('div', { class: 'bh-code-host' }, b.html));
     return section;
   }

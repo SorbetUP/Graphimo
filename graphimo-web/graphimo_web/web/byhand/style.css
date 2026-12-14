@@ -403,3 +403,39 @@ body {
 .bh-code .tk-string { color: var(--bh-weight); }
 .bh-code .tk-num { color: var(--bh-carry); }
 .bh-code .tk-name { font-weight: var(--bh-semibold); }
+
+/* Embedded Graphimo canvas and inspector */
+:root.embedded {
+  --bh-bg:var(--bg); --bh-surface:var(--surface); --bh-fg:var(--ink);
+  --bh-line:var(--line); --bh-rule:var(--line); --bh-line-soft:var(--line);
+  --bh-muted:var(--muted); --bh-carry:var(--ink); --bh-pane-head:var(--surface);
+  --bh-accent:var(--primary); --bh-accent-soft:var(--primary-soft);
+  --bh-accent-ink:var(--primary); --bh-on-accent:var(--surface);
+  --bh-hot:color-mix(in srgb,var(--primary) 10%,var(--surface));
+  --bh-hover:var(--bh-hot); --bh-op:var(--surface); --bh-weight:var(--green);
+  --bh-fam-group:var(--surface); --bh-fam-structure-soft:var(--surface);
+  --bh-fam-structure:var(--muted); --bh-fam-embedding:var(--orange);
+  --bh-fam-embedding-soft:color-mix(in srgb,var(--orange) 12%,var(--surface));
+  --bh-fam-output:var(--green); --bh-fam-output-soft:color-mix(in srgb,var(--green) 12%,var(--surface));
+  --bh-fam-attention:var(--primary); --bh-fam-attention-soft:var(--primary-soft);
+  --bh-fam-ff:var(--primary); --bh-fam-ff-soft:var(--primary-soft);
+  --bh-text-s:12px; --bh-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+.embedded .bh-diagram .canvas {
+  background:radial-gradient(var(--grid) 1px, transparent 1px) 0 0/28px 28px var(--bg);
+}
+.embedded .diagram-alone .slot[data-pane="1"] {
+  margin:8px 8px 0 0; border:1px solid var(--line); border-bottom:none;
+  border-radius:12px 12px 0 0; overflow:hidden; background:var(--surface);
+}
+.embedded .diagram-alone .slot[data-pane="1"] .pane-head {
+  display:flex; justify-content:space-between; height:48px; padding:0 15px;
+  font:13px system-ui; color:var(--ink);
+}
+.embedded .pane-head span { font:11px var(--bh-mono); color:var(--muted); }
+.embedded .bh-code pre { padding-bottom:110px; }
+.embedded .byhand .divider { background:var(--bg); width:7px; }
+.embedded .byhand .divider:hover { background:var(--primary); }
+.embedded .bh-diagram .bl-drawing rect.face { rx:8px; }
+.embedded .bh-diagram .bar .zoom { background:var(--surface); border-radius:10px; }
+.embedded .diagram-alone .byhand .part { background:var(--bg); }
