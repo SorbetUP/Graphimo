@@ -90,9 +90,41 @@ def test_terminal_and_byhand_reference(tmp_path):
                 background = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()")
                 expect(frame.locator('html')).to_have_css('color-scheme', theme)
                 assert frame.locator('html').evaluate("el => getComputedStyle(el).getPropertyValue('--surface').trim()") == background
+            runs = []
+            page.on('request', lambda req: runs.append(req.url) if req.url.endswith('/api/run') else None)
+            frame.locator('[data-id="layers"]').dblclick()
+            frame.locator('g.node[data-id="mixer"]').dblclick()
+            expect(frame.locator('g.node[data-id="layers-2"]')).to_contain_text(re.compile('DeltaLayer *× 3'))
+            for label in ('SiLU', 'sigmoid', 'over m'):
+                expect(frame.locator('svg.bl-drawing')).to_contain_text(label)
+            output = frame.locator('g.node[data-id="output"]')
+            assert output.bounding_box()['y'] < page.locator('#undo').bounding_box()['y']
+            for theme in ('light', 'dark'):
+                page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+                expect(frame.locator('html')).to_have_css('color-scheme', theme)
+                page.screenshot(path=tmp_path / f'qwen-{theme}.png')
+            page.locator('#model-back').click()
+            meta = page.locator('.node[data-kind="meta"]')
+            # Simulate the kernel having been cleared by an unrelated edit.
+            def clear_runtime(route):
+                response = route.fetch()
+                state = response.json()
+                for instance in state['instances']:
+                    if instance['definition']['kind'] == 'meta':
+                        instance['runtime'].update(status='stale', ports=[])
+                route.fulfill(response=response, json=state)
+            page.route('**/api/state', clear_runtime)
+            page.reload()
+            meta.hover()
+            meta.locator('.node-open').click()
+            expect(layer).to_be_visible()
+            expect(frame.locator('.model-message')).to_contain_text('Last build')
+            page.wait_for_timeout(800)
+            page.unroute('**/api/state', clear_runtime)
+            assert not runs
             before = frame.locator('g.node').count()
             expect(frame.locator('g.node[data-kind="Linear"]')).to_have_count(0)
-            expect(frame.locator('g.node[data-kind="ModuleList"]')).to_contain_text('Group × 9')
+            expect(frame.locator('g.node[data-kind="ModuleList"]')).to_contain_text(re.compile('Group *× 9'))
             picker = frame.get_by_role('combobox', name='Model output')
             picker.select_option('first')
             expect(frame.locator('g.node[data-kind="Mixer"]')).to_have_count(0)

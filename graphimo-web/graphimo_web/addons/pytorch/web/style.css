@@ -406,24 +406,29 @@ body {
 
 /* Embedded Graphimo canvas and inspector */
 :root.embedded {
-  --bh-bg:var(--bg); --bh-surface:var(--surface); --bh-fg:var(--ink);
-  --bh-line:var(--line); --bh-rule:var(--line); --bh-line-soft:var(--line);
-  --bh-muted:var(--muted); --bh-carry:var(--ink); --bh-pane-head:var(--surface);
-  --bh-accent:var(--primary); --bh-accent-soft:var(--primary-soft);
-  --bh-accent-ink:var(--primary); --bh-on-accent:var(--surface);
-  --bh-hot:color-mix(in srgb,var(--primary) 10%,var(--surface));
-  --bh-hover:var(--bh-hot); --bh-op:var(--surface); --bh-weight:var(--green);
-  --bh-fam-group:var(--surface); --bh-fam-structure-soft:var(--surface);
-  --bh-fam-structure:var(--muted); --bh-fam-embedding:var(--orange);
-  --bh-fam-embedding-soft:color-mix(in srgb,var(--orange) 12%,var(--surface));
-  --bh-fam-output:var(--green); --bh-fam-output-soft:color-mix(in srgb,var(--green) 12%,var(--surface));
-  --bh-fam-attention:var(--primary); --bh-fam-attention-soft:var(--primary-soft);
-  --bh-fam-ff:var(--primary); --bh-fam-ff-soft:var(--primary-soft);
-  --bh-text-s:12px; --bh-mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+  --bh-bg:light-dark(#fff,var(--bg));
+  --bh-surface:light-dark(#fff,var(--surface));
+  --bh-fg:light-dark(#0b0b0b,var(--ink));
+  --bh-muted:light-dark(#737373,var(--muted));
+  --bh-rule:light-dark(#cfcfcf,var(--line));
+  --bh-line:light-dark(#e5e5e5,var(--line));
+  --bh-op:light-dark(#f5f5f5,#414147);
+  --bh-hot:light-dark(#ececec,#47474e);
+  --bh-accent-soft:light-dark(#fff3c4,#594922);
+  --bh-accent-ink:light-dark(#8a5a00,#ffce64);
+  --bh-carry:var(--bh-fg);
+  --bh-weight:light-dark(#b97a74,#ef9e98);
+  --bh-fam-structure:light-dark(#7a7a7a,#a6a6af);
+  --bh-fam-structure-soft:light-dark(#ececec,#424248);
+  --bh-fam-embedding:light-dark(#c4466a,#ef90a9);
+  --bh-fam-embedding-soft:light-dark(#fcdde3,#512d3e);
+  --bh-fam-output:light-dark(#23877b,#61cabc);
+  --bh-fam-output-soft:light-dark(#d4efe9,#21413e);
+  --bh-fam-ff:light-dark(#2f7fb5,#77bae4);
+  --bh-fam-ff-soft:light-dark(#d3eaf7,#273f54);
+  --bh-fam-attention-soft:light-dark(#ece4f7,#46365e);
 }
-.embedded .bh-diagram .canvas {
-  background:radial-gradient(var(--grid) 1px, transparent 1px) 0 0/28px 28px var(--bg);
-}
+.embedded .bh-diagram .canvas { background:var(--bh-bg); }
 .embedded .diagram-alone .slot[data-pane="1"] {
   margin:8px 8px 0 0; border:1px solid var(--line); border-bottom:none;
   border-radius:12px 12px 0 0; overflow:hidden; background:var(--surface);
@@ -489,7 +494,7 @@ body {
 .bl-drawing .live-layer .fold { opacity:0; }
 .bl-drawing .live-layer:hover .fold,.bl-drawing .live-layer.lit .fold { opacity:1; }
 .bl-drawing .live-edges { opacity:.9; }
-.embedded .open-hint { display:none; }
+.embedded .open-hint { pointer-events:none; background:var(--bh-surface); color:var(--bh-fg); }
 .embedded .model-message { padding:5px 10px; text-align:center; }
 .embedded .bh-code pre,.embedded .model-source { font-size:13px; }
 .embedded .outputs { position:absolute; top:10px; left:59px; max-width:32%; background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:5px; font:12px system-ui; z-index:2; }

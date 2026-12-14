@@ -18,6 +18,18 @@ window.attachModelEditor = (view, save, run, highlight) => {
     code.parentElement.append(editor);
     const dirty = () => editor.value !== view.source;
     let previous, timer, saving = false, running = false, started = false;
+    // A projection is a snapshot, never a restored Python object.
+    const cacheKey = () => 'byhand:projection:v1:' + view.id;
+    function cached() {
+        try {
+            const entry = JSON.parse(sessionStorage.getItem(cacheKey()));
+            if (entry?.revision === view.revision && entry.file === view.file_hash) return entry.port;
+        } catch { /* Storage can be disabled. */ }
+    }
+    function display(port, snapshot) {
+        message.textContent = (snapshot ? 'Last build · ' : '') + port.text + ' · ' + (port.devices.join(', ') || 'no parameters');
+        window.setArchitecture(port.architecture, view.source, view.reference);
+    }
     function paint() {
         const lines = editor.value.split('\n');
         pre.replaceChildren(...lines.map((text, index) => {
@@ -88,11 +100,14 @@ window.attachModelEditor = (view, save, run, highlight) => {
         dirty,
         refresh(runtime, busy) {
             running = busy;
+            const port = runtime?.ports?.[0];
+            const valid = runtime?.status === 'valid' && port?.architecture;
             if (!started) {
                 started = true;
-                if (view.legacy || (!busy && !runtime?.ports?.[0]?.architecture)) schedule(300);
+                const last = !view.legacy && !valid && cached();
+                if (last) display(last, true);
+                else if (view.legacy || (!valid && !['running','error'].includes(runtime?.status))) schedule(300);
             }
-            const port = runtime?.ports?.[0];
             const key = JSON.stringify([runtime?.status,port?.parameters,port?.type,runtime?.version]);
             if (previous === key || saving || dirty()) return;
             previous = key;
@@ -101,8 +116,14 @@ window.attachModelEditor = (view, save, run, highlight) => {
                 if (busy) message.textContent = 'Building model…';
                 return;
             }
-            message.textContent = port.text + ' · ' + (port.devices.join(', ') || 'no parameters');
-            window.setArchitecture(port.architecture, view.source);
+            clearTimeout(timer);
+            try {
+                const {architecture, devices, text} = port;
+                sessionStorage.setItem(cacheKey(), JSON.stringify({
+                    revision:view.revision, file:view.file_hash, port:{architecture,devices,text}
+                }));
+            } catch { /* An oversized snapshot must not prevent rendering. */ }
+            display(port, false);
         }
     };
 };
