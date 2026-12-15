@@ -180,3 +180,81 @@ def test_personal_library_is_explicit(tmp_path, monkeypatch):
         assert "def generate(" in other.read_text()
         assert p.edit("undo", {})["ok"]
         assert "def generate(" not in other.read_text()
+
+
+def test_pipeline_without_addons_and_portable_export(tmp_path, monkeypatch):
+    from functools import partial
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+    from io import BytesIO
+    from threading import Thread
+    from zipfile import ZipFile
+    from graphimo_web.python_export import python_project_archive
+
+    monkeypatch.setenv("GRAPHIMO_DISABLE_ADDONS", "1")
+    (tmp_path / "data.csv").write_text("1,3\n2,5\n3,7\n4,9\n")
+    handler = partial(SimpleHTTPRequestHandler, directory=str(tmp_path))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    path = tmp_path / "pipeline.py"
+    path.write_text(f"""# graphimo:node
+def download():
+    from urllib.request import urlopen
+    with urlopen('http://127.0.0.1:{server.server_port}/data.csv', timeout=5) as response:
+        return response.read().decode()
+
+# graphimo:node
+def transform(raw):
+    return [list(map(float, row.split(','))) for row in raw.splitlines()]
+
+# graphimo:node
+def train(rows):
+    import statistics
+    return list(statistics.linear_regression(*zip(*rows)))
+
+# graphimo:node
+def predict(model):
+    return [model[0] * x + model[1] for x in (5, 6)]
+
+# graphimo:node
+def visualize(values):
+    import matplotlib.pyplot as plt
+    assert values == [11, 13]
+    fig, ax = plt.subplots()
+    ax.plot(values)
+    fig.savefig('result.png')
+    return fig
+
+if __name__ == '__main__':
+    # graphimo:run
+    # graphimo:instance 11111111
+    raw = download()
+    # graphimo:instance 22222222
+    rows = transform(raw=raw)
+    # graphimo:instance 33333333
+    model = train(rows=rows)
+    # graphimo:instance 44444444
+    values = predict(model=model)
+    # graphimo:instance 55555555
+    fig = visualize(values=values)
+    pass
+    # graphimo:end
+""")
+    try:
+        p = Project(path)
+        try:
+            p.run("11111111")
+            p.worker.join(45)
+            assert all(s["status"] == "valid" for s in p.state.values()), p.logs
+            assert any("image/png" in o for o in p.state["55555555"]["outputs"])
+            out = tmp_path / "export"
+            with ZipFile(BytesIO(python_project_archive(p))) as archive:
+                archive.extractall(out)
+            subprocess.run([sys.executable, "-I", path.name], cwd=out, check=True, timeout=45)
+            assert (out / "result.png").read_bytes().startswith(b"\x89PNG")
+        finally:
+            p.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
