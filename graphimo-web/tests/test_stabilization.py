@@ -125,3 +125,17 @@ def test_stale_function_save(tmp_path):
         p.edit("function", dict(name="generate", expected_source=source,
                                 source=source.replace("42", "44")))
     p.close()
+
+
+def test_export_controls(tmp_path):
+    import io
+    import zipfile
+    from graphimo_web.python_export import python_project_archive
+    path = Path(shutil.copy(ROOT / "examples/demo.py", tmp_path))
+    path.write_text("from graphimo_web.controls import slider\nassert slider('x', 0, 10, 4).value == 4\n" + path.read_text())
+    p = Project(path)
+    out = tmp_path / "out"
+    with zipfile.ZipFile(io.BytesIO(python_project_archive(p))) as archive:
+        archive.extractall(out)
+    p.close()
+    subprocess.run([sys.executable, "-S", "-E", "-c", "import demo"], cwd=out, check=True)
