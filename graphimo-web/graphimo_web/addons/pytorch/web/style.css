@@ -495,3 +495,17 @@ body {
 .bl-drawing .live-layer.output .layer-face { stroke:light-dark(#23877b,#61cabc); fill:light-dark(#d4efe9,#21413e); }
 .bl-drawing .live-edges { color:var(--ink); stroke:currentColor; opacity:.72; }
 .embedded .bh-code pre,.embedded .model-source { font:14px/1.65 'IBM Plex Mono',monospace; }
+.scope-picker,.scope-back {
+  position:absolute; top:10px; left:143px; max-width:calc(100% - 266px);
+  background:var(--bh-surface); color:var(--bh-fg); border:1px solid var(--bh-rule);
+  border-radius:8px; padding:5px; font:12px var(--bh-sans); z-index:2;
+}
+.scope-back { left:58px; width:30px; cursor:pointer; }
+.inspecting .scope-picker { left:94px; max-width:calc(100% - 214px); }
+.inspecting .live-edges { stroke-width:1.15; }
+.step-region { fill:none; stroke:var(--bh-muted); stroke-dasharray:4 4; }
+@media (max-width: 650px) {
+  .scope-picker { left:8px; top:50px; max-width:120px; }
+  .inspecting .scope-picker { left:42px; max-width:120px; }
+  .scope-back { left:8px; top:50px; }
+}
