@@ -193,6 +193,13 @@ def test_browser_workflow(tmp_path):
             group.locator('.node-open').click()
             expect(page.locator('#scope-back')).to_be_visible()
             expect(page.locator('#group-interface')).to_have_count(0)
+            identity = page.locator('.node').filter(has_text='identity').first
+            identity.locator('.port.input').first.hover()
+            identity.locator('.unlink').click()
+            expect(identity.locator('.unlink')).to_have_count(0)
+            identity.locator('.node-header').drag_to(page.locator('#node-group_inputs'))
+            expect(page.locator('#node-group_inputs')).to_contain_text('value_2')
+            expect(identity.locator('.unlink')).to_have_count(1)
             page.locator('#node-group_inputs .add-group-input').click(timeout=4000)
             page.locator('#ask-confirm').click()
             expect(page.locator('#node-group_inputs')).to_contain_text('features')

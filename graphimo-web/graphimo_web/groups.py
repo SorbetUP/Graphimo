@@ -167,10 +167,53 @@ class GroupSource:
             out += declaration
         ast.parse(out)
         return out
+
+    def expose_inputs(self, data):
+        m = self.model
+        node = m.instances.get(data.get('id'))
+        if not node:
+            raise GraphError('Choose a block inside this group')
+        args = self.fn.args
+        existing = {p.name for p in self.definition.inputs}
+        replace = 'replace' in data
+        if replace and data['replace'] != node.bindings:
+            raise GraphError('Bindings changed. Drop the block again.')
+        taken = existing | set(m.definitions)
+        taken.update(n.variable for n in m.instances.values())
+        exposed = []
+        for port in m.definitions[node.function].inputs:
+            if port.name in node.bindings and (not replace or node.bindings[port.name] in existing):
+                continue
+            name = port.name
+            suffix = 1
+            while name in taken:
+                suffix += 1
+                name = f'{port.name}_{suffix}'
+            taken.add(name)
+            # Keyword-only ports preserve existing positional calls and defaults.
+            default = None
+            if port.default is not None:
+                try:
+                    ast.literal_eval(port.default)
+                except (ValueError, SyntaxError):
+                    raise GraphError(f'Expose {port.name} manually: its default is computed')
+                default = expression(port.default)
+            args.kwonlyargs.append(ast.arg(arg=name))
+            args.kw_defaults.append(default)
+            m.set_binding(node.id, port.name, name)
+            exposed.append(name)
+        if not exposed:
+            raise GraphError('No free inputs. Disconnect a port first or choose a block with inputs.')
+        self.header = ast.unparse(self.fn).splitlines()[0] + '\n'
+        self.result = {'inputs': exposed}
+        return self
+
     def edit(self, op, data):
         m=self.model
         if op == 'source':
             return GroupSource(data['source'], self.root)
+        if op == 'expose_inputs':
+            return self.expose_inputs(data)
         if op == 'add_input':
             import keyword
             name = data['name'].strip()
