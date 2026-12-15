@@ -8,7 +8,16 @@ from .source import GraphError
 class EditHistory:
     edit_history_limit = 100
 
+    def journal_version(self):
+        # Atomic replacement changes the inode even for edits confined to groups.
+        try:
+            stat = (self.meta / "edits.json").stat()
+        except FileNotFoundError:
+            return None
+        return stat.st_ino, stat.st_mtime_ns, stat.st_size
+
     def load_edits(self):
+        self.loaded_journal = self.journal_version()
         self.edit_undo, self.edit_redo = [], []
         try:
             journal = self.read_json("edits.json", {})
@@ -25,6 +34,7 @@ class EditHistory:
         self.revision += 1
         self.persist("edits.json", dict(head=self.edit_digest(),
                                         undo=self.edit_undo, redo=self.edit_redo))
+        self.loaded_journal = self.journal_version()
 
     def graph_snapshot(self):
         files={}
