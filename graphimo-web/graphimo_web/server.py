@@ -311,6 +311,44 @@ def create_app(project: Project, token=None):
         return {"ok": True}
 
     app.mount("/assets", StaticFiles(directory=web), name="assets")
+    # Agent writes share the same lock, validation and history as canvas actions.
+    # A fresh session ID prevents replay against another project after restart.
+    session = secrets.token_hex(12)
+
+    @app.get("/api/canvas")
+    def canvas_snapshot():
+        with project.lock:
+            return dict(session=session, graph=project.view(), addons=extensions.catalog())
+
+    @app.post("/api/canvas")
+    def canvas_action(data: dict):
+        actor = data.get("actor")
+        if not isinstance(actor, str) or not actor.isprintable() or not 1 <= len(actor.strip()) <= 64:
+            raise GraphError("Specify a short agent name")
+        action = data["action"]
+        payload = data["payload"]
+        if not isinstance(payload, dict) or not isinstance(action, str):
+            raise GraphError("Expected an action and a payload object")
+        handlers = {
+            "group/create": group_create, "group/from-selection": group_from_selection,
+            "meta/create": meta_create, "meta/edit/save_model": lambda d: meta_edit("save_model", d),
+            "run": run,
+        }
+        with project.lock:
+            if data.get("session") != session or data.get("revision") != project.revision:
+                raise HTTPException(409, "Canvas changed. Read the canvas again and reconcile edits.")
+            if action.startswith("edit/"):
+                op = action.removeprefix("edit/")
+                if op in ("undo", "redo"):
+                    raise GraphError("History is shared. Undo from the canvas.")
+                result = group_edit(op, payload) if payload.get("scope") else edit(op, payload)
+            elif action in handlers:
+                result = handlers[action](payload)
+            else:
+                raise GraphError("Unknown canvas action")
+            project.log("system", f"{actor} · {action} · revision {project.revision}", kind="agent")
+            return dict(result=result, revision=project.revision)
+
     return app
 
 
