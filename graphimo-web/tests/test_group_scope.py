@@ -166,3 +166,27 @@ def test_drop_replacing_binding_checks_snapshot(project):
     bindings = scopes.get(scope)[1].model.instances[ident].bindings
     scopes.edit(scope, 'expose_inputs', {'id':ident, 'replace':bindings})
     assert {e['source'] for e in scopes.view(scope)['edges'] if e['target']==ident} == {GROUP_IN}
+
+
+def test_unlink_group_outputs_preserves_sibling_indexes(project):
+    scopes = ScopeManager(project)
+    scope = scopes.create_from_selection('whole', list(project.model.instances))['scope']
+    before = scopes.view(scope)
+    port = bounds(before)[GROUP_OUT]['definition']['inputs'][0]['name']
+    scopes.edit(scope, 'binding', {'id':GROUP_OUT, 'input':port, 'expression':''})
+    after = scopes.view(scope)
+    assert after['edges'] == [edge for edge in before['edges']
+                              if not (edge['target'] == GROUP_OUT and edge['input'] == port)]
+    assert port not in bounds(after)[GROUP_OUT]['bindings']
+    scopes.edit(scope, 'undo', {})
+    assert scopes.view(scope)['edges'] == before['edges']
+
+
+def test_reconnect_last_group_output(project):
+    scopes = ScopeManager(project)
+    scope = scopes.create('one')['scope']
+    edge = next(e for e in scopes.view(scope)['edges'] if e['target']==GROUP_OUT)
+    scopes.edit(scope, 'binding', {'id':GROUP_OUT, 'input':edge['input'], 'expression':''})
+    assert bounds(scopes.view(scope))[GROUP_OUT]['definition']['inputs'][0]['name'] == 'new_output'
+    scopes.edit(scope, 'connect', dict(edge, input='new_output'))
+    assert edge in scopes.view(scope)['edges']
