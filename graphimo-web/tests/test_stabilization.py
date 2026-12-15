@@ -278,3 +278,49 @@ def test_old_checkpoint_not_presented_as_current(tmp_path):
         assert child["historical"] and child["status"] == "stale"
     finally:
         p.close()
+
+
+def test_two_processes_cannot_commit_the_same_base(tmp_path):
+    path = shutil.copy(ROOT / "examples/demo.py", tmp_path)
+    other = Project(path)
+    script = """
+import sys, time
+from graphimo_web.project import Project
+p = Project(sys.argv[1])
+check = p.check_disk
+def slow_check():
+    check()
+    print('checked', flush=True)
+    time.sleep(0.6)
+p.check_disk = slow_check
+p.edit('add', {'function': 'generate'})
+p.close()
+"""
+    child = subprocess.Popen([sys.executable, "-c", script, path], cwd=ROOT,
+                             stdout=subprocess.PIPE, text=True)
+    try:
+        assert child.stdout.readline().strip() == "checked"
+        with pytest.raises(GraphError, match="changed"):
+            other.edit("add", {"function": "plot"})
+        assert child.wait(timeout=10) == 0
+        other.reload()
+        assert len(other.model.instances) == 5
+    finally:
+        other.close()
+        child.wait(timeout=10)
+
+
+def test_two_sessions_keep_both_checkpoints(tmp_path):
+    path = shutil.copy(ROOT / "examples/demo.py", tmp_path)
+    first, second = Project(path), Project(path)
+    ident = "1a2b3c4d"
+    try:
+        for project in (first, second):
+            project.run(ident, cascade=False)
+            project.worker.join(45)
+            assert project.state[ident]["status"] == "valid"
+        records = second.read_json("history.json", {})[ident]
+        assert [r["id"] for r in records] == [p.state[ident]["version"] for p in (first, second)]
+    finally:
+        first.close()
+        second.close()

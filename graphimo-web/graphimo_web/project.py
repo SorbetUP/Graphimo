@@ -14,6 +14,7 @@ import math
 import re
 from pathlib import Path
 from .source import ProjectSource, GraphError
+from filelock import FileLock
 from .kernel import Kernel
 from .edit_history import EditHistory
 from . import iteration
@@ -86,6 +87,9 @@ class Project(EditHistory):
         self.store=LocalArtifactStore(self.meta/'artifacts')
         self.kernel=Kernel(self.root)
         self.lock=threading.RLock()
+        # Shared imported modules can belong to several entrypoints in one directory.
+        # Always acquire the in-process lock first, including on nested API calls.
+        self.writer = FileLock(self.meta.parent / "write.lock")
         self.busy=False
         self.cancelled=False
         self.queued=[]
@@ -218,7 +222,7 @@ class Project(EditHistory):
         return found
     def set_control(self, node_id, name, value):
         """Move a control: the value lives in the kernel, the block does not rerun."""
-        with self.lock:
+        with self.lock, self.writer:
             self.check_idle()
             self.check_disk()
             if node_id not in self.model.instances:
@@ -358,7 +362,7 @@ class Project(EditHistory):
             raise
         return path
     def edit(self, op, data):
-        with self.lock:
+        with self.lock, self.writer:
             self.check_idle()
             self.check_disk()
             if op in ('undo', 'redo'):
@@ -429,10 +433,12 @@ class Project(EditHistory):
             self.record_edit(before)
             return result
     def reload(self):
-        with self.lock:
+        with self.lock, self.writer:
             self.check_idle()
             self.commit(self.parse(self.path.read_text()), save=False)
             self.layout = self.read_json('layout.json', {})
+            self.history = self.read_json('history.json', {})
+            self.controls = self.read_json('controls.json', {})
             self.load_edits()
             self.loaded_hash=None
             self.invalidate(self.state)
@@ -440,7 +446,7 @@ class Project(EditHistory):
             self.clear_kernel()
     def move_blocks(self, data, scope=None):
         """One drag is one layout write and one undo step, including in groups."""
-        with self.lock:
+        with self.lock, self.writer:
             self.check_disk()
             if data.get("revision") != self.revision:
                 raise GraphError("Canvas changed. Review positions before moving blocks.")
@@ -468,7 +474,7 @@ class Project(EditHistory):
 
     def set_layout(self, ident, x, y, *, width=None, height=None, record_history=True):
         x, y = position(x, y)
-        with self.lock:
+        with self.lock, self.writer:
             if ident not in self.model.instances:
                 raise GraphError('Unknown instance')
             if record_history:
@@ -525,8 +531,9 @@ class Project(EditHistory):
             self.logs.append({'node': ident, 'text': str(text)[-8000:], 'at': time.time(), 'run_id': run_id, 'kind': kind})
             self.logs=self.logs[-300:]
             if kind == "agent":
-                entries = self.read_json("agents.json", [])
-                self.persist("agents.json", entries[-299:] + [self.logs[-1]])
+                with self.writer:
+                    entries = self.read_json("agents.json", [])
+                    self.persist("agents.json", entries[-299:] + [self.logs[-1]])
     def ensure_loaded(self):
         with self.lock:
             self.reconcile_kernel()
@@ -681,8 +688,10 @@ class Project(EditHistory):
                     output_path.write_text(json.dumps(ctx['buffer'].items, ensure_ascii=False, allow_nan=False))
                     output_artifact=self.store.put_file(output_path, kind='run-output', metadata={'instance_id': i}).artifact_id
                     record={'output_artifact': output_artifact, 'id': uuid.uuid4().hex, 'at': time.time(), 'seconds': time.time()-ctx['started'], 'artifact': artifact, 'restorable': bool(artifact), 'reason': checkpoint.get('reason'), 'ports': ctx['ports'], 'signature': self.signature(i), 'digest': iteration.digest(ctx['buffer'].items, ctx['ports']), 'parents': {p: self.state[p].get('version') for p in self.model.deps()[i]}, 'arity': len(self.model.definitions[self.model.instances[i].function].outputs)}
-                    with self.lock:
-                        history = {**self.history, i: [*self.history.get(i, []), record]}
+                    with self.lock, self.writer:
+                        self.check_disk()
+                        history = self.read_json('history.json', {})
+                        history.setdefault(i, []).append(record)
                         self.persist('history.json', history)
                         self.history = history
                         self.state[i].update(status='valid', version=record['id'], seconds=record['seconds'])
