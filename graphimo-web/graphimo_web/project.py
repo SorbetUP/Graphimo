@@ -140,19 +140,6 @@ class Project(EditHistory):
             'source_path': str(path.relative_to(self.root)),
             'entry': definition.entry or definition.name,
         }
-    def add_import(self, module, name):
-        self.check_idle()
-        self.check_disk()
-        if name in self.model.definitions:
-            raise GraphError('Function name already exists')
-        before=self.graph_snapshot()
-        lines=self.model.source.splitlines(keepends=True)
-        at=self.model.guard.lineno-1
-        lines.insert(at,f'# graphimo:node\nfrom {module} import {name}\n\n')
-        self.commit(self.parse(''.join(lines)))
-        self.record_edit(before)
-        self.clear_kernel()
-        self.invalidate(self.state)
     def unsolicited(self, event):
         with self.lock:
             self.widgets.event(event['kind'], event['content'], buffers=event.get('buffers', ()))
