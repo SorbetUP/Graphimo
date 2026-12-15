@@ -498,6 +498,10 @@ class Project(EditHistory):
             for i, n in self.model.instances.items():
                 s=copy.deepcopy(self.state[i])
                 d=self.model.definitions[n.function]
+                # An explicit historical selection is usable by the kernel but
+                # does not certify the current Python source or upstream versions.
+                if s.get('historical') and s['status'] == 'valid':
+                    s['status'] = 'stale'
                 if i in blocked:
                     s['status']='disabled' if n.disabled else 'blocked'
                     s['reason']=blocked[i]
@@ -682,6 +686,8 @@ class Project(EditHistory):
                         self.persist('history.json', history)
                         self.history = history
                         self.state[i].update(status='valid', version=record['id'], seconds=record['seconds'])
+                        if any(self.state[parent].get('historical') for parent in record['parents']):
+                            self.state[i]['historical'] = True
                         self.log(i, f"Completed in {record['seconds']:.2f}s", run_id=run_id, kind='node_end')
                 except Exception as e:
                     with self.lock:
@@ -722,7 +728,7 @@ class Project(EditHistory):
                             o['text/plain']='Historical widget — rerun the node to reconnect.'
             with self.lock:
                 self.invalidate(self.model.descendants({i}))
-                parents_match=all(self.state[p].get('status') == 'valid' and self.state[p].get('version') == v for p, v in rec.get('parents', {}).items())
+                parents_match=all(self.state[p].get('status') == 'valid' and not self.state[p].get('historical') and self.state[p].get('version') == v for p, v in rec.get('parents', {}).items())
                 # Explicit restore selects historical output even if parent versions differ.
                 self.state[i]={'status': 'valid', 'ports': rec['ports'], 'outputs': outputs, 'version': version, 'restored': True, 'historical': not parents_match or rec['signature'] != self.signature(i)}
         finally:

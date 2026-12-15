@@ -258,3 +258,23 @@ if __name__ == '__main__':
         server.shutdown()
         server.server_close()
         thread.join()
+
+
+def test_old_checkpoint_not_presented_as_current(tmp_path):
+    p = Project(shutil.copy(ROOT / "examples/demo.py", tmp_path))
+    ident = "1a2b3c4d"
+    try:
+        p.run(ident, cascade=False)
+        p.worker.join(45)
+        version = p.state[ident]["version"]
+        p.edit("binding", {"id": ident, "input": "n", "expression": "7"})
+        p.restore(ident, version)
+        runtime = next(n["runtime"] for n in p.view()["instances"] if n["id"] == ident)
+        assert runtime["historical"]
+        assert runtime["status"] == "stale"
+        p.run("2a2b3c4d", cascade=False)
+        p.worker.join(45)
+        child = next(n["runtime"] for n in p.view()["instances"] if n["id"] == "2a2b3c4d")
+        assert child["historical"] and child["status"] == "stale"
+    finally:
+        p.close()
