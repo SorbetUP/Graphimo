@@ -7,3 +7,5 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+# Created at runtime when a Group is extracted from a selection.
+examples/groups/__init__.py
