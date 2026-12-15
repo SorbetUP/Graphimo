@@ -21,3 +21,11 @@ Référence Chromium 1280 × 720 — canvas, bibliothèque et logs avant modific
 - Suite sur 7c51487 — .venv/bin/python -m pytest -q --tb=short --durations=5, 173 réussis en 263,35 s, aucun ignoré. git diff --check propre.
 - Comparaison Chromium sur 3786948 — cinq PNG identiques sur six. Bibliothèque sombre 896 × 822, 18 pixels différents sur les coins de deux cartes, trois fois de suite. Aucun déplacement de bloc observé.
 - Suite sur 3786948 — 176 tests collectés, 176 réussis en trois lots disjoints (17 + 93 + 66) sur les 24 fichiers. Aucun ignoré. git diff --check propre.
+
+## Suivi d'expériences — 2026-12-16
+
+- Déjà couvert : états et sorties en direct, métriques/figures sur les blocs, historique d'artefacts par bloc, comparaison du dernier résultat avec le précédent, empreinte du code et versions des parents, restauration de snapshots, cache du noyau et journaux liés à un `run_id`.
+- Manques réels : l'identifiant de pipeline n'était pas conservé dans les snapshots ; il n'existait donc pas de lien lisible entre résultats produits par le même lancement. Corrigé ici : `run_id` persisté sur chaque snapshot, exposé par `/api/state`, visible dans l'historique, le détail de comparaison et l'infobulle de la carte.
+- Pas d'ajout de tracker global : Graphimo conserve la composition et l'historique locaux. Les mesures GPU, hooks d'activations, courbes spécialisées et reprises propres à un framework relèvent d'addons ; les snapshots et leurs `run_id` restent le contrat générique.
+- Les captures Chromium du serveur actif à 1440 × 900 et 896 × 822 montrent 7 cartes, aucun débordement horizontal et aucune erreur JavaScript. Le `playwright-cli` n'a pas démarré (`playwright-cli: command not found`) ; les vérifications navigateur existantes utilisent Playwright Python.
+- Reproduction avant correction : les nouveaux tests échouaient car les snapshots n'avaient pas de `run_id` et l'historique affichait l'ID d'artefact comme ID de run. Après correction : suite complète 176 réussis en 269,32 s, 1 avertissement Starlette ; test ciblé renforcé 4 réussis en 17,32 s. `node --check` et `git diff --check` réussis. `ruff check graphimo_web tests` signale 56 problèmes déjà présents dans plusieurs fichiers, hors périmètre de cette correction.

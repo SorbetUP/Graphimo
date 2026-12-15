@@ -515,6 +515,8 @@ class Project(EditHistory):
                 changed=iteration.diff(self.history.get(i, []))
                 changed['caption']=iteration.caption(changed)
                 changed['tooltip']=iteration.tooltip(changed)
+                latest = self.history.get(i, [])
+                changed['run_id'] = latest[-1].get('run_id') if latest else None
                 s['iteration']=changed
                 history = []
                 for record in self.history.get(i, [])[-20:]:
@@ -688,7 +690,21 @@ class Project(EditHistory):
                     output_path=Path(temp)/(i+'.outputs.json')
                     output_path.write_text(json.dumps(ctx['buffer'].items, ensure_ascii=False, allow_nan=False))
                     output_artifact=self.store.put_file(output_path, kind='run-output', metadata={'instance_id': i}).artifact_id
-                    record={'output_artifact': output_artifact, 'id': uuid.uuid4().hex, 'at': time.time(), 'seconds': time.time()-ctx['started'], 'artifact': artifact, 'restorable': bool(artifact), 'reason': checkpoint.get('reason'), 'ports': ctx['ports'], 'signature': self.signature(i), 'digest': iteration.digest(ctx['buffer'].items, ctx['ports']), 'parents': {p: self.state[p].get('version') for p in self.model.deps()[i]}, 'arity': len(self.model.definitions[self.model.instances[i].function].outputs)}
+                    record = {
+                        'output_artifact': output_artifact,
+                        'id': uuid.uuid4().hex,
+                        'run_id': run_id,
+                        'at': time.time(),
+                        'seconds': time.time() - ctx['started'],
+                        'artifact': artifact,
+                        'restorable': bool(artifact),
+                        'reason': checkpoint.get('reason'),
+                        'ports': ctx['ports'],
+                        'signature': self.signature(i),
+                        'digest': iteration.digest(ctx['buffer'].items, ctx['ports']),
+                        'parents': {p: self.state[p].get('version') for p in self.model.deps()[i]},
+                        'arity': len(self.model.definitions[self.model.instances[i].function].outputs),
+                    }
                     with self.lock, self.writer:
                         self.check_disk()
                         history = self.read_json('history.json', {})

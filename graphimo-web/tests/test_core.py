@@ -133,7 +133,23 @@ def test_execution_cache_mime_and_history(project):
     assert p.state['3a2b3c4d']['ports'][1]['text'] == '1.0'
     assert any('image/png' in o for o in p.state['4a2b3c4d']['outputs']), p.state['4a2b3c4d']['outputs']
     assert any(l['node'] == '3a2b3c4d' and 'Mean:' in l['text'] for l in p.logs)
-    old=p.state['2a2b3c4d']['version']
+    run_ids = {record.get('run_id') for records in p.history.values() for record in records}
+    assert len(run_ids) == 1 and None not in run_ids, p.history
+    run_id = next(iter(run_ids))
+    old = p.state['2a2b3c4d']['version']
+    run(p, '2a2b3c4d')
+    downstream_ids = {p.history[ident][-1].get('run_id') for ident in ('2a2b3c4d', '3a2b3c4d', '4a2b3c4d')}
+    assert len(downstream_ids) == 1 and None not in downstream_ids, downstream_ids
+    downstream_run_id = next(iter(downstream_ids))
+    assert downstream_run_id != run_id
+    assert p.history['1a2b3c4d'][-1].get('run_id') == run_id
+    projected = p.view()
+    projected_by_id = {node['id']: node for node in projected['instances']}
+    assert projected_by_id['1a2b3c4d']['runtime']['iteration']['run_id'] == run_id
+    assert all(
+        projected_by_id[ident]['runtime']['iteration']['run_id'] == downstream_run_id
+        for ident in ('2a2b3c4d', '3a2b3c4d', '4a2b3c4d')
+    )
     preview=p.snapshot_preview('2a2b3c4d', old)
     assert preview['id'] == old and preview['ports']
     assert isinstance(preview['outputs'], list)
