@@ -583,7 +583,7 @@
     const canvas = section._canvas;
     canvas.addEventListener('scroll', updateHint);
     canvas.addEventListener('pointerdown', e => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || e.target.closest('[data-insert-after]')) return;
       const startX = e.clientX;
       const startY = e.clientY;
       const baseX = canvas.scrollLeft;
@@ -679,6 +679,10 @@
     },
     fit, previous: () => navigate(undo, redo), next: () => navigate(redo, undo),
     get canUndo() { return undo.length > 0; },
+    get selectedModule() {
+      const current = view.selected && q('.node.lit[data-module], .group-title.lit[data-module]');
+      return current?.dataset.module;
+    },
     get canRedo() { return redo.length > 0; },
     pan(value) { panOnly = value; q('section[aria-label="Diagram"]')._canvas.style.cursor = value ? 'grab' : ''; },
     reset() { remember(); detail = ''; positions.clear(); view.open.clear(); view.selected = null; render(); },
@@ -795,6 +799,11 @@
   // ---------- keyboard ----------
 
   document.addEventListener('keydown', e => {
+    if (e.target.matches('[data-insert-after]') && ['Enter',' '].includes(e.key)) {
+      e.preventDefault();
+      e.target.dispatchEvent(new MouseEvent('click', {bubbles:true}));
+      return;
+    }
     if (e.target.matches('input, textarea, [role=separator]') || (e.target.matches('select') && e.key !== 'Escape')) return;
     switch (e.key) {
       case 'Enter':

@@ -118,3 +118,26 @@ def build_model():
     nodes = architecture(space['build_model']())['nodes']
     head = next(n for n in nodes if n['kind'] == 'LM Head')
     assert nodes[head['inputs'][0]]['widths'] == [2048, 2048]
+
+
+def test_linear_dimensions_and_before_forward_call():
+    pytest.importorskip('torch')
+    from graphimo_web.addons.pytorch import CPU_MODEL, addon
+    places = addon.prepare(dict(source=CPU_MODEL), {})["positions"]
+    assert [p['width'] for p in places if 'gap' in p] == [3, 8, 8, 2]
+    source = """import torch
+from torch import nn
+class Net(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.head = nn.Linear(8, 2)
+    def forward(self, x):
+        return self.head(x)
+def build_model():
+    return Net()
+"""
+    choices = addon.prepare(dict(source=source), {})
+    relu = next(i for i,l in enumerate(choices['layers']) if l['name'] == 'ReLU')
+    point = next(i for i,p in enumerate(choices['positions']) if p.get('side') == 'before')
+    result = addon.prepare(dict(source=source, layer=relu, target=point, args=''), {})
+    assert 'self.head(self.relu(x))' in result['source']

@@ -13,9 +13,9 @@
         <div class="library-tabs" role="group" aria-label="Library categories">
         <button data-category="all" aria-pressed="true">Blocks</button>
         <button data-category="controls" aria-pressed="false">Controls</button>
-        <button data-category="presets" aria-pressed="false">Presets</button>
+        <button data-category="presets" aria-pressed="false">Pipelines</button>
         </div>
-        <button id="new-function" class="wide">+ New function</button>
+        <div class="library-create"><button id="new-function">+ Function</button><button id="new-group">+ Group</button></div>
         <div id="palette" class="palette">
             <div id="palette-sections" class="palette-sections"></div>
             <span id="palette-count" class="sr-only" aria-live="polite"></span>
@@ -25,7 +25,7 @@
         <div id="group-interface" class="hidden group-interface"></div>
         <div id="components"></div>
 
-        <button id="new-group" class="wide hidden">New group</button>
+
     </div>
 </section>
 <aside id="inspector" class="panel drawer inspector hidden" aria-label="Block code editor">
@@ -59,11 +59,16 @@
     <button id="context-add">Add block</button><button id="context-fit">Fit graph</button>
 </div>
 <section id="terminal" class="panel drawer hidden" aria-label="Project terminal">
-    <div class="panel-heading"><strong>Terminal</strong><div class="panel-actions">
-    <button id="restart-term" aria-label="Restart shell" title="Restart shell">↻</button>
-    <button id="close-term" aria-label="Close terminal">×</button></div></div>
+    <div class="panel-heading">
+    <div class="panel-tabs" role="group" aria-label="Output view">
+        <button id="show-logs" aria-controls="logs" aria-pressed="true">Logs</button>
+        <button id="show-terminal" aria-controls="term-screen" aria-pressed="false">Terminal</button>
+    </div><div class="panel-actions">
+
+    <button id="close-term" aria-label="Close panel">×</button></div></div>
     <section id="logs" class="logs" aria-label="Pipeline output"><div class="logs-toolbar" role="group" aria-label="Log filters"><button id="logs-filter-runs" aria-pressed="false">Runs</button><button id="logs-filter-all" aria-pressed="true">All</button><button id="logs-filter-events" aria-pressed="false">Events</button><button id="logs-export">Export</button></div><pre id="log-text"></pre></section>
-    <div id="term-screen"></div>
+    <div id="shell-body" class="hidden"><div class="shell-tools"><span>Shell</span>
+    <button id="restart-term" aria-label="Restart shell" title="Restart shell">↻</button></div><div id="term-screen"></div></div>
 </section>
 <section id="architecture" class="hidden" aria-label="MetaBlock">
     <iframe id="addon-frame" title="MetaBlock"></iframe>

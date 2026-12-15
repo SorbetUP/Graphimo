@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from textwrap import dedent
 
 from .source import GraphError
+from .addons.pytorch.logit_lab import SOURCE as LOGIT_SOURCE
 
 
 @dataclass(frozen=True)
@@ -16,9 +17,23 @@ class Preset:
     functions: tuple[str, ...]
     connections: tuple[tuple[int, int, int, str], ...]
     source: str
+    model_template: tuple[str, str] | None = None
+    positions: tuple[tuple[int,int], ...] = ()
 
 
 _PRESETS = {
+    "logit_lab": Preset(
+        id="logit_lab",
+        name="Logit lab · PyTorch",
+        description="Fit a binary classifier on 640 synthetic examples. Adjust epochs and learning rate to compare loss and accuracy on 160 held-out examples.",
+        requirements="PyTorch · Matplotlib · offline",
+        functions=("logit_data", "epochs", "learning_rate", "train_model", "loss_curve", "predictions", "Classifier"),
+        connections=((0,3,0,"train"), (6,3,0,"model"), (1,3,0,"epochs"), (2,3,0,"rate"),
+                     (3,4,1,"losses"), (3,5,0,"trained"), (0,5,1,"test")),
+        model_template=("byhand.pytorch", "sequential"),
+        positions=((0,0), (0,175), (0,395), (375,255), (765,385), (765,0), (0,620)),
+        source=LOGIT_SOURCE,
+    ),
     "lfw_classifier": Preset(
         id="lfw_classifier",
         name="LFW face recognition · sklearn",
@@ -151,11 +166,23 @@ _PRESETS = {
 
 
 def catalog():
-    return [{"id": p.id, "name": p.name, "description": p.description, "requirements": p.requirements}
-            for p in _PRESETS.values()]
+    pipelines = []
+    for p in _PRESETS.values():
+        # Parallel branches belong to the same stage, independent of canvas positions.
+        pending = set(range(len(p.functions)))
+        stages = []
+        while pending:
+            ready = pending - {target for src, target, _, _ in p.connections if src in pending}
+            if not ready:
+                raise GraphError(f"Cyclic pipeline: {p.id}")
+            stages.append([p.functions[i] for i in sorted(ready)])
+            pending -= ready
+        pipelines.append(dict(id=p.id, name=p.name, description=p.description,
+                              requirements=p.requirements, stages=stages))
+    return pipelines
 
 
-def install(project, preset_id: str):
+def install(project, preset_id: str, *, minimum_y=100):
     """Install a complete pipeline with one undoable source/layout transaction."""
     preset = _PRESETS.get(preset_id)
     if preset is None:
@@ -174,6 +201,15 @@ def install(project, preset_id: str):
     for base, name in zip(preset.functions, names):
         if base != name:
             added_source = added_source.replace(f"def {base}(", f"def {name}(")
+    if preset.model_template:
+        from .extensions import ExtensionManager
+        dialect, template = preset.model_template
+        _, fn = ExtensionManager(project).create_module(dialect, names[-1], {"template": template})
+        names[-1] = fn
+        added_source += f"\n# graphimo:node\nfrom graphimo_models.{fn} import {fn}\n"
+        for slider in ("epochs", "learning_rate"):
+            unique = names[preset.functions.index(slider)]
+            added_source = added_source.replace(f'name="{slider}"', f'name="{unique}"')
     lines = model.source.splitlines(keepends=True)
     lines[model.guard.lineno - 1:model.guard.lineno - 1] = ["\n", added_source.strip() + "\n\n"]
     model = project.parse("".join(lines))
@@ -182,8 +218,14 @@ def install(project, preset_id: str):
         model.connect(ids[source_index], ids[target_index], input_name, output_index)
     candidate = project.parse(model.render())
     project.commit(candidate)
+    # Reserve a separate band below existing rows, including auto-positioned cards.
+    existing = [project.layout.get(key, {}) for key in before["layout"]]
+    top = max([100.0, minimum_y, *(pos.get("y", 0) + max(420, pos.get("height") or 0) + 60 for pos in existing)])
+    if len(model.instances) > len(ids):
+        top = max(top, 580.0)
     for index, ident in enumerate(ids):
-        project.layout[ident] = {"x": 120.0 + index * 360, "y": 100.0}
+        x, y = preset.positions[index] if preset.positions else (index * 360, 0)
+        project.layout[ident] = {"x": 120.0 + x, "y": top + y}
     project.persist("layout.json", project.layout)
     project.record_edit(before)
     project.clear_kernel()

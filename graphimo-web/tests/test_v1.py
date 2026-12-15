@@ -251,7 +251,7 @@ def test_ipywidgets_real_optional(project):
 
 def test_preset_catalog_and_atomic_pipeline_install(project):
     catalog = preset_catalog()
-    assert {item["id"] for item in catalog} == {"lfw_classifier", "digits_mlp", "text_stats"}
+    assert {item["id"] for item in catalog} == {"lfw_classifier", "digits_mlp", "text_stats", "logit_lab"}
     result = install_preset(project, "lfw_classifier")
     assert result["functions"] == ["load_lfw", "reduce_pca", "train_classifier", "evaluate"]
     assert len(result["ids"]) == 4
@@ -271,7 +271,27 @@ def test_preset_api_requires_auth_and_installs(project):
     with TestClient(create_app(project, token="test")) as client:
         assert client.get("/api/presets").status_code == 401
         headers = {"X-Graphimo-Token": "test"}
-        assert len(client.get("/api/presets", headers=headers).json()) == 3
+        assert len(client.get("/api/presets", headers=headers).json()) == 4
         response = client.post("/api/presets/install", headers=headers, json={"id": "digits_mlp"})
         assert response.status_code == 200, response.text
         assert len(response.json()["ids"]) == 3
+
+
+def test_logit_lab_reruns_only_its_training_branch(project):
+    pytest.importorskip("torch")
+    unrelated = project.edit('add', {'function':'example'})['id']
+    result = install_preset(project, "logit_lab")
+    data, epochs, rate, training, loss, predictions, model = result["ids"]
+    run(project, data)
+    assert all(project.state[i]["status"] == "valid" for i in result["ids"])
+    assert project.model.definitions[result["functions"][-1]].kind == "meta"
+    for i in (loss, predictions):
+        assert sum("image/png" in out for out in project.state[i]["outputs"]) == 1
+    versions = {i:project.state[i]["version"] for i in result["ids"]}
+    project.set_control(rate, "learning_rate", 0.015)
+    project.worker.join(45)
+    assert not project.busy
+    assert {i for i in versions if project.state[i]["version"] != versions[i]} == {training, loss, predictions}
+    assert project.state[unrelated]["status"] != "valid"
+    assert project.edit("undo", {})["ok"]
+    assert not set(result["ids"]).intersection(project.model.instances)

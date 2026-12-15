@@ -168,7 +168,8 @@ def create_app(project: Project, token=None):
 
     @app.post("/api/presets/install")
     def preset_install(data: dict):
-        return presets.install(project, data["id"])
+        with project.lock:
+            return presets.install(project, data["id"], minimum_y=int(data.get("top", 100)))
 
     @app.get("/api/addons")
     def addons():

@@ -257,7 +257,7 @@ class Project:
             self.invalidate(self.model.descendants({node_id}) - {node_id})
         self.push_controls()
         self.log(node_id, f"Control {name} = {number}", kind='control')
-        self.run()
+        self.run(node_id, control_changed=True)
         return {'name': str(name), 'value': number}
     def push_controls(self):
         """Give the kernel the values saved beside the notebook."""
@@ -578,13 +578,15 @@ class Project:
             selected=set(m.instances)
         return [i for i in m.order() if i in selected and i not in blocked
                 and (force or i in requested or self.state[i]['status'] != 'valid')]
-    def run(self, target=None, force=False, parallel=False, cascade=True):
+    def run(self, target=None, force=False, parallel=False, cascade=True, *, control_changed=False):
         with self.lock:
             self.check_idle()
             self.check_disk()
             if target and target not in self.model.instances:
                 raise GraphError('Unknown node')
             self.queued=self.plan(target, force, cascade)
+            if control_changed and self.state[target]['status'] == 'valid':
+                self.queued.remove(target)
             self.phase='starting the Python kernel' if not self.kernel.client else 'running'
             self.busy=True
             self.cancelled=False

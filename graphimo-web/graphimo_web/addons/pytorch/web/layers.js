@@ -16,15 +16,14 @@ window.layerPicker = function (editor, prepare, apply) {
     const list = get('.layer-list'), search = get('[type=search]'), target = get('select');
     const args = get('[aria-label=Arguments]'), status = get('small'), submit = get('[type=submit]');
     const favorites = ['Linear','ReLU','GELU','Sigmoid','SiLU','Dropout','LayerNorm','Conv2d','Embedding'];
-    let items = [], selected, source, generation = 0;
+    let items = [], positions = [], selected, source, generation = 0;
     function select(item) {
         selected = item;
         for (const row of list.children) row.setAttribute('aria-pressed', String(row.value === String(item.index)));
         args.value = item.args;
         if (item.name === 'Linear' && item.category !== 'Saved') {
             const widths = [...source.matchAll(/(?:torch\.)?nn\.Linear\(\s*\d+\s*,\s*(\d+)/g)];
-            const width = target.selectedOptions[0]?.text.endsWith('before LM Head') ? 2048 :
-                target.value === '0' && widths.at(-1)?.[1];
+            const width = positions[target.value]?.width || (target.value === '0' && widths.at(-1)?.[1]);
             if (width) args.value = 'in_features=' + width + ', out_features=' + width;
         }
         status.textContent = item.multi ? 'Multiple inputs required. Insert the constructor in the code and connect its inputs.' :
@@ -71,7 +70,7 @@ window.layerPicker = function (editor, prepare, apply) {
             apply(result.source);
         } catch (e) { status.textContent = e.message; submit.disabled = false; }
     };
-    return async () => {
+    const open = async (module = window.architecture.selectedModule) => {
         if (dialog.open) { dialog.close(); return; }
         source = editor.value;
         const id = ++generation;
@@ -86,8 +85,14 @@ window.layerPicker = function (editor, prepare, apply) {
             const data = await prepare({source});
             if (id !== generation) return;
             data.targets.forEach((text,i) => target.add(new Option(text,String(i))));
+            positions = data.positions;
             const head = data.targets.findIndex(t => t.endsWith('before LM Head'));
-            if (head >= 0) target.value = String(head);
+            const parts = module?.split('.') || [];
+            const name = parts.pop();
+            const wanted = name === 'input' ? 0 : Number(name) + 1;
+            const matched = positions.findIndex(p => p.gap === wanted && p.prefix === parts.join('.') ||
+                p.side === 'after' && p.module === name);
+            if (matched >= 0 || head >= 0) target.value = String(matched >= 0 ? matched : head);
             const rank = item => item.category === 'Saved' ? -1 : favorites.includes(item.name) ? favorites.indexOf(item.name) : 99;
             items = data.layers.map((item,index) => ({...item,index})).sort((a,b) => rank(a)-rank(b));
             search.disabled = false;
@@ -95,4 +100,9 @@ window.layerPicker = function (editor, prepare, apply) {
             search.focus();
         } catch (e) { status.textContent = e.message; }
     };
+    document.addEventListener('click', event => {
+        const insert = event.target.closest('[data-insert-after]');
+        if (insert) open(insert.dataset.insertAfter);
+    });
+    return open;
 };

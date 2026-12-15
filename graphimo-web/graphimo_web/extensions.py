@@ -46,7 +46,7 @@ class ExtensionManager:
         atomic_text(self.module_path(r), text)
         r['materialized']=self.revision(r['state'])
         self.save(r)
-    def create(self, dialect, name, options, parent=None, x=80, y=80):
+    def create_module(self, dialect, name, options):
         p=self.project
         p.check_idle()
         p.check_disk()
@@ -59,6 +59,11 @@ class ExtensionManager:
         state=self.plugins[dialect].create(ident, name, options)
         r={'id': ident, 'dialect': dialect, 'name': name, 'function': fn, 'state': state, 'materialized': None}
         self.materialize(r)
+        return ident, fn
+
+    def create(self, dialect, name, options, parent=None, x=80, y=80):
+        p = self.project
+        ident, fn = self.create_module(dialect, name, options)
         if parent:
             from .scopes import ScopeManager
             from .groups import GroupSource
