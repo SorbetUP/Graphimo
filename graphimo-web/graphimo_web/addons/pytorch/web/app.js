@@ -64,16 +64,49 @@
     'sublayer-7':'Sublayer_3', 'sublayer-8':'Sublayer_2', 'layers-2':'DeltaLayer',
     'attentionlayer-2':'AttentionLayer'};
   const names = {Sublayer:'Delta path', Sublayer_2:'Expert path', Sublayer_3:'Attention path'};
-  let detail = '', targets = {};
-  function enterScope(kind) {
-    if (!useLayout || (kind && !Object.hasOwn(scopes,kind))) return;
+  let expanded = false, detail = '';
+  const positions = new Map();
+  function switchScope(kind) {
+    const canvas = q('.canvas');
+    positions.set(detail, {selected:view.selected, scale:view.manualZoom ? view.scale : null,
+      x:canvas.scrollLeft, y:canvas.scrollTop});
     remember();
     detail = kind;
-    view.selected = null;
-    q('.canvas').scrollTo(0,0);
+    const saved = positions.get(kind);
+    view.selected = saved?.selected || null;
     view.manualZoom = false;
     render();
+    if (saved?.scale) {
+      view.scale = saved.scale;
+      view.manualZoom = true;
+      layout();
+    }
+    if (saved) canvas.scrollTo(saved.x,saved.y);
     notify();
+  }
+  function toggleAll() {
+    remember();
+    const prefix = detail ? 'focus-'+detail+'-' : '';
+    const ids = new Set();
+    function collect(kind,id) {
+      ids.add(id);
+      scopes[kind].nodes.forEach((node,i) => {
+        const child = node.repeat || node.kind;
+        if (Object.hasOwn(scopes,child)) collect(child,id+'-n'+i);
+      });
+    }
+    if (!detail) {
+      qwenLayout.blocks.forEach(id => ids.add(id));
+      for (const [id,kind] of Object.entries(inner)) collect(kind,id);
+    } else scopes[detail].nodes.forEach((node,i) => {
+      const kind = node.repeat || node.kind;
+      if (Object.hasOwn(scopes,kind)) collect(kind,prefix+'n'+i);
+    });
+    const close = [...ids].every(id => view.open.has(id));
+    for (const id of ids) view.open[close?'delete':'add'](id);
+    view.selected = null;
+    view.manualZoom = false;
+    render();
   }
   const slots = ['input','embedding','deltalayer','engram','residual-4','deltalayer-2',
     'deltalayer-3','attentionlayer','layers','mixer','lm-head','output'];
@@ -83,6 +116,7 @@
   window.setArchitecture = (next, source, reference = false) => {
     graph = next;
     detail = '';
+    positions.clear();
     view.manualZoom = false;
     // The clone's 128 layouts describe only the bundled, unchanged Qwen forward.
     useLayout = reference && next?.mode === 'overview' && next.nodes[8]?.count === 9 &&
@@ -265,13 +299,15 @@
     diagram.append(bar, canvas, hint, el('select', {class:'outputs',hidden:'','aria-label':'Model output'}));
     section.append(diagram);
 
-    const chooser = el('select', {class:'scope-picker',hidden:'','aria-label':'Inspect module'});
+    const tools = el('div',{class:'scope-tools',hidden:''});
+    const chooser = el('select',{class:'scope-picker','aria-label':'Inspect module'});
     chooser.add(new Option('Overview',''));
     for (const kind of Object.keys(scopes)) chooser.add(new Option(names[kind] || kind,kind));
-    chooser.onchange = () => enterScope(chooser.value);
-    const back = el('button',{class:'scope-back',hidden:'',title:'Return to architecture'},'←');
-    back.onclick = () => enterScope('');
-    diagram.append(chooser, back);
+    chooser.onchange = () => switchScope(chooser.value);
+    const all = el('button',{class:'expand-all',type:'button'});
+    all.onclick = toggleAll;
+    tools.append(chooser,all);
+    diagram.append(tools);
     section._canvas = canvas;
     section._svg = svg;
     section._hint = hint;
@@ -303,29 +339,93 @@
 
   // ---------- diagram render ----------
 
+  // Insert the traced children into the original ByHand coordinate system.
+  // Compute every offset against the pristine SVG so toggles never accumulate drift.
+  function expandInline(svg, st, lines) {
+    const groups = [...svg.querySelectorAll('.group > .frame')];
+    const placed = [...svg.querySelectorAll(':scope > g[data-id]')].flatMap(el => {
+      const match = /translate\(([-.\d]+)px,\s*([-.\d]+)px\)/.exec(el.style.transform);
+      return match ? [{el,x:+match[1],y:+match[2]}] : [];
+    });
+    const inserts = [];
+    for (const {el,x,y} of placed) {
+      const slot = el.dataset.id, kind = inner[slot];
+      if (!kind) continue;
+      const title = names[kind] || (slot==='layers-2' ? 'DeltaLayer × 3' : kind);
+      el.dataset.scope = kind;
+      const label = el.querySelector('.label');
+      if (label && names[kind]) label.textContent = title+' +';
+      if (!view.open.has(slot)) continue;
+      const h = +el.querySelector('.face').getAttribute('height');
+      const box = window.liveDiagram({nodes:[{slot,kind,title,name:kind,inputs:[]}], curves:{}},
+        view.open, {root:true, scopes, names, lines, blocks:BLOCKS});
+      inserts.push({el,x,y,top:y-h/2,delta:box.h-h,box});
+    }
+    if (!inserts.length) return;
+    expanded = true;
+    const shift = y => inserts.reduce((n,item) => n+(item.y<y ? item.delta : 0),y);
+    const [left] = st.vb.split(' ').map(Number);
+    let min = left, max = left+st.w;
+    for (const frame of groups) {
+      const style = frame.style, top = parseFloat(style.y), bottom = top+parseFloat(style.height);
+      const center = parseFloat(style.x)+parseFloat(style.width)/2;
+      style.y = shift(top)+'px';
+      style.height = shift(bottom)-shift(top)+'px';
+      const inside = inserts.filter(item => item.y>top && item.y<bottom);
+      if (!inside.length) continue;
+      const width = Math.max(...inside.map(item => item.box.w))+20;
+      style.x = center-width/2+'px';
+      style.width = width+'px';
+      min = Math.min(min,center-width/2-36);
+      max = Math.max(max,center+width/2+36);
+      const title = placed.find(p => p.el.dataset.id===frame.parentNode.dataset.id);
+      if (title) {
+        const bar = title.el.querySelector('.bar');
+        bar.removeAttribute('clip-path');
+        bar.style.x = -width/2+'px';
+        bar.style.width = width+'px';
+        title.el.querySelector('.rim').setAttribute('d','M'+(-width/2)+' 16h'+width);
+      }
+    }
+    for (const {el,x,y} of placed) el.style.transform = 'translate('+x+'px,'+shift(y)+'px)';
+    for (const path of svg.querySelectorAll('.edge path')) {
+      // ByHand routes use absolute M/L/Q pairs. Keep the token bypass outside DeltaLayer.
+      const d = path.getAttribute('d');
+      if (inserts.some(i => i.y<265) && d.startsWith('M169,30') && !d.endsWith('219.9,56')) {
+        const end = d.match(/([\d.]+),([\d.]+)$/);
+        if (end && +end[2]>264) {
+          const x = +end[1], y = shift(+end[2]), lane = min+10;
+          path.setAttribute('d',`M169,30 V37 Q169,43 163,43 H${lane+6} Q${lane},43 ${lane},49 V${y-18} Q${lane},${y-12} ${lane+6},${y-12} H${x-6} Q${x},${y-12} ${x},${y-6} V${y}`);
+          continue;
+        }
+      }
+      path.setAttribute('d',d.replace(/,(-?[\d.]+)/g,(_,y)=>','+shift(+y)));
+    }
+    for (const dot of svg.querySelectorAll('.edge circle')) dot.setAttribute('cy',shift(+dot.getAttribute('cy')));
+    for (const item of inserts) {
+      item.el.outerHTML = `<g class="inline-detail" transform="translate(${item.x} ${shift(item.top)})">${item.box.svg}</g>`;
+    }
+    const w=max-min,h=shift(st.h);
+    drawing={w,h,vb:`${min} 0 ${w} ${h}`};
+    svg.setAttribute('viewBox',drawing.vb);
+    svg.setAttribute('width',w);
+    svg.setAttribute('height',h);
+  }
+
   function render() {
     const preserve = drawing && view.selected && view.manualZoom;
     const template = useLayout && !detail && graph.nodes[11].name === 'logits';
-    const chooser = q('.scope-picker');
-    chooser.hidden = !useLayout;
-    chooser.value = detail;
-    q('.scope-back').hidden = !detail;
+    q('.scope-tools').hidden = !useLayout;
+    q('.scope-picker').value = detail;
     q('.outputs').hidden = !!detail || !graph?.nodes.some(n => n.outputs);
-    q('.bh-diagram').classList.toggle('inspecting', !!detail);
-    targets = {};
     BLOCKS.length = 0;
-    const lines = {};
+    expanded = false;
+    const lines = {...layoutMap};
     if (detail) {
-      const current = scopes[detail];
-      current.nodes.forEach((node,i) => {
-        const id = 'n'+i;
-        if (node.line) lines[id] = [node.line-1];
-        const kind = node.repeat || node.kind;
-        if (Object.hasOwn(scopes,kind)) targets[id] = kind;
-      });
-      drawing = window.liveDiagram(current, new Set(), targets);
+      expanded = true;
+      drawing = window.liveDiagram(scopes[detail],view.open,{scopes, names, lines, blocks:BLOCKS},'focus-'+detail+'-');
     } else if (template) {
-      targets = inner;
+      BLOCKS.push(...Object.keys(inner));
       BLOCKS.push(...qwenLayout.blocks);
       const key = qwenLayout.blocks.map(id => view.open.has(id) ? '1' : '0').join('');
       drawing = qwenLayout.states[key];
@@ -335,8 +435,7 @@
       });
       drawing = graph ? window.liveDiagram(graph, view.open) : null;
     }
-    BLOCKS.push(...Object.keys(targets));
-    if (backend()) backend().map = detail ? lines : template ? layoutMap : liveMap || {};
+    if (backend()) backend().map = template || detail ? lines : liveMap || {};
     const section = q('section[aria-label="Diagram"]');
     if (!section) return;
     const st = state();
@@ -345,13 +444,7 @@
     svg.setAttribute('width', st.w);
     svg.setAttribute('height', st.h);
     svg.innerHTML = st.svg;
-    if (template) for (const [id,kind] of Object.entries(inner)) {
-      const el = svg.querySelector('g.node[data-id="'+id+'"]');
-      if (!el) continue;
-      el.dataset.scope = kind;
-      const label = el.querySelector('.label');
-      if (label && names[kind]) label.textContent = names[kind]+'  ›';
-    }
+    if (template) expandInline(svg, st, lines);
     if (template) slots.forEach((id,i) => {
       for (const element of svg.querySelectorAll('[data-id="'+id+'"]')) {
         element.dataset.kind = graph.nodes[i].kind;
@@ -368,9 +461,16 @@
         element.querySelector('.bare-side').textContent = node.kind+' '+node.widths.join(' → ');
       }
     }
+    const all = q('.expand-all');
+    all.hidden = !BLOCKS.length || (!template && !detail);
+    const closed = BLOCKS.some(id => !view.open.has(id));
+    all.title = closed ? 'Expand all' : 'Collapse all';
+    all.setAttribute('aria-label',all.title);
+    all.textContent = closed ? '⊞' : '⊟';
     if (!preserve) { view.scale = null; section._canvas.scrollTo(0,0); }
     applyPaper();
     layout();
+    if (expanded && !preserve) section._canvas.scrollLeft = (section._canvas.scrollWidth-section._canvas.clientWidth)/2;
     if (view.selected) {
       qa('.lit').forEach(n => n.classList.remove('lit'));
       qa('[data-id="' + view.selected + '"]').forEach(n => {
@@ -380,10 +480,9 @@
     updateHint();
     syncCode();
     if (detail && !view.selected) {
-      const first = scopes[detail].nodes.find(node => node.line);
+      const first = scopes[detail].nodes.find(node=>node.line);
       const row = first && q('.bh-code [data-i="'+(first.line-1)+'"]');
-      const area = q('.model-source');
-      if (row && area) area.scrollTo(0,Math.max(0,row.offsetTop-70));
+      if (row) q('.model-source')?.scrollTo(0,Math.max(0,row.offsetTop-70));
     }
   }
 
@@ -431,11 +530,11 @@
     const svg = section._svg;
     const availW = canvas.clientWidth - PAD * 2;
     // The bottom toolbar only covers the diagram in narrow layouts.
-    const top = canvas.clientWidth < 300 && useLayout ? 86 : detail ? 54 : TOP;
+    const top = TOP;
     const bottom = canvas.clientWidth < 500 ? BOTTOM : PAD;
     const availH = canvas.clientHeight - top - bottom;
     if (view.scale == null) {
-      view.scale = Math.max(.05, Math.min(2, availW / st.w, detail && !fitAll ? Math.max(.94, availH / st.h) : availH / st.h));
+      view.scale = Math.max(expanded && !fitAll ? .80 : .005, Math.min(2, availW / st.w, availH / st.h));
     }
     const width = st.w * view.scale;
     // Keep the entire SVG in the scrollable area, including after a zoom.
@@ -542,7 +641,6 @@
     to.push(snapshot());
     const previous = from.pop();
     detail = previous.detail;
-    if (detail) view.manualZoom = false;
     view.open = new Set(previous.open);
     view.selected = previous.selected;
     render();
@@ -563,8 +661,8 @@
       }
       if (saved.split >= .15 && saved.split <= .85) splitTo(saved.split, false);
       if (useLayout && Object.hasOwn(scopes,saved.detail)) detail = saved.detail;
-      view.open = new Set(saved.open.filter(id => BLOCKS.includes(id)));
-      view.selected = /^[a-z0-9-]+$/i.test(saved.selected || '') ? saved.selected : null;
+      view.open = new Set(saved.open.filter(id => BLOCKS.includes(id) || (useLayout && /^[a-z0-9_-]+$/i.test(id))));
+      view.selected = /^[a-z0-9_-]+$/i.test(saved.selected || '') ? saved.selected : null;
       render();
       if (saved.scale > 0 && saved.scale <= 2) {
         view.scale = saved.scale;
@@ -578,7 +676,7 @@
     get canUndo() { return undo.length > 0; },
     get canRedo() { return redo.length > 0; },
     pan(value) { panOnly = value; q('section[aria-label="Diagram"]')._canvas.style.cursor = value ? 'grab' : ''; },
-    reset() { remember(); detail = ""; view.open.clear(); view.selected = null; render(); },
+    reset() { remember(); detail = ''; positions.clear(); view.open.clear(); view.selected = null; render(); },
   };
 
   function select(id) {
@@ -624,11 +722,20 @@
   function toggle() {
     const id = view.selected;
     if (!id || !BLOCKS.includes(id)) return;
-    if (targets[id]) return enterScope(targets[id]);
+    const canvas = q('.canvas');
+    const anchor = () => q('g.group-title[data-id="'+id+'"], g.node[data-id="'+id+'"]')?.getBoundingClientRect();
+    const before = anchor();
+    const wasExpanded = expanded;
     remember();
     if (view.open.has(id)) view.open.delete(id);
     else view.open.add(id);
     render();
+    const after = anchor();
+    if (before && after && (expanded || wasExpanded)) {
+      const bounds = canvas.getBoundingClientRect();
+      const y = Math.max(bounds.top+48,Math.min(before.top,bounds.bottom-110));
+      canvas.scrollBy(after.left+after.width/2 - (bounds.left+bounds.width/2),after.top-y);
+    }
   }
 
   // ---------- code sync ----------
@@ -701,7 +808,7 @@
         fit();
         break;
       case 'Escape':
-        if (detail) enterScope(''); else select(null);
+        select(null);
         break;
       case 'ArrowLeft': case 'ArrowRight': case 'ArrowUp': case 'ArrowDown':
         if (q('.canvas')) {
