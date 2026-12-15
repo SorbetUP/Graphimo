@@ -1,11 +1,14 @@
 '''Discover installed and bundled extensions.'''
 import importlib.metadata
 import json
+import os
 from pathlib import Path
 
 
 def discover():
     plugins, errors = {}, {}
+    if os.getenv("GRAPHIMO_DISABLE_ADDONS") == "1":
+        return plugins, errors
     for ep in importlib.metadata.entry_points(group='graphimo_web.metablocks'):
         try:
             d=ep.load()
