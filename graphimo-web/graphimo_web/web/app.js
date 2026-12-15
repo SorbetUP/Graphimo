@@ -11,7 +11,7 @@ let drawer = null, category = 'all', tool = 'select', grid = true, wirePoint = n
 let presetCatalog = null, presetCatalogLoading = false, logMode = 'all';
 let artifactItems = [], artifactNext = null, artifactLoaded = false, artifactLoading = false, artifactRequest = 0;
 let viewportKey = null, initialFitPending = false, fitWithDrawer = false, drawerCameraRestore = null, renderedLibraryCategory = null;
-let wheelZoomBurst = { at: 0, total: 0, applied: 0 };
+let trackpadUntil = 0;
 const CARD_WIDTH = 260;
 const MIN_ZOOM = .12;
 const GRID_STEP = 30;
@@ -339,6 +339,11 @@ function layoutDefaults() {
 }
 function connectTo(n, port) {
     if (!pending) {
+        const unlink = $(`in-${n.id}-${port}`).parentElement.querySelector('.unlink');
+        if (unlink) {
+            unlink.focus({ preventScroll: true });
+            return;
+        }
         select(n.id);
         toast('Select an output port first.');
         return;
@@ -369,6 +374,28 @@ function makeHandle(n, kind, name, index) {
         h.classList.add('pending');
     return h;
 }
+function addWireControl(group, curve, input, unlink) {
+    const hit = edgePath(group, curve, 'wire-hit');
+    const cut = document.createElementNS(svg.namespaceURI, 'g');
+    cut.setAttribute('class', 'wire-cut');
+    const title = document.createElementNS(svg.namespaceURI, 'title');
+    title.textContent = unlink.title;
+    const circle = document.createElementNS(svg.namespaceURI, 'circle');
+    circle.setAttribute('r', '11');
+    cut.append(title, circle);
+    edgePath(cut, 'M -4 -4 L 4 4 M -4 4 L 4 -4');
+    group.append(cut);
+    // Compute the midpoint only for the hovered wire, in world coordinates.
+    hit.onpointerenter = () => {
+        const point = hit.getPointAtLength(hit.getTotalLength() / 2);
+        cut.setAttribute('transform', `translate(${point.x} ${point.y}) scale(${1 / zoom})`);
+    };
+    group.onpointerdown = event => {
+        if (event.button === 0) event.stopPropagation();
+    };
+    hit.onclick = () => input.click();
+    cut.onclick = () => unlink.click();
+}
 function drawEdges() {
     svg.replaceChildren();
     const wr = world.getBoundingClientRect();
@@ -397,9 +424,14 @@ function drawEdges() {
         if (selectedIds.has(e.source) || selectedIds.has(e.target)) classes.push('highlight');
         if (state.instances.find(n => n.id === e.source)?.runtime.status !== 'valid') classes.push('stale');
         const style = classes.join(' ');
-        edgePath(svg, curve, 'edge-halo');
-        edgePath(svg, curve, style);
-        edgePath(svg, arrow, style);
+        const group = document.createElementNS(svg.namespaceURI, 'g');
+        group.setAttribute('class', 'wire');
+        svg.append(group);
+        edgePath(group, curve, 'edge-halo');
+        edgePath(group, curve, style);
+        edgePath(group, arrow, style);
+        const unlink = b.parentElement.querySelector('.unlink');
+        if (unlink && !pending && !state.busy) addWireControl(group, curve, b, unlink);
     }
     if (pending && wirePoint) {
         const from = $(`out-${pending.id}-${pending.index}`);
@@ -955,6 +987,23 @@ function renderNodes() {
                 inputName.setAttribute('aria-label', `Input ${input.name}`);
                 left.append(makeHandle(n, 'in', input.name), inputName, inlineInput(n, input));
                 const linked = incoming.find(e => e.input === input.name);
+                if (linked && !pending && d.kind !== 'boundary') {
+                    const unlink = el('button', 'unlink', '×');
+                    unlink.title = `Disconnect ${displayName} · ${input.name}`;
+                    unlink.setAttribute('aria-label', unlink.title);
+                    unlink.disabled = state.busy;
+                    unlink.onpointerdown = event => event.stopPropagation();
+                    unlink.onclick = async event => {
+                        event.stopPropagation();
+                        if (state.busy || pending) return;
+                        try {
+                            await action('edit/binding', { id: n.id, input: input.name, expression: '' });
+                            toast('Disconnected · Undo to reconnect');
+                        } catch { /* action displays the error */ }
+                    };
+                    left.append(unlink);
+                    left.querySelector('.handle').title = 'Show disconnect button';
+                }
                 const hint = linked ? upstreamPreview(state.instances, linked) || 'connected' : n.bindings[input.name] ?? input.default ?? 'unbound';
                 left.title = `${input.name}: ${input.annotation || 'untyped'} = ${hint}`;
             }
@@ -2064,14 +2113,17 @@ canvas.addEventListener('wheel', e => {
     const unit = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
         : e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? innerHeight : 1;
     const delta = Math.max(-120, Math.min(120, e.deltaY * unit));
+    const pinch = e.ctrlKey || e.metaKey;
     const now = performance.now();
-    if (now - wheelZoomBurst.at > 180)
-        wheelZoomBurst = { at: now, total: 0, applied: 0 };
-    wheelZoomBurst.at = now;
-    wheelZoomBurst.total = Math.max(-.18, Math.min(.18, wheelZoomBurst.total - delta * .0007));
-    const step = wheelZoomBurst.total - wheelZoomBurst.applied;
-    wheelZoomBurst.applied = wheelZoomBurst.total;
-    if (step) setZoom(zoom * Math.exp(step), e.clientX, e.clientY);
+    if (!pinch && !e.deltaMode && (e.deltaX || Math.abs(delta) < 48))
+        trackpadUntil = now + 180;
+    if (!pinch && (e.shiftKey || now < trackpadUntil)) {
+        pan.x -= (e.deltaX || (e.shiftKey ? e.deltaY : 0)) * unit;
+        if (!e.shiftKey) pan.y -= e.deltaY * unit;
+        transform();
+    } else if (delta) {
+        setZoom(zoom * Math.exp(-delta * (pinch ? .008 : .0012)), e.clientX, e.clientY);
+    }
 }, { passive: false });
 window.addEventListener('resize', () => { drawEdges(); renderMinimap(); });
 const mapToggle = $('map-toggle');

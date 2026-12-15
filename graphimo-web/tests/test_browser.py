@@ -49,6 +49,26 @@ def test_browser_workflow(tmp_path):
             }""")
             wire_width = page.locator('#edges path').first.evaluate('(el) => getComputedStyle(el).strokeWidth')
             assert float(wire_width.removesuffix('px')) >= 2.3, wire_width
+            # Cut one wire, leaving both blocks and the other branch intact.
+            wire = page.locator('#edges .wire').first
+            wire.locator('.wire-hit').evaluate("""path => {
+                const mid = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM());
+                window.wireMid = [mid.x, mid.y];
+            }""")
+            page.mouse.move(*page.evaluate('window.wireMid'))
+            wire.locator('.wire-cut').click(timeout=3000)
+            expect(page.locator('#edges .wire')).to_have_count(2)
+            expect(page.locator('.node')).to_have_count(4)
+            page.locator('#undo').click()
+            expect(page.locator('#edges .wire')).to_have_count(3)
+            page.locator('#in-4a2b3c4d-data').click()
+            unlink = page.locator('#node-4a2b3c4d .unlink')
+            expect(unlink).to_be_focused()
+            unlink.press('Enter')
+            expect(page.locator('#node-4a2b3c4d .unlink')).to_have_count(0)
+            expect(page.locator('#node-3a2b3c4d .unlink')).to_have_count(1)
+            page.locator('#undo').click()
+            expect(page.locator('#edges .wire')).to_have_count(3)
             for target in ['3a2b3c4d', '4a2b3c4d']:
                 page.locator(f'#node-{target}').hover()
                 page.locator(f'#node-{target} .node-run').click()

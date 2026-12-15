@@ -95,10 +95,11 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
             const module = nodes[i].name;
             const sequential = /^(?:\w+\.)*\d+$/.test(module) && !nodes[i].repeatStep;
             const first = nodes[i].kind === 'Input' && nodes[ids[1]]?.name === '0';
-            if (!context && (sequential || first) && !nodes[parent]?.repeat) {
+            const direct = nodes[i].module_call && !nodes[i].repeat && !/^\d+$/.test(module.split('.').at(-1));
+            if (!context && (sequential || first || direct) && !nodes[parent]?.repeat) {
                 const key = first ? 'input' : module;
                 box.svg += `<g class="insert-layer" transform="translate(0 ${box.h+13})"
-                    role="button" tabindex="0" aria-label="Insert after ${esc(key)}" data-insert-after="${esc(key)}">
+                    role="button" tabindex="0" aria-label="Insert after ${esc(key)}" data-insert-after="${esc(key)}" data-owner="${esc(nodes[parent]?.kind || '')}">
                     <rect x="-24" y="-12" width="48" height="24" fill="transparent"/>
                     <circle r="9"/><path d="M-4 0H4M0 -4V4"/></g>`;
             }

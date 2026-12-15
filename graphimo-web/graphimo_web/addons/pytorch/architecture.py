@@ -83,7 +83,8 @@ def architecture(model, *, scope_only=False):
                     break
                 label = getattr(n.target, '__name__', str(n.target))
                 links = list(dict.fromkeys(i for x in n.all_input_nodes for i in ids[x]))
-                if (n.op == 'get_attr' or label in ('expand', 'getitem', 'transpose', 'getattr')
+                if (n.op == 'get_attr' or label in ('expand', 'transpose', 'getattr')
+                        or (label == 'getitem' and len(n.args[0].users) == 1)
                         or (parent is not None and n.op == 'output')
                         or (parent is not None and n.op == 'placeholder' and len(n.users) == 1
                             and next(iter(n.users)) == n.next)):
@@ -113,6 +114,7 @@ def architecture(model, *, scope_only=False):
                             key = 'logits' if 'logits' in ports else next(iter(ports))
                             item.update(name=key, inputs=ports[key], outputs=ports)
                 elif n.op == 'call_module':
+                    item['module_call'] = True
                     layer = module.get_submodule(label)
                     prefix, _, index = label.rpartition('.')
                     if index.isdigit() and isinstance(module.get_submodule(prefix), nn.ModuleList):

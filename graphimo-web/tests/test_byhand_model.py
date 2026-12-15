@@ -141,3 +141,23 @@ def build_model():
     point = next(i for i,p in enumerate(choices['positions']) if p.get('side') == 'before')
     result = addon.prepare(dict(source=source, layer=relu, target=point, args=''), {})
     assert 'self.head(self.relu(x))' in result['source']
+
+
+def test_split_skip_and_external_input():
+    torch = pytest.importorskip('torch')
+    from graphimo_web.addons.pytorch.architecture import architecture
+
+    class Branch(torch.nn.Module):
+        def forward(self, x, external):
+            left, right = x.chunk(2, dim=-1)
+            return torch.cat([left.relu() + left, right + external], dim=-1)
+
+    model = Branch()
+    assert model(torch.ones(1, 4), torch.ones(1, 2)).shape == (1, 4)
+    nodes = architecture(model)['nodes']
+    branches = [i for i, n in enumerate(nodes) if n['kind'] == 'getitem']
+    assert len(branches) == 2
+    merges = [n['inputs'] for n in nodes if n['kind'] == '+']
+    assert branches[0] in merges[0]
+    assert set(merges[1]) == {branches[1], 1}
+    assert len(next(n for n in nodes if n['kind'] == 'cat')['inputs']) == 2
