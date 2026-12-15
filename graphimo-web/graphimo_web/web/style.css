@@ -659,3 +659,15 @@ body:not(.in-model) #model-logs { display:none; }
     
     #model-menu { bottom:114px; }
 }
+
+/* The model toolbar has fewer controls and fits in a single row. */
+@media (min-width: 320px) {
+    .in-model :is(.history-pill, .utility-pill) {
+        bottom: 0;
+        border-bottom: 0;
+        border-radius: 11px 11px 0 0;
+    }
+}
+@media (min-width:320px) and (max-width:349px) {
+    .in-model :is(.history-pill, .utility-pill, .dock) button { min-width:28px; width:28px; padding:0; }
+}

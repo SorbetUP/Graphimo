@@ -1,5 +1,5 @@
 // Compose ByHand glyphs from FX nodes. Coordinates are local to each open scope.
-window.liveDiagram = (graph, open, targets = {}) => {
+window.liveDiagram = (graph, open, context = null, prefix = "") => {
     const nodes = graph.nodes.slice(0,500);
     const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
     const text = (value,y=5,x=0,cls='label',anchor='middle') =>
@@ -11,13 +11,16 @@ window.liveDiagram = (graph, open, targets = {}) => {
     });
     const symbols = {'+':'+',mul:'×',sub:'−',truediv:'÷',matmul:'@',MatMul:'@',add:'+'};
     function glyph(i) {
-        const node = nodes[i], kind = node.kind, id = 'n'+i;
+        const node = nodes[i], kind = node.kind, id = node.slot || prefix+'n'+i;
         const attrs = `data-id="${id}" data-kind="${esc(kind)}" data-module="${esc(node.name)}"`;
-        const title = node.count ? (node.repeat || 'Group')+' × '+node.count : kind;
-        const kids = children.has(i) || targets[id];
+        const title = node.title || (node.count ? (node.repeat || 'Group')+' × '+node.count : context?.names[kind] || kind);
+        const sub = context && context.scopes[node.repeat || kind];
+        if (context && node.line) context.lines[id] = [node.line-1];
+        if (sub) context.blocks.push(id);
+        const kids = children.has(i) || sub;
         const tooltip = '<title>'+esc(node.name+' · '+title)+'</title>';
         if (kids && open.has(id)) {
-            const inner = scope(i);
+            const inner = sub ? window.liveDiagram(sub,open,{...context,nested:true},id+'-') : scope(i);
             const w = Math.max(inner.w+24, title.length*9+44,160), h = inner.h+54;
             return {w,h,svg:`<g class="group block titled fam-structure" ${attrs}><rect class="frame" x="${-w/2}" width="${w}" height="${h}" rx="6"/></g>
                 <g class="group-title fam-structure" ${attrs}>${tooltip}<rect class="face" x="${-w/2}" width="${w}" height="31" rx="6"/>
@@ -116,12 +119,14 @@ window.liveDiagram = (graph, open, targets = {}) => {
                 if (!dots.has(src)) edges+=`<circle cy="${from+9}" r="2" fill="currentColor"/>`;
                 dots.add(src);
             }
-            edges+=`<path data-from="n${src}" data-to="n${i}" d="${path} V${to-3}"/><path fill="currentColor" d="M0 ${to}l-3 -6h6Z"/>`;
+            edges+=`<path data-from="${prefix}n${src}" data-to="${prefix}n${i}" d="${path} V${to-3}"/><path fill="currentColor" d="M0 ${to}l-3 -6h6Z"/>`;
         }
         return {w:width+(lanes.length?26+20*Math.floor((lanes.length-1)/2):0),h:Math.max(0,y-26),
             svg:'<g class="live-edges">'+edges+'</g>'+drawing};
     }
+    if (context?.root && !prefix) return glyph(0);
     const root=scope(undefined);
+    if (context?.nested) return root;
     const w=Math.max(338,root.w+24), h=root.h+36;
     const caption=graph.mode==='modules'?text('Module hierarchy',-5,0,'params'):'';
     return {w,h,vb:`${-w/2} -18 ${w} ${h}`,svg:caption+root.svg};
