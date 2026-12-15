@@ -95,7 +95,9 @@
         if (Object.hasOwn(scopes,child)) collect(child,id+'-n'+i);
       });
     }
-    if (!detail) {
+    if (!useLayout) {
+      BLOCKS.forEach(id => ids.add(id));
+    } else if (!detail) {
       qwenLayout.blocks.forEach(id => ids.add(id));
       for (const [id,kind] of Object.entries(inner)) collect(kind,id);
     } else scopes[detail].nodes.forEach((node,i) => {
@@ -119,7 +121,7 @@
     positions.clear();
     view.manualZoom = false;
     // The clone's 128 layouts describe only the bundled, unchanged Qwen forward.
-    useLayout = reference && next?.mode === 'overview' && next.nodes[8]?.count === 9 &&
+    useLayout = !!qwenLayout && reference && next?.mode === 'overview' && next.nodes[8]?.count === 9 &&
       expected.every((kind,i) => next.nodes[i]?.kind === kind);
     const picker = q('.outputs');
     const output = next?.nodes.find(n => n.outputs);
@@ -296,7 +298,8 @@
     svg.setAttribute('aria-label', MODEL.label);
     canvas.appendChild(svg);
     const hint = el('span', { class: 'open-hint', 'aria-hidden': 'true', hidden: '' });
-    diagram.append(bar, canvas, hint, el('select', {class:'outputs',hidden:'','aria-label':'Model output'}));
+    const outputs = el('select', {class:'outputs',hidden:'','aria-label':'Model output'});
+    diagram.append(bar, canvas, hint);
     section.append(diagram);
 
     const tools = el('div',{class:'scope-tools',hidden:''});
@@ -306,7 +309,7 @@
     chooser.onchange = () => switchScope(chooser.value);
     const all = el('button',{class:'expand-all',type:'button'});
     all.onclick = toggleAll;
-    tools.append(chooser,all);
+    tools.append(chooser,outputs,all);
     diagram.append(tools);
     section._canvas = canvas;
     section._svg = svg;
@@ -415,9 +418,8 @@
   function render() {
     const preserve = drawing && view.selected && view.manualZoom;
     const template = useLayout && !detail && graph.nodes[11].name === 'logits';
-    q('.scope-tools').hidden = !useLayout;
     q('.scope-picker').value = detail;
-    q('.outputs').hidden = !!detail || !graph?.nodes.some(n => n.outputs);
+    q('.outputs').hidden = useLayout || !graph?.nodes.some(n => n.outputs && Object.keys(n.outputs).length > 1);
     BLOCKS.length = 0;
     expanded = false;
     const lines = {...layoutMap};
@@ -462,7 +464,10 @@
       }
     }
     const all = q('.expand-all');
-    all.hidden = !BLOCKS.length || (!template && !detail);
+    all.hidden = !BLOCKS.length;
+    q('.scope-tools').hidden = !useLayout && !BLOCKS.length && q('.outputs').hidden;
+    q('.scope-picker').hidden = !useLayout;
+    if (!useLayout && view.open.size) expanded = true;
     const closed = BLOCKS.some(id => !view.open.has(id));
     all.title = closed ? 'Expand all' : 'Collapse all';
     all.setAttribute('aria-label',all.title);
@@ -655,7 +660,7 @@
     },
     restore(saved) {
       const picker = q('.outputs');
-      if (saved.output && picker.value !== saved.output && [...picker.options].some(o => o.value === saved.output)) {
+      if (!useLayout && saved.output && picker.value !== saved.output && [...picker.options].some(o => o.value === saved.output)) {
         picker.value = saved.output;
         picker.onchange();
       }
@@ -767,14 +772,17 @@
 
   function bindCodeHover() {
     const editor = q('.bh-code');
-    function clear() { qa('.node.hot,.group-title.hot,.bh-code .hot').forEach(n => n.classList.remove('hot')); }
+    let lastLine;
+    function clear() { lastLine = null; qa('.node.hot,.group-title.hot,.bh-code .hot').forEach(n => n.classList.remove('hot')); }
     editor.addEventListener('pointermove', event => {
-      clear();
       const area = q('.model-source');
       if (!area) return;
       const style = getComputedStyle(area);
       const line = Math.floor((event.clientY-area.getBoundingClientRect().top + area.scrollTop
         - parseFloat(style.paddingTop))/parseFloat(style.lineHeight));
+      if (line === lastLine) return;
+      clear();
+      lastLine = line;
       for (const [id,lines] of Object.entries(backend().map)) {
         if (!lines.includes(line)) continue;
         q('.bh-code [data-i="'+line+'"]')?.classList.add('hot');

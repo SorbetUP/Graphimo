@@ -245,7 +245,8 @@ def test_target_run_logs_scoped_lifecycle_with_timestamps(project):
     assert any(entry['node'] == '1a2b3c4d' and entry['kind'] == 'node_start' for entry in run_entries)
     assert any(entry['node'] == '1a2b3c4d' and entry['kind'] == 'node_end' for entry in run_entries)
     assert all(isinstance(entry['at'], (int, float)) for entry in run_entries)
-    assert not any(entry['node'] == '2a2b3c4d' for entry in run_entries)
+    assert [entry['node'] for entry in run_entries if entry['kind'] == 'node_start'] == [
+        '1a2b3c4d', '2a2b3c4d', '3a2b3c4d', '4a2b3c4d']
 
 
 def test_rejected_edit_is_transactional(project):

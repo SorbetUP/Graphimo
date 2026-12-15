@@ -7,15 +7,31 @@ from ...source import GraphError
 REFERENCE = Path(__file__).with_name('qwen.py.txt').read_text()
 
 
+CPU_MODEL = '''import torch
+from torch import nn
+
+
+def build_model():
+    return nn.Sequential(
+        nn.Linear(3, 8),
+        nn.GELU(),
+        nn.Linear(8, 2),
+    )
+'''
+
+
 class ByHand:
     id = 'byhand.pytorch'
     title = 'PyTorch'
-    templates = ['qwen4-35b-a3b']
+    templates = ['qwen4-35b-a3b', 'sequential']
 
     web_dir = Path(__file__).parent / 'web'
     viewer_url = f'/addons/{id}/index.html?code=pytorch&einsum=no&fit=open&sizes=0.50%2C0.50'
     palette = dict(name='PyTorch · ByHand', signature='Qwen4-35B-A3B',
-                   description='Explore architecture and code', default_name='Qwen4')
+                   description='Architecture only · meta device', default_name='Qwen4',
+                   variants=[dict(name='PyTorch · Sequential', signature='3 → 8 → 2 · CPU',
+                                  description='Connect the model output to a Python block',
+                                  default_name='Sequential', options={'template':'sequential'})])
 
     @staticmethod
     def checkpoint_kind(value):
@@ -28,16 +44,31 @@ class ByHand:
         if not self.checkpoint_kind(value) or getattr(value, '__graphimo_architecture__', False) is not True:
             return None
         from .architecture import architecture
-        count = sum(p.numel() for p in value.parameters())
+        from torch.nn.parameter import is_lazy
+        pending = any(is_lazy(p) for p in value.parameters())
+        count = sum(p.numel() for p in value.parameters() if not is_lazy(p))
+        summary = f"{count:,} parameters" + (" + uninitialized" if pending else "")
         return dict(parameters=count, devices=sorted({str(p.device) for p in value.parameters()}),
-                    architecture=architecture(value), text=f"{type(value).__name__} · {count:,} parameters")
+                    architecture=architecture(value), text=f"{type(value).__name__} · {summary}")
 
     def create(self, ident, name, options):
+        if options.get('template') == 'sequential':
+            return {'id': ident, 'model': 'sequential', 'backend': 'pytorch', 'source': CPU_MODEL}
         return {'id': ident, 'model': self.templates[0], 'backend': 'pytorch', 'source': REFERENCE}
 
     def project(self, state, scope):
         source = state.get('source', REFERENCE)
-        return {'viewer': self.id, 'model': state['model'], 'source': source, 'reference': source == REFERENCE}
+        return {'viewer': self.id, 'model': state['model'], 'source': source, 'reference': source == REFERENCE, 'viewer_options': {'live': int(source != REFERENCE)}}
+
+    def prepare(self, data, saved):
+        from .layers import prepare
+        source = data.get('source')
+        self.validate_source(source)
+        return prepare(source, data, saved)
+
+    def learn(self, source, library):
+        from .layers import learn
+        learn(source, library, REFERENCE)
 
     def validate_source(self, source):
         if not isinstance(source, str) or len(source.encode()) > 512000:

@@ -104,7 +104,11 @@ def test_browser_workflow(tmp_path):
                 page.locator(f'#node-{target} .node-run').click()
                 expect(page.locator(f'#node-{target}')).to_have_attribute('data-status', 'valid', timeout=45000)
             expect(page.locator('.node[data-status="valid"]')).to_have_count(4, timeout=45000)
-            page.locator('#code-run').click()
+            with page.expect_response('**/api/run'):
+                page.locator('#code-run').click()
+            expect(page.locator('#stop')).to_be_disabled(timeout=45000)
+            expect(page.locator('#code-run')).to_be_enabled(timeout=45000)
+            expect(page.locator('.node[data-status="valid"]')).to_have_count(4, timeout=45000)
             expect(page.locator('#node-2a2b3c4d')).to_have_attribute('data-status', 'valid', timeout=45000)
             page.locator('#close-inspector').click()
             assert page.locator('#zoom-label').inner_text() == zoom_before_code

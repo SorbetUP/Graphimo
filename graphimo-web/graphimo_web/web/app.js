@@ -8,7 +8,7 @@ let state = null, selected = null, selectedIds = new Set(), pending = null, posi
 let codeTarget = null, codeSaved = '', codeSaveTimer = null, codeSaveGeneration = 0;
 let scopes = [], resultId = null, customPending = 0;
 let drawer = null, category = 'all', tool = 'select', grid = true, wirePoint = null, artifactExpanded = null;
-let presetCatalog = null, presetCatalogLoading = false, logMode = 'runs';
+let presetCatalog = null, presetCatalogLoading = false, logMode = 'all';
 let artifactItems = [], artifactNext = null, artifactLoaded = false, artifactLoading = false, artifactRequest = 0;
 let viewportKey = null, initialFitPending = false, fitWithDrawer = false, drawerCameraRestore = null, renderedLibraryCategory = null;
 let wheelZoomBurst = { at: 0, total: 0, applied: 0 };
@@ -37,12 +37,16 @@ function showDrawer(name) {
     drawer = name;
     if (name) document.body.dataset.drawer = name;
     else delete document.body.dataset.drawer;
-    for (const id of ['library', 'inspector', 'logs', 'terminal'])
+    for (const id of ['library', 'inspector', 'terminal'])
         $(id).classList.toggle('hidden', id !== name);
     // The dock's Add block button owns the library drawer, so it says whether
     // that drawer is open.
     $('add-tool').setAttribute('aria-expanded', String(name === 'library'));
-    if (name === 'terminal') openTerminal();
+    if (name === 'terminal') {
+        renderLogs();
+        openTerminal();
+        $('log-text').scrollTop = $('log-text').scrollHeight;
+    }
 
     $('logs-btn').setAttribute('aria-expanded', String(name === 'terminal'));
     // Every right drawer has the same width: switching between them keeps the
@@ -517,8 +521,9 @@ function syncHistory() {
 }
 async function createArchitecture(addon) {
     const point = palettePoint();
-    const result = await action('meta/create', {dialect: addon.id, name: addon.palette.default_name, parent:currentScope()?.path, ...point});
+    const result = await action('meta/create', {dialect: addon.id, name: addon.palette.default_name, options:addon.palette.options, parent:currentScope()?.path, ...point});
     select(result.instance);
+    if (addon.palette.options) await action('run', {id:result.instance, cascade:false});
     const node = state.instances.find(n => n.id === result.instance);
     if (node) await openInterior(node);
 }
@@ -544,14 +549,17 @@ async function openInterior(n) {
             activeEditor = frame.contentWindow.attachModelEditor(view,
                 (current, source) => action('meta/edit/save_model', {
                     id: current.id, revision: current.revision, file_hash: current.file_hash, source
-                }), () => action('run', {id:n.id, force:true}), highlightPython);
+                }), () => action('run', {id:n.id, force:true, cascade:false}), highlightPython,
+                data => request('meta/prepare', {id:view.id, ...data}));
             activeEditor.refresh(n.runtime, state.busy);
             frame.contentWindow.addEventListener('model-navigation', syncHistory);
             frame.contentWindow.addEventListener('pointerdown', () => showMenu(false));
             syncHistory();
         };
         frame.title = addon.title;
-        frame.src = addon.viewer_url;
+        const viewer = new URL(addon.viewer_url, location.href);
+        for (const [key, value] of Object.entries(view.viewer_options || {})) viewer.searchParams.set(key, value);
+        frame.src = viewer.href;
         syncHistory();
     } catch (error) { toast(error.message, true); }
 }
@@ -566,6 +574,7 @@ function exitArchitecture() {
     $('addon-frame').onload = null;
     $('addon-frame').removeAttribute('src');
     setTool(graphTool);
+    void refresh(true);
     transform();
     requestAnimationFrame(drawEdges);
     syncHistory();
@@ -573,7 +582,6 @@ function exitArchitecture() {
 $('model-back').onclick = $('model-exit').onclick = exitArchitecture;
 $('model-fit').onclick = () => architecture()?.fit();
 $('model-reset').onclick = () => architecture()?.reset();
-$('model-logs').onclick = () => showDrawer(drawer === 'logs' ? null : 'logs');
 $('model-menu').onclick = () => showMenu(false);
 
 async function openNested(n) {
@@ -1659,7 +1667,10 @@ function paletteEntries() {
     }
     for (const addon of addons) {
         if (!addon.palette || !addon.viewer_url) continue;
-        entries.push({...addon.palette, key:addon.id, family:'metablock', place:() => createArchitecture(addon)});
+        for (const palette of [addon.palette, ...(addon.palette.variants || [])]) {
+            const key = palette === addon.palette ? addon.id : addon.id + ':' + palette.default_name;
+            entries.push({...palette, key, family:'metablock', place:() => createArchitecture({...addon, palette})});
+        }
     }
     return entries;
 }
@@ -1676,6 +1687,7 @@ function paletteSections(query) {
 function paletteCard(entry, indexable, showFamily) {
     const card = el('button', 'palette-card');
     card.type = 'button';
+    card.disabled = state.busy;
     card.dataset.paletteEntry = entry.key;
     card.dataset.family = entry.family;
     card.dataset.index = String(indexable ? paletteVisible.length : -1);
@@ -1769,6 +1781,7 @@ function paletteMove(delta) {
     paletteHighlight(true);
 }
 function paletteActivate() {
+    if (state.busy) return;
     const entry = paletteVisible[paletteActive];
     if (!entry)
         return;
@@ -1847,6 +1860,11 @@ async function refresh(force = false) {
             if (drawer === 'inspector') showDrawer(null);
         }
         updateGroupSelectionControl();
+        if (inModel() && !force) {
+            if (drawer === 'terminal') renderLogs();
+            lastGraph = null;
+            return;
+        }
         const key = JSON.stringify([scope?.path, state.revision, state.busy, state.instances.map(n => [n.id, n.runtime, n.position, n.history.length]), state.edges, standardWidgets(state.widgets)]);
         syncCustomWidgets(state.widgets, state.busy);
         if (customPending)
@@ -1871,7 +1889,7 @@ async function refresh(force = false) {
             lastRev = state.revision;
             renderLibrary();
         }
-        renderLogs();
+        if (drawer === 'terminal') renderLogs();
     }
     catch (e) {
         toast(e.message, true);
@@ -2106,7 +2124,7 @@ $('refresh-library').onclick = () => refresh(true);
 $('collapse-library').onclick = () => showDrawer(null);
 $('select-tool').onclick = () => setTool('select');
 $('pan-tool').onclick = () => setTool('pan');
-$('add-tool').onclick = () => { if (inModel() && exitArchitecture() === false) return; togglePalette(); };
+$('add-tool').onclick = () => { if (inModel()) activeEditor?.addLayer(); else togglePalette(); };
 $('close-inspector').onclick = () => showDrawer(null);
 document.querySelectorAll('[data-category]').forEach(b => b.onclick = () => setCategory(b.dataset.category));
 function showMenu(open) {
@@ -2177,14 +2195,14 @@ $('theme-toggle').onclick = () => {
 for (const [id, glyph, label] of [
     ['select-tool','select','Select (V)'], ['pan-tool','hand','Pan (H)'], ['add-tool','plus','Add block (B)'],
     ['refresh-library','reload','Refresh library'], ['more-btn','more','More actions'],
-    ['logs-btn','terminal','Terminal'], ['model-logs','history','Run logs'],
+    ['logs-btn','terminal','Terminal'],
     ['stop','stop','Interrupt kernel'], ['collapse-library','close','Close library'], ['close-inspector','close','Close code'], ['code-run','play','Run block'],
-    ['close-logs','close','Close logs'], ['close-source','close','Close code'], ['close-settings','close','Close settings'],
+    ['close-source','close','Close code'], ['close-settings','close','Close settings'],
     ['result-close','close','Close output']
 ]) iconButton($(id), glyph, label);
 $('stop').append('Interrupt kernel');
 for (const [id, glyph] of Object.entries({
-    'run-logs':'history', 'artifacts-action':'library', 'group-selection': 'group', 'source-btn': 'code', 'export-python': 'ordinary_python',
+    'artifacts-action':'library', 'group-selection': 'group', 'source-btn': 'code', 'export-python': 'ordinary_python',
     'export-graph-json': 'node_instance', reload: 'reload', settings: 'settings',
     'fit-menu': 'fit', 'zoom-reset': 'search',
 })) $(id).prepend(icon(glyph));
@@ -2199,7 +2217,6 @@ $('restart-term').onclick = async () => {
         if (drawer === 'terminal') openTerminal();
     }
 };
-$('run-logs').onclick = () => showDrawer('logs');
 $('artifacts-action').onclick = () => { $('search').value = ''; setCategory('artifacts'); openLibrary(); };
 $('logs-filter-runs').onclick = () => { logMode = 'runs'; renderLogs(); };
 $('logs-filter-all').onclick = () => { logMode = 'all'; renderLogs(); };
@@ -2246,7 +2263,7 @@ $('export-graph-json').onclick = async () => {
 };
 $('code-run').onclick = () => codeTarget && safeAction('run', { id: codeTarget, parallel });
 $('close-source').onclick = () => $('source-dialog').close();
-$('close-inspector').onclick = $('close-logs').onclick = () => showDrawer(null);
+$('close-inspector').onclick = () => showDrawer(null);
 $('save-source').onclick = async () => {
     try {
         await action('edit/source', { source: $('source-editor').value });
@@ -2291,6 +2308,11 @@ $('run-force').onclick = () => {
 };
 window.addEventListener('keydown', e => {
     if (e.target.closest('#terminal')) return;
+    if (inModel() && ['a','b'].includes(e.key.toLowerCase()) && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        activeEditor?.addLayer();
+        return;
+    }
     if (e.key === 'Escape' && !contextMenu.classList.contains('hidden')) { closeContext(); return; }
     if (document.body.classList.contains('in-model')) {
         if (e.key === 'Escape') exitArchitecture();
@@ -2336,7 +2358,11 @@ try {
     await initialize();
     addons = await request('addons').catch(() => []);
     await refresh(true);
-    setInterval(() => refresh(), 650);
+    let idleTicks = 0;
+    setInterval(() => {
+        if (inModel() && !state?.busy && drawer !== 'terminal' && ++idleTicks % 5) return;
+        void refresh();
+    }, 650);
 }
 catch (e) {
     toast(e.message, true);

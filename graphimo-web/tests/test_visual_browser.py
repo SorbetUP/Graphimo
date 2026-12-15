@@ -235,7 +235,8 @@ def test_visual_browser(tmp_path):
             assert error_card.evaluate('(el) => getComputedStyle(el).borderTopColor') != calm_border
             stale_card = page.locator('#node-' + stale_node['id'])
             expect(stale_card.locator('.node-status')).to_have_text('stale')
-            assert stale_card.evaluate('(el) => getComputedStyle(el).backgroundImage') != 'none'
+            assert stale_card.evaluate('(el) => getComputedStyle(el).backgroundImage') == 'none'
+            assert stale_card.evaluate('(el) => getComputedStyle(el).borderTopColor') != calm_border
             expect(node.locator('.port.input .port-value')).to_have_text('(list)')
             expect(node.locator('.port.input .port-name').first).to_have_text('data')
             assert node.locator('.port.input .port-name').first.evaluate('(el) => el.scrollWidth <= el.clientWidth + 1')
@@ -307,14 +308,15 @@ def test_visual_browser(tmp_path):
             page.locator('#result-close').click()
             page.locator('#collapse-library').click()
             assert page.locator('#zoom-label').inner_text() == zoom_before_drawer
-            page.locator('#more-btn').click()
-            page.locator('#run-logs').click()
-            expect(page.locator('#logs')).to_be_visible()
+            page.locator('#logs-btn').click()
+            expect(page.locator('#terminal')).to_be_visible()
             page.wait_for_function("value => document.querySelector('#zoom-label').textContent !== value", arg=zoom_before_drawer)
             assert int(page.locator('#zoom-label').inner_text().removesuffix('%')) < int(zoom_before_drawer.removesuffix('%'))
-            logs_box = page.locator('#logs').bounding_box()
+            logs_box = page.locator('#terminal').bounding_box()
             assert logs_box['width'] == 340
             expect(page.locator('#log-text')).to_contain_text('Run started')
+            expect(page.locator('#log-text')).to_contain_text('Verbose stream output')
+            page.locator('#logs-filter-runs').click()
             expect(page.locator('#log-text')).not_to_contain_text('Verbose stream output')
             page.locator('#logs-filter-all').click()
             expect(page.locator('#log-text')).to_contain_text('Verbose stream output')
@@ -326,7 +328,7 @@ def test_visual_browser(tmp_path):
             with page.expect_download() as download:
                 page.locator('#logs-export').click()
             assert download.value.suggested_filename == 'graphimo-logs.json'
-            page.locator('#close-logs').click()
+            page.locator('#close-term').click()
             assert page.locator('#zoom-label').inner_text() == zoom_before_drawer
             node.hover()
             zoom_before_code = page.locator('#zoom-label').inner_text()
@@ -469,8 +471,7 @@ def test_logs_show_helpful_empty_state(tmp_path):
                 if 'ERR_BLOCKED_BY_ADMINISTRATOR' in str(exc):
                     pytest.skip('Browser environment policy blocks offline navigation too.')
                 raise
-            page.locator('#more-btn').click()
-            page.locator('#run-logs').click()
+            page.locator('#logs-btn').click()
             expect(page.locator('#log-text')).to_have_text('No runs yet. Run a block to see its output here.')
         finally:
             browser.close()

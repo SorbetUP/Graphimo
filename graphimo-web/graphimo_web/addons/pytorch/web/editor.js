@@ -1,4 +1,4 @@
-window.attachModelEditor = (view, save, run, highlight) => {
+window.attachModelEditor = (view, save, run, highlight, prepare) => {
     const pane = document.querySelector('[data-pane="1"]');
     const head = pane.querySelector('.pane-head');
     const original = pane.querySelector('.bh-code-host');
@@ -81,7 +81,10 @@ window.attachModelEditor = (view, save, run, highlight) => {
     }
     function paint() {
         const lines = editor.value.split('\n');
-        pre.replaceChildren(...lines.map((text, index) => {
+        while (pre.children.length > lines.length) pre.lastElementChild.remove();
+        lines.forEach((text, index) => {
+            const old = pre.children[index];
+            if (old?.lastElementChild?.textContent === text) return;
             const row = document.createElement('div');
             row.dataset.i = index;
             const number = document.createElement('span');
@@ -90,8 +93,9 @@ window.attachModelEditor = (view, save, run, highlight) => {
             const content = document.createElement('code');
             content.innerHTML = highlight(text);
             row.append(number, content);
-            return row;
-        }));
+            if (old) old.replaceWith(row);
+            else pre.append(row);
+        });
     }
     if (!view.reference) paint();
     else {
@@ -123,7 +127,7 @@ window.attachModelEditor = (view, save, run, highlight) => {
                 message.textContent = 'Saving…';
                 view = await save(view, source);
                 if (dirty()) return;
-                window.setArchitecture(null, source);
+                // Keep the last drawing visible until the new build arrives.
             }
             previous = null;
             message.textContent = 'Building model…';
@@ -148,6 +152,11 @@ window.attachModelEditor = (view, save, run, highlight) => {
 
     return {
         dirty,
+        addLayer: window.layerPicker(editor, prepare, source => {
+            editor.value = source;
+            editor.oninput();
+            schedule(0);
+        }),
         refresh(runtime, busy) {
             running = busy;
             const port = runtime?.ports?.[0];
@@ -163,7 +172,7 @@ window.attachModelEditor = (view, save, run, highlight) => {
             previous = key;
             if (runtime?.status === 'error') {
                 message.classList.remove('model-status');
-                message.textContent = 'Build failed · see Run logs';
+                message.textContent = 'Build failed · see Terminal';
             }
             if (!port?.architecture || runtime.status !== 'valid') {
                 if (runtime?.status === 'running') message.textContent = 'Building model…';

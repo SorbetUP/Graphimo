@@ -186,6 +186,15 @@ def create_app(project: Project, token=None):
         with project.lock:
             return extensions.view(data["id"], data.get("scope", "forward"))
 
+    @app.post("/api/meta/prepare")
+    def meta_prepare(data: dict):
+        with project.lock:
+            plugin = extensions.plugin(extensions.load(data["id"]))
+            if not hasattr(plugin, "prepare"):
+                raise GraphError("This addon does not support source transformations.")
+            saved = project.read_json(plugin.id + ".library.json", {})
+        return plugin.prepare(data, saved)
+
     @app.post("/api/meta/edit/{op}")
     def meta_edit(op: str, data: dict):
         with project.lock:
@@ -241,7 +250,7 @@ def create_app(project: Project, token=None):
     @app.post("/api/run")
     def run(data: dict):
         project.run(
-            data.get("id"), bool(data.get("force", False)), bool(data.get("parallel", False))
+            data.get("id"), bool(data.get("force", False)), bool(data.get("parallel", False)), cascade=data.get("cascade", True)
         )
         return {"ok": True}
 

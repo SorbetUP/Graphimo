@@ -48,7 +48,7 @@ export async function download(source, filename) {
 }
 
 export function terminalConnection() {
-    const socket = new WebSocket('ws://' + location.host + '/terminal');
+    const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/terminal');
     socket.binaryType = 'arraybuffer';
     socket.addEventListener('open', () => socket.send(token));
     return socket;

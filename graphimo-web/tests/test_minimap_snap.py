@@ -92,21 +92,20 @@ def test_minimap_and_grid_snap(tmp_path):
             assert _no_overlap(rects['minimap'], rects['logs']), rects
             assert _no_overlap(rects['minimap'], rects['dock']), rects
 
-            # Open Logs drawer and verify #minimap shifts left and does not overlap .drawer, #logs-btn, or .dock.
-            page.locator('#more-btn').click()
-            page.locator('#run-logs').click()
-            expect(page.locator('#logs')).to_be_visible()
+            # Open Terminal drawer and verify #minimap shifts left and does not overlap .drawer, #logs-btn, or .dock.
+            page.locator('#logs-btn').click()
+            expect(page.locator('#terminal')).to_be_visible()
             rects_drawer = page.evaluate("""() => ({
                 minimap: document.querySelector('#minimap').getBoundingClientRect(),
                 logsBtn: document.querySelector('#logs-btn').getBoundingClientRect(),
                 dock: document.querySelector('.dock').getBoundingClientRect(),
-                drawer: document.querySelector('#logs').getBoundingClientRect(),
+                drawer: document.querySelector('#terminal').getBoundingClientRect(),
             })""")
             assert _no_overlap(rects_drawer['minimap'], rects_drawer['logsBtn']), rects_drawer
             assert _no_overlap(rects_drawer['minimap'], rects_drawer['dock']), rects_drawer
             assert _no_overlap(rects_drawer['minimap'], rects_drawer['drawer']), rects_drawer
-            page.locator('#close-logs').click()
-            expect(page.locator('#logs')).to_be_hidden()
+            page.locator('#close-term').click()
+            expect(page.locator('#terminal')).to_be_hidden()
 
             # Clicking #minimap pans the canvas.
             transform_before = page.locator('#world').evaluate('(el) => el.style.transform')
@@ -149,13 +148,12 @@ def test_minimap_and_grid_snap(tmp_path):
             )
             assert (pos_free['x'] % 30 != 0) or (pos_free['y'] % 30 != 0), pos_free
 
-            page.locator('#more-btn').click()
-            page.locator('#run-logs').click()
+            page.locator('#logs-btn').click()
             for width in (747, 651):
                 page.set_viewport_size({'width': width, 'height': 822})
-                expect(page.locator('#logs')).to_be_visible()
+                expect(page.locator('#terminal')).to_be_visible()
                 bars = [page.locator(selector).evaluate('el => el.getBoundingClientRect().toJSON()') for selector in
-                        ('.history-pill', '.dock', '.utility-pill', '#logs')]
+                        ('.history-pill', '.dock', '.utility-pill', '#terminal')]
                 assert all(_no_overlap(a, b) for a, b in zip(bars, bars[1:])), bars
                 assert bars[-1]['width'] >= 270
 

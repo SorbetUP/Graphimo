@@ -324,7 +324,7 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
 /* One radius for the four corners, one flat surface, and the role colour painted
    inside the border (inset shadow) so it follows the radius and no pixel of it
    can land outside the block. */
-.node { position: absolute; width: var(--card-width); border: 1px solid var(--line); border-radius: 11px; background-color: var(--surface); background-image: linear-gradient(90deg, color-mix(in srgb, var(--role-color) 7%, transparent), transparent 46%); box-shadow: var(--shadow), inset 3px 0 0 var(--role-color); cursor: default; user-select: none; --role-color: var(--primary); }
+.node { position: absolute; width: var(--card-width); border: 1px solid var(--line); border-radius: 11px; background-color: var(--surface); background-image: none; box-shadow: var(--shadow), inset 3px 0 0 var(--role-color); cursor: default; user-select: none; --role-color: var(--primary); }
 .node[data-kind=group] { --role-color: var(--green); --port-row: 28px; }
 .node[data-kind=control], .node[data-kind=boundary] { --role-color: var(--orange); }
 .node[data-kind=boundary] { border-style: dashed; }
@@ -340,7 +340,7 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .selection-marquee { position: fixed; z-index: 20; pointer-events: none; border: 1px solid var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); border-radius: 3px; }
 /* The state is read on the block itself: no badge, no dot, no label. */
 .node[data-status=error] { border-color: var(--red); background-image: linear-gradient(90deg, color-mix(in srgb, var(--red) 12%, transparent), transparent 46%); box-shadow: var(--shadow), inset 3px 0 0 var(--red); }
-.node[data-status=stale] { border-color: color-mix(in srgb, var(--orange) 38%, var(--line)); background-image: linear-gradient(90deg, color-mix(in srgb, var(--orange) 11%, transparent), transparent 46%); }
+.node[data-status=stale] { border-color: color-mix(in srgb, var(--orange) 38%, var(--line)); background-image: none; }
 .node[data-status=blocked] { opacity: .86; background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--line) 60%, transparent) 6px 7px); }
 .node[data-status=disabled] { opacity: .64; background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--line) 60%, transparent) 6px 7px); }
 @keyframes node-running { 0%, 100% { border-color: var(--line); background-color: var(--surface); } 50% { border-color: color-mix(in srgb, var(--primary) 62%, var(--line)); background-color: color-mix(in srgb, var(--primary) 8%, var(--surface)); } }
@@ -491,7 +491,7 @@ dialog::backdrop { background: #10101555; }
 .meta-layer[data-family=composite], .meta-family-key[data-family=composite] { --family-color: var(--family-composite); }
 .meta-layer {
     --family-color: var(--family-operation);
-    background-image: linear-gradient(90deg, color-mix(in srgb, var(--family-color) 7%, transparent), transparent 46%);
+    background-image: none;
     box-shadow: var(--shadow), inset 3px 0 0 var(--family-color);
 }
 /* A composed block is a container: a second, inner 2 px ring marks the nesting
@@ -634,7 +634,17 @@ button.node-iteration.on { text-decoration: underline; color: var(--primary); }
 #library .library-tabs { grid-template-columns:repeat(3,minmax(0,1fr)); padding:3px; border:0; border-radius:10px; background:var(--wash); margin-bottom:12px; }
 #library .library-tabs button { font: 550 12px system-ui; justify-content:center; padding:7px 2px; }
 #library .library-tabs button[aria-pressed=true] { color:var(--ink); background:var(--surface); box-shadow:0 1px 3px #0002; }
-body:not(.in-model) #model-logs { display:none; }
+#terminal #logs { display:flex; flex-direction:column; max-height:42%; border-bottom:1px solid #39393f; }
+#terminal #logs:has(.empty) { display:none; }
+#terminal #log-text { min-height:0; color:#eeeef5; }
+#terminal .logs-toolbar { border-color:#39393f; }
+#terminal .logs-toolbar button[aria-pressed=true] { background:#39393f; }
+#terminal .log-row { border-color:#39393f; }
+#terminal .log-row time { color:#b9b9c9; }
+.in-model .dock-status {display:none}
+@media (min-width:420px) and (max-width:640px) {
+    .in-model .dock {left:60%;}
+}
 #new-function, #new-group { background:var(--active); color:var(--primary); font-weight:600; padding:9px; border-radius:9px; }
 #library .palette-section-head { padding:18px 4px 8px; }
 #library .palette-card { align-items:center; padding:9px 7px; grid-template-columns:28px minmax(0,1fr) 12px; gap:9px; }
