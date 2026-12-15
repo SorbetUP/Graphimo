@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 from .source import ProjectSource, GraphError
 from .kernel import Kernel
+from .edit_history import EditHistory
 from . import iteration
 from .artifact_store import LocalArtifactStore
 from .outputs import OutputBuffer, Widgets, clean_json, decode_buffers, encode_buffers, with_buffers, MAX_WIDGET_BYTES
@@ -73,7 +74,7 @@ def dimension(value, name, minimum, maximum):
     return value
 
 
-class Project:
+class Project(EditHistory):
     def __init__(self, path, snapshot_limit=64*1024*1024):
         self.path=Path(path).resolve()
         # A stable opaque identity lets browser-local camera state distinguish
@@ -100,12 +101,10 @@ class Project:
         self.history=self.read_json('history.json', {})
         self.layout=self.read_json('layout.json', {})
         self.controls=self.read_json('controls.json', {})
-        self.logs=[]
+        self.logs=self.read_json('agents.json', [])
         self.notice=''
         self.revision=0
-        self.edit_undo=[]
-        self.edit_redo=[]
-        self.edit_history_limit=100
+        self.load_edits()
         for i in self.model.instances:
             self.state[i]={'status': 'stale' if self.history.get(i) else 'idle', 'ports': [], 'outputs': []}
     @staticmethod
@@ -276,7 +275,8 @@ class Project:
         if self.busy:
             raise GraphError('Wait for the current execution or interrupt it.')
     def check_disk(self):
-        if self.hash(self.path.read_text()) != self.disk_hash:
+        if (self.hash(self.path.read_text()) != self.disk_hash
+                or self.read_json('layout.json', {}) != self.layout):
             raise GraphError('File changed outside Graphimo. Reload from disk first.')
     def invalidate(self, ids):
         for i in ids:
@@ -297,51 +297,6 @@ class Project:
         self.state={i: self.state.get(i, {'status': 'idle', 'ports': [], 'outputs': []}) for i in new.instances}
         self.invalidate(new.descendants(ids))
         self.notice=''
-    def graph_snapshot(self):
-        files={}
-        from .groups import GroupSource
-        pending=[self.model]
-        visited=set()
-        while pending:
-            model=pending.pop()
-            for definition in model.definitions.values():
-                if not definition.source_path:
-                    continue
-                path=(self.root/definition.source_path).resolve()
-                if not path.is_relative_to(self.root) or not path.is_file():
-                    continue
-                relative=str(path.relative_to(self.root))
-                if definition.editable_copy:
-                    files[relative]=path.read_text()
-                elif definition.kind == 'group' and relative not in visited:
-                    visited.add(relative)
-                    source=path.read_text()
-                    files[relative]=source
-                    pending.append(GroupSource(source, self.root).model)
-        return {'source': self.model.source, 'layout': copy.deepcopy(self.layout), 'files': files}
-    def record_edit(self, before):
-        if before == self.graph_snapshot():
-            return
-        self.edit_undo.append(before)
-        del self.edit_undo[:-self.edit_history_limit]
-        self.edit_redo.clear()
-    def restore_graph_snapshot(self, snapshot):
-        current_files=self.graph_snapshot().get('files', {})
-        target_files=snapshot.get('files', {})
-        files_changed=current_files != target_files
-        for relative in current_files.keys()-target_files.keys():
-            (self.root/relative).unlink(missing_ok=True)
-        for relative, content in target_files.items():
-            if current_files.get(relative) != content:
-                atomic_text(self.root/relative, content)
-        if snapshot['source'] != self.model.source or files_changed:
-            self.commit(self.parse(snapshot['source']))
-            if files_changed:
-                # Imported Python modules stay in sys.modules until the kernel exits.
-                self.clear_kernel()
-        self.layout=copy.deepcopy(snapshot['layout'])
-        self.persist('layout.json', self.layout)
-
     def copy_imported_instance(self, model, ident):
         """Create a project-local editable sibling module for one imported block."""
         instance=model.instances.get(ident)
@@ -415,17 +370,6 @@ class Project:
             atomic_text(path, previous)
             raise
         return path
-    def move_edit_history(self, direction):
-        source=self.edit_undo if direction == 'undo' else self.edit_redo
-        destination=self.edit_redo if direction == 'undo' else self.edit_undo
-        if not source:
-            return {'ok': False, 'can_undo': bool(self.edit_undo), 'can_redo': bool(self.edit_redo)}
-        current=self.graph_snapshot()
-        target=source.pop()
-        destination.append(current)
-        del destination[:-self.edit_history_limit]
-        self.restore_graph_snapshot(target)
-        return {'ok': True, 'can_undo': bool(self.edit_undo), 'can_redo': bool(self.edit_redo)}
     def edit(self, op, data):
         with self.lock:
             self.check_idle()
@@ -500,8 +444,8 @@ class Project:
         with self.lock:
             self.check_idle()
             self.commit(self.parse(self.path.read_text()), save=False)
-            self.edit_undo.clear()
-            self.edit_redo.clear()
+            self.layout = self.read_json('layout.json', {})
+            self.load_edits()
             self.loaded_hash=None
             self.invalidate(self.state)
             # Imported local group modules may be cached; reset rather than silently running old code.
@@ -511,6 +455,8 @@ class Project:
         with self.lock:
             if ident not in self.model.instances:
                 raise GraphError('Unknown instance')
+            if record_history:
+                self.check_disk()
             before=self.graph_snapshot() if record_history else None
             previous=self.layout.get(ident, {})
             item={'x': x, 'y': y}
@@ -558,6 +504,9 @@ class Project:
         with self.lock:
             self.logs.append({'node': ident, 'text': str(text)[-8000:], 'at': time.time(), 'run_id': run_id, 'kind': kind})
             self.logs=self.logs[-300:]
+            if kind == "agent":
+                entries = self.read_json("agents.json", [])
+                self.persist("agents.json", entries[-299:] + [self.logs[-1]])
     def ensure_loaded(self):
         with self.lock:
             self.reconcile_kernel()

@@ -498,13 +498,16 @@ class ScopeManager:
         result = getattr(new, "result", {})
         for old, ident in result.get('copies', {}).items():
             if old in coords:
-                self.layout(scope, ident, *coords[old])
+                self.layout(scope, ident, *coords[old], record=False)
         if op == "add":
-            self.layout(scope, result["id"], x, y)
+            self.layout(scope, result["id"], x, y, record=False)
         p.record_edit(before)
         return result
 
-    def layout(self, scope, ident, x, y, width=None, height=None):
+    def layout(self, scope, ident, x, y, width=None, height=None, *, record=True):
+        if record:
+            self.p.check_disk()
+            before = self.p.graph_snapshot()
         _, g = self.get(scope)
         if ident not in g.model.instances and ident not in (GROUP_IN, GROUP_OUT):
             raise GraphError("Invalid group position")
@@ -522,3 +525,5 @@ class ScopeManager:
             item["height"] = previous["height"]
         values[scope][ident] = item
         self.p.persist("group_layout.json", values)
+        if record:
+            self.p.record_edit(before)
