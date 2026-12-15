@@ -2,7 +2,7 @@
 from itertools import islice
 
 
-def architecture(model):
+def architecture(model, *, scope_only=False):
     import torch
     from torch import nn
 
@@ -56,6 +56,18 @@ def architecture(model):
         return dict(kind='+' if label == 'add' else label)
 
     class Outer(torch.fx.Tracer):
+        def create_node(self, *args, **kwargs):
+            node = super().create_node(*args, **kwargs)
+            if scope_only:
+                import sys
+                frame = sys._getframe(1)
+                while frame:
+                    if frame.f_code is model.forward.__func__.__code__:
+                        node.meta['source_line'] = frame.f_lineno
+                        break
+                    frame = frame.f_back
+            return node
+
         def is_leaf_module(self, module, path):
             return not isinstance(module, (nn.ModuleList, nn.Sequential))
 
@@ -76,6 +88,16 @@ def architecture(model):
                     ids[n] = links
                     continue
                 item = dict(kind=label, name=path+label, inputs=links)
+                if scope_only:
+                    item['line'] = n.meta.get('source_line')
+                    if label == 'einsum' and isinstance(n.args[0], str):
+                        item['detail'] = n.args[0].replace('->', ' → ')
+                    elif label in ('softmax', 'sum', 'mean', 'chunk', 'narrow', 'unflatten', 'flatten'):
+                        item['detail'] = ', '.join(map(str, n.args[1:]))
+                    elif label in ('mul', 'add', 'truediv') and len(n.args)>1:
+                        for value in n.args:
+                            if isinstance(value, (int,float)):
+                                item['detail'] = f'{value:.5g}'
                 if parent is not None:
                     item['parent'] = parent
                 if n.op == 'placeholder':
@@ -122,6 +144,8 @@ def architecture(model):
                 items.append(item)
 
         project(model)
+        if scope_only:
+            return items
         # Keep each scope independent. A failed trace only affects that scope.
         for parent, path, layer, include in nested:
             if len(items) >= 500:

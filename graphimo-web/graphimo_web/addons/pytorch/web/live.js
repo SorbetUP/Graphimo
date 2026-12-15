@@ -1,5 +1,5 @@
 // Compose ByHand glyphs from FX nodes. Coordinates are local to each open scope.
-window.liveDiagram = (graph, open) => {
+window.liveDiagram = (graph, open, targets = {}) => {
     const nodes = graph.nodes.slice(0,500);
     const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
     const text = (value,y=5,x=0,cls='label',anchor='middle') =>
@@ -14,7 +14,7 @@ window.liveDiagram = (graph, open) => {
         const node = nodes[i], kind = node.kind, id = 'n'+i;
         const attrs = `data-id="${id}" data-kind="${esc(kind)}" data-module="${esc(node.name)}"`;
         const title = node.count ? (node.repeat || 'Group')+' × '+node.count : kind;
-        const kids = children.has(i);
+        const kids = children.has(i) || targets[id];
         const tooltip = '<title>'+esc(node.name+' · '+title)+'</title>';
         if (kids && open.has(id)) {
             const inner = scope(i);
@@ -54,14 +54,22 @@ window.liveDiagram = (graph, open) => {
             else if (/Attention/.test(kind)) family='attention';
             else if (/Conv/.test(kind)) family='conv';
             else if (/MLP|FeedForward/.test(kind)) family='ff';
-            const label = kind==='mean'?'Mean':title;
+            const label = ({unflatten:'Split dimensions',flatten:'Flatten',chunk:'Split',narrow:'Slice',scatter:'Scatter',zeros_like:'Zeros',invert:'Invert mask',neg:'Negate',roll:'Roll',stack:'Stack',mean:'Mean',softmax:'Softmax',einsum:'Einsum',masked_fill:'Mask',argsort:'Sort',sum:'Sum',cat:'Concat'})[kind] || title;
             const detail=node.detail || '';
+            if (kind==='softmax' || kind==='argsort' || kind==='scatter') family='router';
             w=Math.max(140,label.length*8+32,detail.length*7+18);
             h=detail?44:32;
             body=`<rect class="face" x="${-w/2}" width="${w}" height="${h}" rx="7"/>`+
                 text(label,detail?18:21)+(detail?text(detail,34,0,'params'):'')+
                 (kids?text('+',h/2+4,w/2-12,'params'):'');
         }
+        if (node.variable && !node.widths && !curve && !norm && !kids) {
+            const x = w/2 + 9;
+            body += text(node.variable, h/2+3, x, 'bare-side','start');
+            w += 20 + node.variable.length*11;
+        }
+        if (node.widths && node.line) body += text(node.name,29,53,'bare-side','start');
+        if (node.detail && (norm || Object.hasOwn(symbols,kind))) body += text(node.detail,17,-24,'bare-side','end');
         return {w,h,svg:`<g class="node fam-${family} ${shape}" data-block="${block}" ${attrs}>${tooltip}<rect class="hit" fill="transparent" x="${-w/2}" width="${w}" height="${h}"/>${body}</g>`};
     }
     function scope(parent) {
@@ -85,6 +93,12 @@ window.liveDiagram = (graph, open) => {
             drawing+=`<g transform="translate(0 ${y})">${box.svg}</g>`;
             width=Math.max(width,box.w);
             y+=box.h+26;
+        }
+        const steps=ids.filter(i=>nodes[i].repeatStep);
+        if (steps.length) {
+            const top=boxes.get(steps[0]).top-12, end=boxes.get(steps.at(-1)).bottom+12;
+            drawing=`<rect class="step-region" x="${-width/2}" y="${top}" width="${width}" height="${end-top}" rx="7"/>`+
+                text('× 4096',top+18,-width/2+8,'params','start')+drawing;
         }
         const lanes=[], dots=new Set();
         for (const [i,box] of boxes) for (const src of nodes[i].inputs) {

@@ -58,6 +58,23 @@
   let graph = null, drawing, useLayout = false, liveMap;
   const qwenLayout = window.BYHAND_MODEL;
   const layoutMap = backendKey() && CODE.backends[backendKey()].map;
+  const scopes = window.QWEN_SCOPES;
+  const inner = {sublayer:'Sublayer', 'sublayer-2':'Sublayer_2', 'sublayer-3':'Sublayer',
+    'sublayer-4':'Sublayer_2', 'sublayer-5':'Sublayer', 'sublayer-6':'Sublayer_2',
+    'sublayer-7':'Sublayer_3', 'sublayer-8':'Sublayer_2', 'layers-2':'DeltaLayer',
+    'attentionlayer-2':'AttentionLayer'};
+  const names = {Sublayer:'Delta path', Sublayer_2:'Expert path', Sublayer_3:'Attention path'};
+  let detail = '', targets = {};
+  function enterScope(kind) {
+    if (!useLayout || (kind && !Object.hasOwn(scopes,kind))) return;
+    remember();
+    detail = kind;
+    view.selected = null;
+    q('.canvas').scrollTo(0,0);
+    view.manualZoom = false;
+    render();
+    notify();
+  }
   const slots = ['input','embedding','deltalayer','engram','residual-4','deltalayer-2',
     'deltalayer-3','attentionlayer','layers','mixer','lm-head','output'];
   const expected = ['Input','Token Embedding','DeltaLayer','Engram','+','DeltaLayer',
@@ -65,6 +82,7 @@
   const state = () => drawing || {w:300,h:300,vb:'0 0 300 300',svg:''};
   window.setArchitecture = (next, source, reference = false) => {
     graph = next;
+    detail = '';
     view.manualZoom = false;
     // The clone's 128 layouts describe only the bundled, unchanged Qwen forward.
     useLayout = reference && next?.mode === 'overview' && next.nodes[8]?.count === 9 &&
@@ -247,6 +265,13 @@
     diagram.append(bar, canvas, hint, el('select', {class:'outputs',hidden:'','aria-label':'Model output'}));
     section.append(diagram);
 
+    const chooser = el('select', {class:'scope-picker',hidden:'','aria-label':'Inspect module'});
+    chooser.add(new Option('Overview',''));
+    for (const kind of Object.keys(scopes)) chooser.add(new Option(names[kind] || kind,kind));
+    chooser.onchange = () => enterScope(chooser.value);
+    const back = el('button',{class:'scope-back',hidden:'',title:'Return to architecture'},'←');
+    back.onclick = () => enterScope('');
+    diagram.append(chooser, back);
     section._canvas = canvas;
     section._svg = svg;
     section._hint = hint;
@@ -280,9 +305,27 @@
 
   function render() {
     const preserve = drawing && view.selected && view.manualZoom;
-    const template = useLayout && graph.nodes[11].name === 'logits';
+    const template = useLayout && !detail && graph.nodes[11].name === 'logits';
+    const chooser = q('.scope-picker');
+    chooser.hidden = !useLayout;
+    chooser.value = detail;
+    q('.scope-back').hidden = !detail;
+    q('.outputs').hidden = !!detail || !graph?.nodes.some(n => n.outputs);
+    q('.bh-diagram').classList.toggle('inspecting', !!detail);
+    targets = {};
     BLOCKS.length = 0;
-    if (template) {
+    const lines = {};
+    if (detail) {
+      const current = scopes[detail];
+      current.nodes.forEach((node,i) => {
+        const id = 'n'+i;
+        if (node.line) lines[id] = [node.line-1];
+        const kind = node.repeat || node.kind;
+        if (Object.hasOwn(scopes,kind)) targets[id] = kind;
+      });
+      drawing = window.liveDiagram(current, new Set(), targets);
+    } else if (template) {
+      targets = inner;
       BLOCKS.push(...qwenLayout.blocks);
       const key = qwenLayout.blocks.map(id => view.open.has(id) ? '1' : '0').join('');
       drawing = qwenLayout.states[key];
@@ -292,7 +335,8 @@
       });
       drawing = graph ? window.liveDiagram(graph, view.open) : null;
     }
-    if (backend()) backend().map = template ? layoutMap : liveMap || {};
+    BLOCKS.push(...Object.keys(targets));
+    if (backend()) backend().map = detail ? lines : template ? layoutMap : liveMap || {};
     const section = q('section[aria-label="Diagram"]');
     if (!section) return;
     const st = state();
@@ -301,6 +345,13 @@
     svg.setAttribute('width', st.w);
     svg.setAttribute('height', st.h);
     svg.innerHTML = st.svg;
+    if (template) for (const [id,kind] of Object.entries(inner)) {
+      const el = svg.querySelector('g.node[data-id="'+id+'"]');
+      if (!el) continue;
+      el.dataset.scope = kind;
+      const label = el.querySelector('.label');
+      if (label && names[kind]) label.textContent = names[kind]+'  ›';
+    }
     if (template) slots.forEach((id,i) => {
       for (const element of svg.querySelectorAll('[data-id="'+id+'"]')) {
         element.dataset.kind = graph.nodes[i].kind;
@@ -328,6 +379,12 @@
     }
     updateHint();
     syncCode();
+    if (detail && !view.selected) {
+      const first = scopes[detail].nodes.find(node => node.line);
+      const row = first && q('.bh-code [data-i="'+(first.line-1)+'"]');
+      const area = q('.model-source');
+      if (row && area) area.scrollTo(0,Math.max(0,row.offsetTop-70));
+    }
   }
 
   function applyPaper() {
@@ -366,7 +423,7 @@
     }
   }
 
-  function layout() {
+  function layout(fitAll = false) {
     const section = q('section[aria-label="Diagram"]');
     if (!section) return;
     const st = state();
@@ -374,16 +431,17 @@
     const svg = section._svg;
     const availW = canvas.clientWidth - PAD * 2;
     // The bottom toolbar only covers the diagram in narrow layouts.
+    const top = canvas.clientWidth < 300 && useLayout ? 86 : detail ? 54 : TOP;
     const bottom = canvas.clientWidth < 500 ? BOTTOM : PAD;
-    const availH = canvas.clientHeight - TOP - bottom;
+    const availH = canvas.clientHeight - top - bottom;
     if (view.scale == null) {
-      view.scale = Math.max(.05, Math.min(2, availW / st.w, availH / st.h));
+      view.scale = Math.max(.05, Math.min(2, availW / st.w, detail && !fitAll ? Math.max(.94, availH / st.h) : availH / st.h));
     }
     const width = st.w * view.scale;
     // Keep the entire SVG in the scrollable area, including after a zoom.
     const inset = Math.max(PAD, (canvas.clientWidth - width) / 2);
     svg.style.width = width + 'px';
-    canvas.style.padding = TOP+'px '+inset+'px '+bottom+'px';
+    canvas.style.padding = top+'px '+inset+'px '+bottom+'px';
     section._pct.textContent = Math.round(view.scale * 100) + '%';
   }
 
@@ -391,7 +449,7 @@
     view.manualZoom = false;
     q('.canvas').scrollTo(0,0);
     view.scale = null;
-    layout();
+    layout(true);
     updateHint();
   }
 
@@ -469,7 +527,7 @@
   // Only expose navigation to the embedding Graphimo canvas.
   const undo = [], redo = [];
   let panOnly = false;
-  function snapshot() { return {open: [...view.open], selected: view.selected}; }
+  function snapshot() { return {detail, open: [...view.open], selected: view.selected}; }
   function notify() {
     window.dispatchEvent(new CustomEvent('model-navigation'));
   }
@@ -483,6 +541,8 @@
     if (!from.length) return;
     to.push(snapshot());
     const previous = from.pop();
+    detail = previous.detail;
+    if (detail) view.manualZoom = false;
     view.open = new Set(previous.open);
     view.selected = previous.selected;
     render();
@@ -502,6 +562,7 @@
         picker.onchange();
       }
       if (saved.split >= .15 && saved.split <= .85) splitTo(saved.split, false);
+      if (useLayout && Object.hasOwn(scopes,saved.detail)) detail = saved.detail;
       view.open = new Set(saved.open.filter(id => BLOCKS.includes(id)));
       view.selected = /^[a-z0-9-]+$/i.test(saved.selected || '') ? saved.selected : null;
       render();
@@ -517,7 +578,7 @@
     get canUndo() { return undo.length > 0; },
     get canRedo() { return redo.length > 0; },
     pan(value) { panOnly = value; q('section[aria-label="Diagram"]')._canvas.style.cursor = value ? 'grab' : ''; },
-    reset() { remember(); view.open.clear(); view.selected = null; render(); },
+    reset() { remember(); detail = ""; view.open.clear(); view.selected = null; render(); },
   };
 
   function select(id) {
@@ -563,6 +624,7 @@
   function toggle() {
     const id = view.selected;
     if (!id || !BLOCKS.includes(id)) return;
+    if (targets[id]) return enterScope(targets[id]);
     remember();
     if (view.open.has(id)) view.open.delete(id);
     else view.open.add(id);
@@ -618,7 +680,7 @@
   // ---------- keyboard ----------
 
   document.addEventListener('keydown', e => {
-    if (e.target.matches('input, textarea, select, [role=separator]')) return;
+    if (e.target.matches('input, textarea, [role=separator]') || (e.target.matches('select') && e.key !== 'Escape')) return;
     switch (e.key) {
       case 'Enter':
         if (view.selected && BLOCKS.includes(view.selected)) {
@@ -639,7 +701,7 @@
         fit();
         break;
       case 'Escape':
-        select(null);
+        if (detail) enterScope(''); else select(null);
         break;
       case 'ArrowLeft': case 'ArrowRight': case 'ArrowUp': case 'ArrowDown':
         if (q('.canvas')) {
