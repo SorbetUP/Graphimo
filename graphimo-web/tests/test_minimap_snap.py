@@ -107,6 +107,30 @@ def test_minimap_and_grid_snap(tmp_path):
             page.locator('#close-term').click()
             expect(page.locator('#terminal')).to_be_hidden()
 
+            # A single gesture moving several automatic positions is one undo step.
+            def positions():
+                return page.locator('.node').evaluate_all(
+                    'nodes => nodes.map(n => [n.style.left, n.style.top])'
+                )
+            before = positions()
+            page.keyboard.press("Control+a")
+            header = page.locator("#node-1a2b3c4d .node-header").bounding_box()
+            x, y = header["x"] + 45, header["y"] + 12
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x + 75, y + 60, steps=6)
+            page.mouse.up()
+            expect(page.locator("#undo")).to_be_enabled()
+            moved = positions()
+            assert all(a != b for a, b in zip(before, moved))
+            page.locator("#undo").click()
+            expect(page.locator("#redo")).to_be_enabled()
+            assert positions() == before
+            page.locator("#redo").click()
+            expect(page.locator("#redo")).to_be_disabled()
+            assert positions() == moved
+            page.keyboard.press("Escape")
+
             # Clicking #minimap pans the canvas.
             transform_before = page.locator('#world').evaluate('(el) => el.style.transform')
             box = minimap.bounding_box()

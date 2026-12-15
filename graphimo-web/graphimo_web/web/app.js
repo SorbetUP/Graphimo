@@ -326,7 +326,7 @@ function layoutDefaults() {
         const d = depths[n.id] || 0, row = rows[d] || 0;
         rows[d] = row + 1;
         const serverLayoutKey = JSON.stringify(n.position || null);
-        if (!positions[n.id] || (!dragging && n.position))
+        if (!positions[n.id] || (!dragging && (n.position || serverLayoutKeys[n.id] !== serverLayoutKey)))
             positions[n.id] = n.position || { x: d * 325, y: row * 275 };
         // Polling may return the same saved layout while a resize is in flight.
         // Only hydrate dimensions when the server's layout actually changes;
@@ -1022,7 +1022,7 @@ function renderNodes() {
             if (!selectedIds.has(n.id)) select(n.id, false);
             const ids = selectedIds.has(n.id) ? [...selectedIds] : [n.id];
             const origins = Object.fromEntries(ids.map(id => [id, { ...positions[id] }]));
-            gesture = { kind: 'nodes', ids, x: e.clientX, y: e.clientY, origins, moved: false };
+            gesture = { kind: 'nodes', revision: state.revision, ids, x: e.clientX, y: e.clientY, origins, moved: false };
             dragging = true;
             head.setPointerCapture(e.pointerId);
         });
@@ -2167,7 +2167,11 @@ window.addEventListener('pointerup', e => {
             }
             drawEdges();
             renderMinimap();
-            void (async () => { for (const id of g.ids) await action('layout', { id, ...positions[id] }); })();
+            const moved = Object.fromEntries(g.ids.map(id => [id, positions[id]]));
+            void action('layout', { positions: moved, revision: g.revision }).catch(() => {
+                Object.assign(positions, g.origins);
+                void refresh(true);
+            });
         }
         else
             renderNodes();

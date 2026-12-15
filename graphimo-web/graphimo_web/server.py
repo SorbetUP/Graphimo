@@ -152,6 +152,8 @@ def create_app(project: Project, token=None):
     @app.post("/api/group/layout")
     def group_layout(data: dict):
         with project.lock:
+            if "positions" in data:
+                return project.move_blocks(data, data["scope"])
             scopes.layout(
                 data["scope"],
                 data["id"],
@@ -320,6 +322,8 @@ def create_app(project: Project, token=None):
 
     @app.post("/api/layout")
     def layout(data: dict):
+        if "positions" in data:
+            return project.move_blocks(data)
         project.set_layout(
             data["id"],
             float(data["x"]),

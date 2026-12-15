@@ -438,6 +438,34 @@ class Project(EditHistory):
             self.invalidate(self.state)
             # Imported local group modules may be cached; reset rather than silently running old code.
             self.clear_kernel()
+    def move_blocks(self, data, scope=None):
+        """One drag is one layout write and one undo step, including in groups."""
+        with self.lock:
+            self.check_disk()
+            if data.get("revision") != self.revision:
+                raise GraphError("Canvas changed. Review positions before moving blocks.")
+            before = self.graph_snapshot()
+            if scope:
+                from .scopes import ScopeManager
+                from .groups import GROUP_IN, GROUP_OUT
+                _, group = ScopeManager(self).get(scope)
+                allowed = set(group.model.instances) | {GROUP_IN, GROUP_OUT}
+                layouts = self.read_json("group_layout.json", {})
+                positions = layouts.setdefault(scope, {})
+            else:
+                allowed = self.model.instances
+                layouts = positions = self.layout.copy()
+            for ident, point in data["positions"].items():
+                if ident not in allowed:
+                    raise GraphError("Unknown instance")
+                x, y = position(point["x"], point["y"])
+                positions[ident] = {**positions.get(ident, {}), "x": x, "y": y}
+            self.persist("group_layout.json" if scope else "layout.json", layouts)
+            if not scope:
+                self.layout = layouts
+            self.record_edit(before)
+            return {"ok": True}
+
     def set_layout(self, ident, x, y, *, width=None, height=None, record_history=True):
         x, y = position(x, y)
         with self.lock:
