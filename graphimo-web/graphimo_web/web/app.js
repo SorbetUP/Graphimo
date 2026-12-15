@@ -695,6 +695,18 @@ async function addGroupInput() {
         message:'Connect the new port here. Supply its value on the parent graph.'});
     if (name) await safeAction('edit/add_input', {name});
 }
+async function addGroupOutput() {
+    const name = await ask({title:'Add group output', value:'trained', confirmLabel:'Add output',
+        message:'Connect a block inside this Group to the new port.'});
+    if (name) await safeAction('edit/add_output', {name});
+}
+async function exposeGroupOutputs(id) {
+    const node = state.instances.find(item => item.id === id);
+    if (!currentScope() || !node) return;
+    if (!node.definition.outputs.length) return toast('This block has no outputs to keep.');
+    const result = await safeAction('edit/expose_outputs', {id});
+    if (result) toast('Group outputs · ' + result.outputs.join(', '));
+}
 async function deleteBlocks(ids, confirm = false) {
     if (state.busy || !ids.length) return;
     const blocks = state.instances.filter(n => ids.includes(n.id) && n.definition.kind !== 'boundary');
@@ -1096,13 +1108,14 @@ function renderNodes() {
             body.append(row);
         }
         card.append(body);
-        if (n.id === 'group_outputs' && pending && state.group.return !== 'None') {
+        if (n.id === 'group_outputs') {
             card.append(button('+ Group output', () => {
+                if (!pending) return addGroupOutput();
                 const port = pending;
                 pending = wirePoint = null;
                 safeAction('edit/connect', {source:port.id, output:port.index, target:n.id, append_output:true, input:'new_output'});
                 renderNodes();
-            }, state.busy, 'add-group-input'));
+            }, state.busy, 'add-group-input'), el('small','drop-caption','Drop a block here to keep its outputs'));
         }
         if (n.id === 'group_inputs') {
             const add = button('+ Group input', addGroupInput, state.busy, 'add-group-input');
@@ -2061,14 +2074,25 @@ canvas.addEventListener('pointerdown', e => {
     }
     canvas.setPointerCapture(e.pointerId);
 });
-const groupInputCard = () => document.getElementById('node-group_inputs');
-function inputDrop(g, e) {
-    const target = groupInputCard();
-    if (!target || !g.moved || state.busy || g.ids.length !== 1 ||
-        ['group_inputs','group_outputs'].includes(g.ids[0])) return false;
-    const rect = target.getBoundingClientRect();
-    return e.clientX >= rect.left && e.clientX <= rect.right &&
-        e.clientY >= rect.top && e.clientY <= rect.bottom;
+const boundaryCards = () => ['node-group_inputs', 'node-group_outputs']
+    .map(id => document.getElementById(id)).filter(Boolean);
+// A block dropped on a boundary card becomes a port of the Group: on
+// `Group inputs` it exposes what the block needs, on `Group outputs` it keeps
+// what the block produces. Dropping the same block again adds nothing.
+function boundaryDrop(g, e) {
+    if (!g.moved || state.busy || g.ids.length !== 1 ||
+        ['group_inputs','group_outputs'].includes(g.ids[0])) return null;
+    for (const card of boundaryCards()) {
+        const rect = card.getBoundingClientRect();
+        if (e.clientX >= rect.left && e.clientX <= rect.right &&
+            e.clientY >= rect.top && e.clientY <= rect.bottom)
+            return { card, side: card.id === 'node-group_inputs' ? 'inputs' : 'outputs' };
+    }
+    return null;
+}
+function showDropTarget(drop) {
+    for (const card of boundaryCards())
+        card.classList.toggle('drop-active', drop?.card === card);
 }
 window.addEventListener('pointermove', e => {
     if (pending) { wirePoint = { x: e.clientX, y: e.clientY }; drawEdges(); }
@@ -2082,7 +2106,7 @@ window.addEventListener('pointermove', e => {
         transform();
     }
     else if (gesture.kind === 'nodes') {
-        groupInputCard()?.classList.toggle('drop-active', inputDrop(gesture,e));
+        showDropTarget(boundaryDrop(gesture, e));
         for (const id of gesture.ids) {
             const origin = gesture.origins[id];
             const p = { x: origin.x + dx / zoom, y: origin.y + dy / zoom };
@@ -2112,8 +2136,9 @@ window.addEventListener('pointerup', e => {
     canvas.classList.remove('panning');
     if (g.kind === 'nodes') {
         dragging = false;
-        groupInputCard()?.classList.remove('drop-active');
-        if (inputDrop(g,e)) {
+        showDropTarget(null);
+        const drop = boundaryDrop(g, e);
+        if (drop) {
             Object.assign(positions, g.origins);
             const id = g.ids[0];
             const card = $('node-' + id);
@@ -2121,7 +2146,7 @@ window.addEventListener('pointerup', e => {
             card.style.top = positions[id].y + 'px';
             drawEdges();
             renderMinimap();
-            void exposeGroupInputs(id);
+            void (drop.side === 'inputs' ? exposeGroupInputs(id) : exposeGroupOutputs(id));
             return;
         }
         if (g.moved) {
@@ -2166,7 +2191,7 @@ window.addEventListener('pointerup', e => {
     if (g.kind === 'pan' && g.moved) { fitWithDrawer = false; drawerCameraRestore = null; saveViewport(); }
 });
 window.addEventListener('pointercancel', () => {
-    groupInputCard()?.classList.remove('drop-active');
+    showDropTarget(null);
     gesture?.box?.remove();
     if (gesture?.kind === 'resize')
         $('node-' + gesture.id)?.classList.remove('resizing');
