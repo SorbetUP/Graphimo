@@ -143,9 +143,41 @@ def targets(tree):
                 yield f'{cls.name} · before LM Head', n.left, methods['__init__'], dict(width=2048)
 
 
+def reference_edges(tree):
+    """Wrap the consumer operand, so the other branch keeps its original value."""
+    methods = {n.name: n for n in module_classes(tree)['Qwen435bA3b'].body
+               if isinstance(n, ast.FunctionDef)}
+    forward = methods['forward']
+    calls = {ast.unparse(n.func): n for n in ast.walk(forward) if isinstance(n, ast.Call)}
+    residual = calls['self.DeltaLayer2'].args[0]
+    logits = next(n.value for n in forward.body if isinstance(n, ast.Assign)
+                  and ast.unparse(n.targets[0]) == 'logits')
+    edges = [
+        ('ids', 'embedding', calls['F.embedding'].args[0], None),
+        ('ids', 'Engram', calls['self.Engram'].args[1], None),
+        ('embedding', 'DeltaLayer', calls['self.DeltaLayer'].args[0], 4),
+        ('DeltaLayer', 'Engram', calls['self.Engram'].args[0], 4),
+        ('DeltaLayer', 'add', residual.left, 4),
+        ('Engram', 'add', residual.right, 4),
+        ('add', 'DeltaLayer2', residual, 4),
+        ('DeltaLayer2', 'DeltaLayer3', calls['self.DeltaLayer2'], 4),
+        ('DeltaLayer3', 'AttentionLayer', calls['self.DeltaLayer3'], 4),
+        ('AttentionLayer', 'Groups', calls['self.AttentionLayer'], 4),
+        ('Groups', 'Mixer', calls['self.Mixer'].args[0], 4),
+        ('Mixer', 'matmul', logits.left, 2048),
+        ('matmul', 'logits', logits, 248320),
+    ]
+    for src, dst, point, width in edges:
+        yield (f'Qwen · after {src} → {dst}', point, methods['__init__'],
+               dict(edge=f'{src}:{dst}', width=width, indices=src == 'ids'))
+
+
 def prepare(source, data, saved):
     tree = ast.parse(source)
+    from . import REFERENCE
     places = list(targets(tree))
+    if source == REFERENCE:
+        places.extend(reference_edges(tree))
     if 'remove_module' in data:
         path = data['remove_module']
         prefix, _, name = path.rpartition('.')

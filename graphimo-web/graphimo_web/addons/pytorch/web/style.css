@@ -539,3 +539,4 @@ body {
 html, body, #canvas, .canvas { overscroll-behavior-x: none; }
 
 .node:hover > .insert-layer, .node.lit > .insert-layer { opacity:1; pointer-events:all; }
+.group:hover > .insert-layer, .group.lit > .insert-layer { opacity:1; pointer-events:all; }

@@ -127,7 +127,8 @@
         const cls = line.match(/^class\s+(\w+)/);
         if (cls) owner = cls[1];
         for (const [,field] of line.matchAll(/\bself\.(\w+)\s*\(/g)) {
-          callOwners.set(owner === root ? field : owner+'.'+field, owner);
+          const key = owner === root ? field : owner+'.'+field;
+          callOwners.set(key, callOwners.has(key) ? null : owner);
         }
       }
     }
@@ -375,7 +376,7 @@
       if (!view.open.has(slot)) continue;
       const h = +el.querySelector('.face').getAttribute('height');
       const box = window.liveDiagram({nodes:[{slot,kind,title,name:kind,inputs:[]}], curves:{}},
-        view.open, {root:true, scopes, names, lines, blocks:BLOCKS});
+        view.open, {root:true, scopes, names, lines, calls:callOwners, blocks:BLOCKS});
       inserts.push({el,x,y,top:y-h/2,delta:box.h-h,box});
     }
     if (!inserts.length) return;
@@ -432,36 +433,66 @@
   // Compare ports and paths in the same coordinate system. Group transforms,
   // zoom and the width of side labels must not shift the insertion target.
   function placeInsertions(svg) {
-    const wires = [...svg.querySelectorAll('g.edge.data path')].map(path => ({
-      path, start: path.getPointAtLength(0).matrixTransform(path.getCTM())
-    }));
-    for (const node of svg.querySelectorAll('g.node[data-module]')) {
+    const root = svg.getCTM().inverse();
+    const wires = [...svg.querySelectorAll('g.edge.data path, g.edge.skip path')].map(path => {
+      const matrix = root.multiply(path.getCTM());
+      const length = path.getTotalLength();
+      const at = distance => path.getPointAtLength(distance).matrixTransform(matrix);
+      return {at, length, start:at(0), end:at(length), skip:path.parentNode.classList.contains('skip')};
+    });
+    function bounds(node) {
+      const face = node?.querySelector('.hit, .face, .frame');
+      if (!face) return null;
+      const box = face.getBBox(), matrix = root.multiply(face.getCTM());
+      const point = y => new DOMPoint(box.x + box.width/2,y).matrixTransform(matrix);
+      return {top:point(box.y),bottom:point(box.y+box.height)};
+    }
+    function add(node, wire, distance, edge, owner) {
       const name = node.dataset.module;
-      const owner = callOwners.get(name);
-      const face = node.querySelector('.hit, .face');
-      if (!owner || !face) continue;
-      const bounds = face.getBBox();
-      const local = node.getCTM().inverse();
-      const bottom = new DOMPoint(bounds.x + bounds.width/2, bounds.y + bounds.height)
-        .matrixTransform(face.getCTM()).matrixTransform(local);
-      const wire = wires.find(({start}) => {
-        const p = start.matrixTransform(local);
-        return Math.hypot(p.x-bottom.x, p.y-bottom.y) < 3;
-      });
-      if (!wire) continue;
-      const path = wire.path;
-      const anchor = path.getPointAtLength(Math.min(13,path.getTotalLength()/2))
-        .matrixTransform(path.getCTM()).matrixTransform(local);
+      const anchor = wire.at(distance).matrixTransform(svg.getCTM()).matrixTransform(node.getCTM().inverse());
       const plus = document.createElementNS(svg.namespaceURI, 'g');
       plus.setAttribute('class','insert-layer');
       plus.setAttribute('role','button');
       plus.setAttribute('tabindex','0');
-      plus.setAttribute('aria-label','Insert after '+name);
+      plus.setAttribute('aria-label', edge ? 'Insert on '+edge.replace(':',' → ') : 'Insert after '+name);
       plus.dataset.insertAfter = name;
-      node.dataset.owner = plus.dataset.owner = owner;
+      if (edge) plus.dataset.edge = edge;
+      if (owner) node.dataset.owner = plus.dataset.owner = owner;
       plus.setAttribute('transform', 'translate('+anchor.x+' '+anchor.y+')');
       plus.innerHTML = '<rect x="-16" y="-13" width="32" height="26" fill="transparent"/><circle r="9"/><path d="M-4 0H4M0 -4V4"/>';
       node.append(plus);
+    }
+    // Locate the wire crossing the gap between the two outer bounds. An
+    // expanded group's internal path can start several pixels inside its frame.
+    const cards = slots.map(id => svg.querySelector('g:is(.node,.group)[data-id="'+id+'"]'));
+    const boxes = cards.map(bounds);
+    for (const [i, source] of cards.entries()) {
+      if (!boxes[i]) continue;
+      for (const [j, target] of cards.entries()) {
+        if (!boxes[j] || !graph.nodes[j].inputs.includes(i)) continue;
+        const edge = source.dataset.module+':'+target.dataset.module;
+        const from = boxes[i].bottom, to = boxes[j].top;
+        const skip = edge === 'DeltaLayer:add';
+        const candidates = wires.filter(w => w.skip === skip && w.start.y >= from.y-12 &&
+          w.start.y <= from.y+10 && w.end.y >= to.y-4 && w.end.y <= to.y+48);
+        const wire = candidates.sort((a,b) => Math.abs(a.end.y-to.y)-Math.abs(b.end.y-to.y))[0];
+        if (!wire) continue;
+        let lo=0, hi=wire.length;
+        const y = j === i+1 ? (from.y+to.y)/2 : from.y+16;
+        for (let k=0;k<16;k++) {
+          const mid=(lo+hi)/2;
+          if (wire.at(mid).y < y) lo=mid; else hi=mid;
+        }
+        const distance = skip ? Math.min(42,wire.length/2) : edge === 'ids:Engram' ? 34 : (lo+hi)/2;
+        add(source,wire,distance,edge,callOwners.get(source.dataset.module));
+      }
+    }
+    for (const node of svg.querySelectorAll('g.node[data-module^="Mixer."]')) {
+      const owner = callOwners.get(node.dataset.module);
+      const bottom = bounds(node)?.bottom;
+      if (!bottom || !owner) continue;
+      const wire = wires.find(w => Math.hypot(w.start.x-bottom.x,w.start.y-bottom.y)<3);
+      if (wire) add(node,wire,Math.min(13,wire.length/2),null,owner);
     }
   }
 
@@ -475,7 +506,7 @@
     const lines = {...layoutMap};
     if (detail) {
       expanded = true;
-      drawing = window.liveDiagram(scopes[detail],view.open,{scopes, names, lines, blocks:BLOCKS},'focus-'+detail+'-');
+      drawing = window.liveDiagram(scopes[detail],view.open,{scopes, names, lines, calls:callOwners, blocks:BLOCKS},'focus-'+detail+'-');
     } else if (template) {
       BLOCKS.push(...Object.keys(inner));
       BLOCKS.push(...qwenLayout.blocks);

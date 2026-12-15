@@ -70,7 +70,7 @@ window.layerPicker = function (editor, prepare, apply) {
             apply(result.source);
         } catch (e) { status.textContent = e.message; submit.disabled = false; }
     };
-    const open = async (module = window.architecture.selectedModule, owner = null) => {
+    const open = async (module = window.architecture.selectedModule, owner = null, edge = null) => {
         if (dialog.open) { dialog.close(); return; }
         source = editor.value;
         const id = ++generation;
@@ -90,12 +90,19 @@ window.layerPicker = function (editor, prepare, apply) {
             const parts = module?.split('.') || [];
             const name = parts.pop();
             const wanted = name === 'input' ? 0 : Number(name) + 1;
-            const matched = positions.findIndex(p => p.gap === wanted && p.prefix === parts.join('.') ||
-                p.side === 'after' && p.module === name && (!owner || p.owner === owner));
-            if (owner && matched < 0) throw Error('This insertion point changed. Reopen the diagram.');
+            const matched = positions.findIndex(p => {
+                if (edge) return p.edge === edge;
+                if (p.gap != null) return p.gap === wanted && p.prefix === parts.join('.');
+                return p.side === 'after' && p.module === name && (!owner || p.owner === owner);
+            });
+            if ((owner || edge) && matched < 0) throw Error('This insertion point changed. Reopen the diagram.');
             if (matched >= 0 || head >= 0) target.value = String(matched >= 0 ? matched : head);
             const rank = item => item.category === 'Saved' ? -1 : favorites.includes(item.name) ? favorites.indexOf(item.name) : 99;
             items = data.layers.map((item,index) => ({...item,index})).sort((a,b) => rank(a)-rank(b));
+            if (edge && (positions[matched].indices || positions[matched].width > 8192)) {
+                // Preserve token IDs and avoid a vocabulary-sized dense matrix by default.
+                items.sort((a,b) => Number(b.name === 'Identity') - Number(a.name === 'Identity'));
+            }
             search.disabled = false;
             filter();
             search.focus();
@@ -103,7 +110,7 @@ window.layerPicker = function (editor, prepare, apply) {
     };
     document.addEventListener('click', event => {
         const insert = event.target.closest('[data-insert-after]');
-        if (insert) open(insert.dataset.insertAfter, insert.dataset.owner);
+        if (insert) open(insert.dataset.insertAfter, insert.dataset.owner, insert.dataset.edge);
     });
     return open;
 };
