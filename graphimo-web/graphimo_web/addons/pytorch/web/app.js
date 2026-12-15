@@ -565,7 +565,7 @@
     const cx = event ? event.clientX : box.left + box.width/2;
     const cy = event ? event.clientY : box.top + box.height/2;
     const cur = (view.scale || 1) * 100;
-    const next = dir > 0 ? LADDER.find(v => v > cur + 0.5) : [...LADDER].reverse().find(v => v < cur - 0.5);
+    const next = event ? Math.min(300, Math.max(Math.min(cur, 10), cur * Math.exp(dir))) : dir > 0 ? LADDER.find(v => v > cur + 0.5) : [...LADDER].reverse().find(v => v < cur - 0.5);
     if (!next) return;
     const ratio = next / cur;
     view.manualZoom = true;
@@ -583,7 +583,8 @@
     const canvas = section._canvas;
     canvas.addEventListener('scroll', updateHint);
     canvas.addEventListener('pointerdown', e => {
-      if (e.button !== 0 || e.target.closest('[data-insert-after]')) return;
+      if (e.button > 1 || e.target.closest('[data-insert-after]')) return;
+      if (e.button === 1) e.preventDefault();
       const startX = e.clientX;
       const startY = e.clientY;
       const baseX = canvas.scrollLeft;
@@ -613,9 +614,10 @@
     });
 
     canvas.addEventListener('wheel', e => {
-      if (!e.ctrlKey && !e.metaKey) return;
+      const pinch = e.ctrlKey || e.metaKey;
+      if (!pinch && (canvas.scrollHeight > canvas.clientHeight || e.shiftKey || e.deltaX || (!e.deltaMode && Math.abs(e.deltaY)<48))) return;
       e.preventDefault();
-      zoomStep(e.deltaY < 0 ? 1 : -1, e);
+      zoomStep(-Math.max(-120,Math.min(120,e.deltaY*(e.deltaMode?16:1))) * (pinch ? .008:.0012), e);
     }, { passive: false });
 
     canvas.addEventListener('dblclick', e => {

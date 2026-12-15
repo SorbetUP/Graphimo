@@ -694,3 +694,20 @@ button.node-iteration.on { text-decoration: underline; color: var(--primary); }
 @media (min-width:320px) and (max-width:349px) {
     .in-model :is(.history-pill, .utility-pill, .dock) button { min-width:28px; width:28px; padding:0; }
 }
+
+/* A wide invisible hit area keeps thin cables easy to pick at any zoom. */
+#edges .wire-hit { stroke: transparent; stroke-width: 18; }
+#canvas[data-tool=select] .wire-hit { pointer-events: stroke; cursor: pointer; }
+#edges .wire:hover > path:not(.wire-hit, .edge-halo) { opacity: 1; stroke-width: 2.5; }
+.wire-cut { display: none; }
+#canvas[data-tool=select] .wire:hover .wire-cut[transform] { display: inline; cursor: pointer; pointer-events: all; }
+.wire-cut circle { fill: var(--surface); stroke: var(--primary); }
+#edges .wire-cut path { opacity: 1; pointer-events: none; }
+.wire-cut:hover circle { stroke: var(--red); }
+#edges .wire-cut:hover path { stroke: var(--red); }
+.port .unlink {
+    flex: none; width: 20px; height: 20px; min-height: 0; padding: 0;
+    border-radius: 50%; color: var(--red); font: 16px/1 system-ui;
+    background: color-mix(in srgb, var(--red) 12%, var(--surface));
+}
+.port:not(:hover, :focus-within) .unlink:not(:focus) { position: absolute; right: 0; opacity: 0; pointer-events: none; }

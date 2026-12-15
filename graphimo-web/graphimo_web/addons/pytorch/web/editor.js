@@ -29,9 +29,9 @@ window.attachModelEditor = (view, save, run, highlight, prepare) => {
     }
     const positionKey = 'byhand:position:' + view.id;
     let displayed = false;
-    function draw(projection) {
+    function draw(projection, previewOnly = false) {
         message.classList.add('model-status');
-        window.setArchitecture(projection, view.source, view.reference);
+        window.setArchitecture(projection, view.source, previewOnly);
         if (!displayed) {
             displayed = true;
             try {
@@ -66,7 +66,7 @@ window.attachModelEditor = (view, save, run, highlight, prepare) => {
             const hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('');
             if (displayed || dirty() || saving) return;
             if (hash !== data.sha256) throw Error('Preview does not match model source');
-            draw(data.architecture);
+            draw(data.architecture, true);
             message.textContent = 'PyTorch · Bundled preview';
         } catch (error) {
             if (!displayed && !dirty()) {
@@ -77,6 +77,7 @@ window.attachModelEditor = (view, save, run, highlight, prepare) => {
     }
     function display(port, snapshot) {
         message.textContent = (snapshot ? 'Last build · ' : '') + port.text + ' · ' + (port.devices.join(', ') || 'no parameters');
+        if (view.reference) paint();
         draw(port.architecture);
     }
     function paint() {

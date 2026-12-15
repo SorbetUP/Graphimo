@@ -70,7 +70,7 @@ window.layerPicker = function (editor, prepare, apply) {
             apply(result.source);
         } catch (e) { status.textContent = e.message; submit.disabled = false; }
     };
-    const open = async (module = window.architecture.selectedModule) => {
+    const open = async (module = window.architecture.selectedModule, owner = null) => {
         if (dialog.open) { dialog.close(); return; }
         source = editor.value;
         const id = ++generation;
@@ -91,7 +91,7 @@ window.layerPicker = function (editor, prepare, apply) {
             const name = parts.pop();
             const wanted = name === 'input' ? 0 : Number(name) + 1;
             const matched = positions.findIndex(p => p.gap === wanted && p.prefix === parts.join('.') ||
-                p.side === 'after' && p.module === name);
+                p.side === 'after' && p.module === name && (!owner || p.owner === owner));
             if (matched >= 0 || head >= 0) target.value = String(matched >= 0 ? matched : head);
             const rank = item => item.category === 'Saved' ? -1 : favorites.includes(item.name) ? favorites.indexOf(item.name) : 99;
             items = data.layers.map((item,index) => ({...item,index})).sort((a,b) => rank(a)-rank(b));
@@ -102,7 +102,7 @@ window.layerPicker = function (editor, prepare, apply) {
     };
     document.addEventListener('click', event => {
         const insert = event.target.closest('[data-insert-after]');
-        if (insert) open(insert.dataset.insertAfter);
+        if (insert) open(insert.dataset.insertAfter, insert.dataset.owner);
     });
     return open;
 };
