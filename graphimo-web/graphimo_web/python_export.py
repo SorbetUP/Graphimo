@@ -46,6 +46,13 @@ This source bundle does not include Graphimo's local runtime state, caches, or c
     with ZipFile(output, "w", ZIP_DEFLATED) as archive:
         for path, relative in sorted(files, key=lambda item: str(item[1])):
             archive.write(path, str(relative))
+        # Slider values work in plain Python. Ship only their standalone module.
+        controls = "graphimo_web/controls.py"
+        if controls not in archive.namelist() and any(
+            relative.suffix == ".py" and b"graphimo_web.controls" in path.read_bytes()
+            for path, relative in files
+        ):
+            archive.write(Path(__file__).with_name("controls.py"), controls)
         if not any(relative.name.lower() == "readme.md" for _, relative in files):
             archive.writestr("README-graphimo-export.md", readme)
     return output.getvalue()
