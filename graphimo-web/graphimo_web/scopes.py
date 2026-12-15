@@ -38,19 +38,37 @@ class ScopeManager:
         stem = f"{name}_{uuid.uuid4().hex[:6]}"
         path = folder / (stem + ".py")
         atomic_text(path, new_group_source(name))
-        if parent:
-            parent_path, g = self.get(parent)
-            prefix = f"# graphimo:node\nfrom groups.{stem} import {name}\n\n"
-            lines = g.source.splitlines(keepends=True)
-            at = g.fn.lineno - 2
-            lines.insert(at, prefix)
-            new = GroupSource("".join(lines), p.root)
-            ident = new.model.add(name)
-            self.save(parent_path, new)
-        else:
-            p.add_import("groups." + stem, name)
-            ident = p.edit("add", {"function": name})["id"]
+        ident = self.add_definition(name, f"from groups.{stem} import {name}", parent)
         return {"scope": str(path.relative_to(p.root)), "instance": ident}
+
+    def add_definition(self, name, source, parent=None, x=80, y=80):
+        """Add one definition and its first call as a single canvas edit."""
+        p = self.p
+        p.check_idle()
+        p.check_disk()
+        x, y = position(x, y)
+        before = p.graph_snapshot()
+        if parent:
+            path, group = self.get(parent)
+            model, text, at = group.model, group.source, group.fn.lineno - 2
+        else:
+            model, text, at = p.model, p.model.source, p.model.guard.lineno - 1
+        if name in model.definitions:
+            raise GraphError("Function name already exists")
+        lines = text.splitlines(keepends=True)
+        lines.insert(at, f"# graphimo:node\n{source.rstrip()}\n\n")
+        updated = "".join(lines)
+        if parent:
+            group = GroupSource(updated, p.root)
+            ident = group.model.add(name)
+            self.save(path, group)
+        else:
+            model = p.parse(updated)
+            ident = model.add(name)
+            p.commit(p.parse(model.render()))
+            p.set_layout(ident, x, y, record_history=False)
+        p.record_edit(before)
+        return ident
 
     def create_from_selection(self, name, ids, parent=None):
         """Replace selected root instances with one reusable, ordinary-Python Group.

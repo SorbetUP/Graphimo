@@ -139,3 +139,23 @@ def test_export_controls(tmp_path):
         archive.extractall(out)
     p.close()
     subprocess.run([sys.executable, "-S", "-E", "-c", "import demo"], cwd=out, check=True)
+
+
+@pytest.mark.parametrize("kind", ["group", "meta", "nested"])
+def test_add_is_one_edit(tmp_path, kind):
+    from graphimo_web.scopes import ScopeManager
+    from graphimo_web.extensions import ExtensionManager
+    p = Project(shutil.copy(ROOT / "examples/demo.py", tmp_path))
+    groups = ScopeManager(p)
+    parent = groups.create("outer")["scope"] if kind == "nested" else None
+    before = p.graph_snapshot()
+    if kind == "meta":
+        ExtensionManager(p).create("byhand.pytorch", "Net", {"template": "sequential"})
+    else:
+        groups.create("inner", parent)
+    after = p.graph_snapshot()
+    assert p.edit("undo", {})["ok"]
+    assert p.graph_snapshot() == before
+    assert p.edit("redo", {})["ok"]
+    assert p.graph_snapshot() == after
+    p.close()

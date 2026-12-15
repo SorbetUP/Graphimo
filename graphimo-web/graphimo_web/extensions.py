@@ -64,19 +64,10 @@ class ExtensionManager:
     def create(self, dialect, name, options, parent=None, x=80, y=80):
         p = self.project
         ident, fn = self.create_module(dialect, name, options)
-        if parent:
-            from .scopes import ScopeManager
-            from .groups import GroupSource
-            sm=ScopeManager(p)
-            path, g=sm.get(parent)
-            lines=g.source.splitlines(keepends=True)
-            lines.insert(g.fn.lineno-2,f'# graphimo:node\nfrom graphimo_models.{fn} import {fn}\n\n')
-            new=GroupSource(''.join(lines), p.root)
-            instance=new.model.add(fn)
-            sm.save(path, new)
-        else:
-            p.add_import(f'graphimo_models.{fn}', fn)
-            instance=p.edit('add', {'function': fn, 'x': x, 'y': y})['id']
+        from .scopes import ScopeManager
+        instance = ScopeManager(p).add_definition(
+            fn, f"from graphimo_models.{fn} import {fn}", parent, x, y
+        )
         return {'id': ident, 'instance': instance}
     def view(self, ident, scope='forward'):
         r=self.load(ident)
