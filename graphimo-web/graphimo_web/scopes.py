@@ -321,6 +321,64 @@ class ScopeManager:
             "can_redo": bool(self.p.edit_redo),
         }
 
+    def reset_ports(self, scope, side, before):
+        """Update every caller of a shared group as a single undoable edit."""
+        if side not in ('inputs', 'outputs', 'both') or scope not in before['files']:
+            raise GraphError('Invalid group or port selection')
+        p = self.p
+        groups = {}
+        root = p.parse(before['source'])
+        pending = [root]
+        while pending:
+            for d in pending.pop().definitions.values():
+                if d.kind == 'group' and d.scope not in groups:
+                    groups[d.scope] = GroupSource(before['files'][d.scope], p.root)
+                    pending.append(groups[d.scope].model)
+        if scope not in groups:
+            raise GraphError('Unknown group')
+        groups[scope].reset_ports(side)
+        models = {key: group.model for key, group in groups.items()}
+        models[None] = root
+        changed = {scope}
+        queue = [scope]
+        while queue:
+            child = queue.pop()
+            lost_outputs = not groups[child].output_expressions()
+            for parent, model in models.items():
+                calls = [n for n in model.instances.values() if model.definitions[n.function].scope == child]
+                if not calls:
+                    continue
+                if child == scope and side in ('inputs', 'both'):
+                    for call in calls:
+                        call.bindings.clear()
+                        model.definitions[call.function].inputs = []
+                if lost_outputs:
+                    if parent is None:
+                        for edge in root.edges():
+                            if any(call.id == edge['source'] for call in calls):
+                                root.instances[edge['target']].bindings.pop(edge['input'], None)
+                    else:
+                        group = groups[parent]
+                        had_outputs = bool(group.output_expressions())
+                        group.detach_names({call.variable for call in calls})
+                        if had_outputs and not group.output_expressions():
+                            queue.append(parent)
+                if parent is not None:
+                    changed.add(parent)
+
+        files = before['files'].copy()
+        for key in changed:
+            files[key] = groups[key].render()
+        try:
+            p.restore_graph_snapshot(dict(before, files=files, source=root.render()))
+            p.record_edit(before)
+        except Exception:
+            for key in changed:
+                atomic_text(p.root / key, before['files'][key])
+            p.commit(p.parse(before['source']))
+            raise
+        return {'ok': True}
+
     def edit(self, scope, op, data):
         p = self.p
         p.check_idle()
@@ -329,6 +387,10 @@ class ScopeManager:
             return p.move_edit_history(op)
         before = p.graph_snapshot()
         path, g = self.get(scope)
+        if op == 'reset_ports':
+            if data.get('revision', p.revision) != p.revision:
+                raise GraphError('Group changed. Review the ports and try again.')
+            return self.reset_ports(scope, data['side'], before)
         if op == "fork":
             instance = g.model.instances.get(data.get("id"))
             definition = g.model.definitions.get(instance.function) if instance else None

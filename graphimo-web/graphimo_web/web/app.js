@@ -647,6 +647,29 @@ $('scope-back').onclick = async () => {
     scopes.pop();
     await switchScope();
 };
+function clearSelection() {
+    pending = wirePoint = null;
+    window.getSelection()?.removeAllRanges();
+    select(null);
+}
+
+async function resetGroupPorts(side) {
+    const scope = currentScope();
+    if (!scope || state.busy) return;
+    const revision = state.revision;
+    const label = side === 'both' ? 'inputs and outputs' : side;
+    const confirmed = await ask({
+        title: 'Reset group ' + label + '?',
+        message: 'Remove these ports and their connections from every use of this group. Internal blocks stay in place. Undo restores the connections.',
+        confirmLabel: 'Reset ' + label, danger: true,
+    });
+    if (!confirmed || currentScope() !== scope) return;
+    if (await safeAction('edit/reset_ports', {side, revision})) {
+        clearSelection();
+        toast('Reset group ' + label + ' · Undo to restore');
+    }
+}
+
 async function exposeGroupInputs(id) {
     const node = state.instances.find(item => item.id === id);
     const scope = currentScope();
@@ -945,6 +968,13 @@ function renderNodes() {
             };
             quick.append(open);
         }
+        if (d.kind === 'boundary') {
+            const side = n.id === 'group_inputs' ? 'inputs' : 'outputs';
+            const empty = side === 'inputs' ? !d.outputs.length : state.group.return === 'None';
+            const reset = button('Reset', () => resetGroupPorts(side), state.busy || empty, 'reset-ports');
+            reset.setAttribute('aria-label', 'Reset group ' + side);
+            head.append(reset);
+        }
         if (!['boundary', 'group'].includes(d.kind)) {
             const run = iconButton(el('button', 'node-run'), 'play', 'Run ' + displayName);
             run.title = 'Run ' + displayName;
@@ -1066,6 +1096,14 @@ function renderNodes() {
             body.append(row);
         }
         card.append(body);
+        if (n.id === 'group_outputs' && pending && state.group.return !== 'None') {
+            card.append(button('+ Group output', () => {
+                const port = pending;
+                pending = wirePoint = null;
+                safeAction('edit/connect', {source:port.id, output:port.index, target:n.id, append_output:true, input:'new_output'});
+                renderNodes();
+            }, state.busy, 'add-group-input'));
+        }
         if (n.id === 'group_inputs') {
             const add = button('+ Group input', addGroupInput, state.busy, 'add-group-input');
             card.append(add, el('small','drop-caption','Drop a block here to expose its free inputs'));
@@ -2235,8 +2273,16 @@ canvas.addEventListener('contextmenu', e => {
     $('context-open').hidden = !node || node.definition.kind === 'boundary';
     $('context-open').textContent = node && ['group','meta'].includes(node.definition.kind) ? 'Open block' : 'Edit code';
     $('context-open').onclick = () => openInterior(node);
-    $('context-clear').hidden = !selectedIds.size;
-    $('context-clear').onclick = () => select(null);
+    $('context-clear').hidden = !selectedIds.size && !pending;
+    $('context-clear').onclick = clearSelection;
+    const deletable = state.instances.filter(n => selectedIds.has(n.id) && n.definition.kind !== 'boundary');
+    $('context-delete').hidden = !deletable.length;
+    $('context-delete').disabled = state.busy;
+    $('context-delete').textContent = deletable.length > 1 ? 'Delete ' + deletable.length + ' blocks' : 'Delete block';
+    $('context-delete').onclick = () => deleteBlocks(deletable.map(n => n.id), true);
+    $('context-ports').hidden = !currentScope();
+    $('context-ports').disabled = state.busy || !state.group || (!state.group.inputs.length && state.group.return === 'None');
+    $('context-ports').onclick = () => resetGroupPorts('both');
     $('context-add').hidden = $('context-fit').hidden = Boolean(card || multi);
     $('context-add').onclick = openPalette;
     $('context-fit').onclick = () => fit(!!drawer);
