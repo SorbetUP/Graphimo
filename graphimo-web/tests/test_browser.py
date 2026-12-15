@@ -123,6 +123,17 @@ def test_browser_workflow(tmp_path):
             page.locator('#add-tool').click()
             expect(page.locator('#library')).to_be_hidden()
             page.locator('#node-2a2b3c4d').hover()
+            # Switching drawers within one frame must not cancel the camera fit.
+            fast_switch = page.evaluate("""() => {
+                const zoom = () => parseInt(document.querySelector('#zoom-label').textContent);
+                const before = zoom();
+                document.querySelector('#add-tool').click();
+                document.querySelector('#logs-btn').click();
+                const during = zoom();
+                document.querySelector('#close-term').click();
+                return [before, during, zoom()];
+            }""")
+            assert fast_switch[1] < fast_switch[0] == fast_switch[2], fast_switch
             zoom_before_code = page.locator('#zoom-label').inner_text()
             page.get_by_role('button', name='Open code for normalize', exact=True).click()
             expect(page.locator('#inspector')).to_be_visible()

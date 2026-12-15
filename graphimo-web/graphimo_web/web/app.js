@@ -10,7 +10,7 @@ let scopes = [], resultId = null, customPending = 0;
 let drawer = null, category = 'all', tool = 'select', grid = true, wirePoint = null, artifactExpanded = null;
 let presetCatalog = null, presetCatalogLoading = false, logMode = 'all';
 let artifactItems = [], artifactNext = null, artifactLoaded = false, artifactLoading = false, artifactRequest = 0;
-let viewportKey = null, initialFitPending = false, fitWithDrawer = false, drawerCameraRestore = null, renderedLibraryCategory = null;
+let viewportKey = null, initialFitPending = false, drawerCameraRestore = null, renderedLibraryCategory = null;
 let trackpadUntil = 0;
 const CARD_WIDTH = 260;
 const MIN_ZOOM = .12;
@@ -49,13 +49,9 @@ function showDrawer(name) {
     if (name && !previousDrawer) {
         if (!drawerCameraRestore)
             drawerCameraRestore = { pan: { ...pan }, zoom };
-        fitWithDrawer = true;
         // Keep every card in the drawable canvas area. The saved camera is
         // restored when the drawer closes, so this temporary fit is not saved.
-        requestAnimationFrame(() => {
-            if (drawer === name && drawerCameraRestore)
-                fit(true);
-        });
+        fit(true);
     }
     if (!name && previousDrawer) {
         const restore = drawerCameraRestore;
@@ -64,7 +60,6 @@ function showDrawer(name) {
             zoom = restore.zoom;
             transform();
         }
-        fitWithDrawer = false;
         drawerCameraRestore = null;
     }
 }
@@ -246,7 +241,6 @@ function local(x, y) {
     return { x: (x - pan.x) / zoom, y: (y - pan.y) / zoom };
 }
 function setZoom(next, x = innerWidth / 2, y = innerHeight / 2) {
-    fitWithDrawer = false;
     drawerCameraRestore = null;
     next = Math.min(2, Math.max(MIN_ZOOM, next));
     const p = local(x, y);
@@ -262,7 +256,6 @@ function fit(reserveDrawer = false) {
         pan = { x: 32, y: 64 };
         zoom = 1;
         transform();
-        fitWithDrawer = reserveDrawer && !!drawerCameraRestore;
         if (!reserveDrawer)
             saveViewport();
         return;
@@ -306,7 +299,6 @@ function fit(reserveDrawer = false) {
     // after the nodes have settled so obstacle bounds and routes share one
     // geometry snapshot.
     requestAnimationFrame(drawEdges);
-    fitWithDrawer = reserveDrawer && !!drawerCameraRestore;
     if (!reserveDrawer)
         saveViewport();
 }
@@ -824,7 +816,6 @@ function persistNodeSize(id) {
     const size = nodeSizes[id], at = positions[id];
     if (!size || !at)
         return;
-    fitWithDrawer = false;
     safeAction('layout', { id, x: at.x, y: at.y, width: Math.round(size.width), height: Math.round(size.height) });
 }
 // Arrow keys can outpace the round trip: save once the burst is over, so the
@@ -2157,7 +2148,6 @@ window.addEventListener('pointerup', e => {
             return;
         }
         if (g.moved) {
-            fitWithDrawer = false;
             for (const id of g.ids) {
                 if (grid && positions[id]) {
                     positions[id] = snapPos(positions[id]);
@@ -2199,7 +2189,7 @@ window.addEventListener('pointerup', e => {
         pending = null;
         select(null);
     }
-    if (g.kind === 'pan' && g.moved) { fitWithDrawer = false; drawerCameraRestore = null; saveViewport(); }
+    if (g.kind === 'pan' && g.moved) { drawerCameraRestore = null; saveViewport(); }
 });
 window.addEventListener('pointercancel', () => {
     showDropTarget(null);
@@ -2261,7 +2251,6 @@ minimap?.addEventListener('pointerup', () => {
     if (!minimapDragging) return;
     minimapDragging = false;
     minimapDragOrigin = null;
-    fitWithDrawer = false;
     drawerCameraRestore = null;
     saveViewport();
 });
