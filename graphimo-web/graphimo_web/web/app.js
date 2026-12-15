@@ -1446,7 +1446,7 @@ async function saveBlockCode() {
     const source = editor.value;
     $('code-status').textContent = 'Saving…';
     try {
-        await action('edit/function', { name: n.function, instance_id: n.id, source });
+        await action('edit/function', { name: n.function, instance_id: n.id, source, expected_source: codeSaved });
         if (generation !== codeSaveGeneration) return;
         codeSaved = source;
         $('code-status').textContent = 'Saved';

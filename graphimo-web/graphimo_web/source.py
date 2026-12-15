@@ -274,6 +274,14 @@ class ProjectSource:
         else:
             bindings.pop(port, None)
 
+    def check_function_version(self, data):
+        if 'expected_source' not in data:
+            return
+        definition = self.definitions.get(data['name'])
+        expected = data['expected_source'].removeprefix('# graphimo:node\n').strip()
+        if not definition or definition.source.removeprefix('# graphimo:node\n').strip() != expected:
+            raise GraphError('Block changed since opening the editor. Reconcile your edits first.')
+
     def replace_function(self, name, source):
         """Replace one marked function while preserving surrounding project source."""
         if not isinstance(name, str) or not name.isidentifier():

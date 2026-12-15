@@ -385,6 +385,7 @@ class Project(EditHistory):
                 self.record_edit(before)
                 return {}
             if op == 'function':
+                m.check_function_version(data)
                 name=data.get('name')
                 definition=m.definitions.get(name)
                 if definition and definition.imported:

@@ -115,3 +115,13 @@ def test_previous_result_survives_failure(tmp_path, monkeypatch):
     p.restore(ident, previous["version"])
     assert p.state[ident]["ports"] == previous["ports"]
     p.close()
+
+
+def test_stale_function_save(tmp_path):
+    p = Project(shutil.copy(ROOT / "examples/demo.py", tmp_path))
+    source = "# graphimo:node\n" + p.model.definitions["generate"].source
+    p.edit("function", dict(name="generate", source=source.replace("42", "43")))
+    with pytest.raises(GraphError, match="changed"):
+        p.edit("function", dict(name="generate", expected_source=source,
+                                source=source.replace("42", "44")))
+    p.close()
