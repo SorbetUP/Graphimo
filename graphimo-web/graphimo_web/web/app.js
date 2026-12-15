@@ -1679,7 +1679,7 @@ function showRunState() {
 // its family and its description; the keyboard alone selects and places. Only
 // the types the engine can really create are offered here: a node of the graph,
 // a widget control or a group.
-let addons = [];
+let addons = [], personalBlocks = [];
 const PALETTE_FAMILIES = { function: 'Function', control: 'Control', group: 'Group', metablock: 'MetaBlock' };
 const PALETTE_CONTROLS = {
     Slider: ['w.FloatSlider(value=0.5, min=0, max=1)', 'Float slider 0–1, returns the live value.'],
@@ -1766,6 +1766,14 @@ function paletteEntries() {
     }
     if ($('search').value.trim()) for (const [label, [expression, description]] of Object.entries(PALETTE_CONTROLS)) {
         entries.push({key: 'control:' + label, family:'control', name:label, signature:'', description, place:() => placeControl(label, expression)});
+    }
+    if (!currentScope()) for (const name of personalBlocks) {
+        if (state?.definitions.some(d => d.name === name)) continue;
+        entries.push({key: 'personal:' + name, family: 'function', name: displayFunctionName(name),
+            signature: '', description: 'Personal library', place: async () => {
+                const result = await action('library/add', {name, ...palettePoint()});
+                select(result.id);
+            }});
     }
     for (const addon of addons) {
         if (!addon.palette || !addon.viewer_url) continue;
@@ -2298,6 +2306,13 @@ canvas.addEventListener('contextmenu', e => {
     $('context-open').hidden = !node || node.definition.kind === 'boundary';
     $('context-open').textContent = node && ['group','meta'].includes(node.definition.kind) ? 'Open block' : 'Edit code';
     $('context-open').onclick = () => openInterior(node);
+    $('context-save').hidden = !!currentScope() || node?.definition.kind !== 'node' || node.definition.imported;
+    $('context-save').onclick = async () => {
+        try {
+            personalBlocks = await request('library/save', {name: node.function});
+            toast('Saved to personal library');
+        } catch (error) { toast(error.message, true); }
+    };
     $('context-clear').hidden = !selectedIds.size && !pending;
     $('context-clear').onclick = clearSelection;
     const deletable = state.instances.filter(n => selectedIds.has(n.id) && n.definition.kind !== 'boundary');
@@ -2558,6 +2573,7 @@ try {
     setCategory(category);
     await initialize();
     addons = await request('addons').catch(() => []);
+    personalBlocks = await request('library').catch(() => []);
     await refresh(true);
     let idleTicks = 0;
     setInterval(() => {
