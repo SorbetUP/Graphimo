@@ -464,6 +464,7 @@ class ScopeManager:
             p.record_edit(before)
             return {"id": data["id"], "function": function, "source_path": source_path}
         if op == "function":
+            g.model.check_function_version(data)
             name = data.get("name")
             definition = g.model.definitions.get(name)
             if definition and definition.imported:
