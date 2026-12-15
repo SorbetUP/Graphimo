@@ -92,6 +92,7 @@ window.layerPicker = function (editor, prepare, apply) {
             const wanted = name === 'input' ? 0 : Number(name) + 1;
             const matched = positions.findIndex(p => p.gap === wanted && p.prefix === parts.join('.') ||
                 p.side === 'after' && p.module === name && (!owner || p.owner === owner));
+            if (owner && matched < 0) throw Error('This insertion point changed. Reopen the diagram.');
             if (matched >= 0 || head >= 0) target.value = String(matched >= 0 ? matched : head);
             const rank = item => item.category === 'Saved' ? -1 : favorites.includes(item.name) ? favorites.indexOf(item.name) : 99;
             items = data.layers.map((item,index) => ({...item,index})).sort((a,b) => rank(a)-rank(b));

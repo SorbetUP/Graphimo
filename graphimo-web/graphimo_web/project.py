@@ -490,8 +490,9 @@ class Project:
                         x, y = coords[old]
                         self.layout[new] = {**self.layout.get(old, {}), 'x':x, 'y':y}
                 self.persist('layout.json', self.layout)
-            elif op == 'delete':
-                self.layout.pop(data['id'], None)
+            elif op in ('delete', 'delete_many'):
+                for ident in (data['ids'] if op == 'delete_many' else [data['id']]):
+                    self.layout.pop(ident, None)
                 self.persist('layout.json', self.layout)
             self.record_edit(before)
             return result

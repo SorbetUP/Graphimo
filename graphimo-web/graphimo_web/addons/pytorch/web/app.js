@@ -115,8 +115,22 @@
   const expected = ['Input','Token Embedding','DeltaLayer','Engram','+','DeltaLayer',
     'DeltaLayer','AttentionLayer','ModuleList','Mixer','LM Head','Output'];
   const state = () => drawing || {w:300,h:300,vb:'0 0 300 300',svg:''};
+  const callOwners = new Map();
   window.setArchitecture = (next, source, reference = false) => {
     graph = next;
+    callOwners.clear();
+    if (reference) {
+      // Only offer named module calls present in this verified source.
+      let owner;
+      const root = source.match(/return\s+(\w+)\(\)\s*$/)?.[1];
+      for (const line of source.split('\n')) {
+        const cls = line.match(/^class\s+(\w+)/);
+        if (cls) owner = cls[1];
+        for (const [,field] of line.matchAll(/\bself\.(\w+)\s*\(/g)) {
+          callOwners.set(owner === root ? field : owner+'.'+field, owner);
+        }
+      }
+    }
     detail = '';
     positions.clear();
     view.manualZoom = false;
@@ -415,6 +429,42 @@
     svg.setAttribute('height',h);
   }
 
+  // Compare ports and paths in the same coordinate system. Group transforms,
+  // zoom and the width of side labels must not shift the insertion target.
+  function placeInsertions(svg) {
+    const wires = [...svg.querySelectorAll('g.edge.data path')].map(path => ({
+      path, start: path.getPointAtLength(0).matrixTransform(path.getCTM())
+    }));
+    for (const node of svg.querySelectorAll('g.node[data-module]')) {
+      const name = node.dataset.module;
+      const owner = callOwners.get(name);
+      const face = node.querySelector('.hit, .face');
+      if (!owner || !face) continue;
+      const bounds = face.getBBox();
+      const local = node.getCTM().inverse();
+      const bottom = new DOMPoint(bounds.x + bounds.width/2, bounds.y + bounds.height)
+        .matrixTransform(face.getCTM()).matrixTransform(local);
+      const wire = wires.find(({start}) => {
+        const p = start.matrixTransform(local);
+        return Math.hypot(p.x-bottom.x, p.y-bottom.y) < 3;
+      });
+      if (!wire) continue;
+      const path = wire.path;
+      const anchor = path.getPointAtLength(Math.min(13,path.getTotalLength()/2))
+        .matrixTransform(path.getCTM()).matrixTransform(local);
+      const plus = document.createElementNS(svg.namespaceURI, 'g');
+      plus.setAttribute('class','insert-layer');
+      plus.setAttribute('role','button');
+      plus.setAttribute('tabindex','0');
+      plus.setAttribute('aria-label','Insert after '+name);
+      plus.dataset.insertAfter = name;
+      node.dataset.owner = plus.dataset.owner = owner;
+      plus.setAttribute('transform', 'translate('+anchor.x+' '+anchor.y+')');
+      plus.innerHTML = '<rect x="-16" y="-13" width="32" height="26" fill="transparent"/><circle r="9"/><path d="M-4 0H4M0 -4V4"/>';
+      node.append(plus);
+    }
+  }
+
   function render() {
     const preserve = drawing && view.selected && view.manualZoom;
     const template = useLayout && !detail && graph.nodes[11].name === 'logits';
@@ -463,26 +513,7 @@
         element.querySelector('.bare-side').textContent = node.kind+' '+node.widths.join(' → ');
       }
     }
-    if (template) {
-      // The reference drawing uses named slots instead of live FX ids.
-      for (const node of svg.querySelectorAll('g.node[data-module]')) {
-        const name = node.dataset.module;
-        if (!/^(DeltaLayer[23]?|Engram|AttentionLayer|Mixer|Mixer\.share_linear[12])$/.test(name)) continue;
-        const owner = name.includes('.') ? 'Mixer' : 'Qwen435bA3b';
-        node.dataset.owner = owner;
-        const bounds = node.getBBox();
-        const plus = document.createElementNS(svg.namespaceURI, 'g');
-        plus.setAttribute('class','insert-layer');
-        plus.setAttribute('role','button');
-        plus.setAttribute('tabindex','0');
-        plus.setAttribute('aria-label','Insert after '+name);
-        plus.dataset.insertAfter = name;
-        plus.dataset.owner = owner;
-        plus.setAttribute('transform', 'translate('+(bounds.x+bounds.width-3)+' '+(bounds.y+bounds.height/2)+')');
-        plus.innerHTML = '<circle r="10"/><path d="M-4 0H4M0 -4V4"/>';
-        node.append(plus);
-      }
-    }
+    if (template) placeInsertions(svg);
     const all = q('.expand-all');
     all.hidden = !BLOCKS.length;
     q('.scope-tools').hidden = !useLayout && !BLOCKS.length && q('.outputs').hidden;
