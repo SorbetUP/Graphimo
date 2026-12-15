@@ -3,6 +3,7 @@ import ast
 from pathlib import Path
 
 from ...source import GraphError
+from .presets import PRESETS
 
 REFERENCE = Path(__file__).with_name('qwen.py.txt').read_text()
 
@@ -21,6 +22,7 @@ def build_model():
 
 
 class ByHand:
+    presets = PRESETS
     id = 'byhand.pytorch'
     title = 'PyTorch'
     templates = ['qwen4-35b-a3b', 'sequential']
