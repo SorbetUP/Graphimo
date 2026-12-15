@@ -78,6 +78,8 @@ def test_terminal_and_byhand_reference(tmp_path):
                 expect(page.locator('.xterm-rows')).to_contain_text('975', timeout=10000)
                 page.locator('#close-term').click()
 
+            runs = []
+            page.on('request', lambda req: runs.append(req.url) if req.url.endswith('/api/run') else None)
             page.locator('#add-tool').click()
             expect(page.locator('.library-tabs button')).to_have_count(3)
             page.locator('[data-palette-entry="byhand.pytorch"]').click()
@@ -90,8 +92,6 @@ def test_terminal_and_byhand_reference(tmp_path):
                 background = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()")
                 expect(frame.locator('html')).to_have_css('color-scheme', theme)
                 assert frame.locator('html').evaluate("el => getComputedStyle(el).getPropertyValue('--surface').trim()") == background
-            runs = []
-            page.on('request', lambda req: runs.append(req.url) if req.url.endswith('/api/run') else None)
             frame.locator('[data-id="layers"]').dblclick()
             frame.locator('g.node[data-id="mixer"]').dblclick()
             expect(frame.locator('g.node[data-id="layers-2"]')).to_contain_text(re.compile('DeltaLayer *× 3'))
@@ -118,7 +118,11 @@ def test_terminal_and_byhand_reference(tmp_path):
             meta.hover()
             meta.locator('.node-open').click()
             expect(layer).to_be_visible()
-            expect(frame.locator('.model-message')).to_contain_text('Last build')
+            expect(frame.locator('.model-message')).to_contain_text('Bundled preview')
+            expect(frame.locator('g.group-title[data-id="mixer"]')).to_be_visible()
+            expect(frame.locator('g.node[data-id="layers-2"]')).to_be_visible()
+            frame.locator('g.group-title[data-id="mixer"]').dblclick()
+            frame.locator('g.group-title[data-id="layers"]').dblclick()
             page.wait_for_timeout(800)
             page.unroute('**/api/state', clear_runtime)
             assert not runs
@@ -160,10 +164,16 @@ def test_terminal_and_byhand_reference(tmp_path):
             tiny = 'import torch\ndef build_model():\n    return torch.nn.Sequential(torch.nn.Linear(3, 2), torch.nn.Sigmoid(), torch.nn.ReLU(), torch.nn.GELU())\n'
             source.fill(tiny)
             expect(frame.locator('.curve')).to_have_count(3, timeout=45000)
+            assert len(runs) == 1
+            page.route('**/api/state', clear_runtime)
             page.reload()
             card.hover()
             card.locator('.node-open').click()
             expect(source).to_have_value(tiny)
+            expect(frame.locator('.model-message')).to_contain_text('Last build')
+            page.wait_for_timeout(800)
+            assert len(runs) == 1
+            page.unroute('**/api/state', clear_runtime)
             import importlib.util
             if importlib.util.find_spec('torch'):
                 expect(frame.locator('.model-message')).to_contain_text('8 parameters', timeout=45000)

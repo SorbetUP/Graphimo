@@ -23,7 +23,7 @@
   const CODE = window.BYHAND_CODE;
   const BLOCKS = MODEL.blocks;
   const LADDER = [25, 33, 50, 67, 80, 100, 125, 150, 200];
-  const PAD = 13.8, TOP = 46, BOTTOM = 58;
+  const PAD = 13.8, TOP = PAD, BOTTOM = 50;
 
 
   const params = new URLSearchParams(location.search);
@@ -373,15 +373,17 @@
     const canvas = section._canvas;
     const svg = section._svg;
     const availW = canvas.clientWidth - PAD * 2;
-    const availH = canvas.clientHeight - TOP - BOTTOM;
+    // The bottom toolbar only covers the diagram in narrow layouts.
+    const bottom = canvas.clientWidth < 500 ? BOTTOM : PAD;
+    const availH = canvas.clientHeight - TOP - bottom;
     if (view.scale == null) {
-      view.scale = Math.max(.05, Math.min(1.2, availW / st.w, availH / st.h));
+      view.scale = Math.max(.05, Math.min(2, availW / st.w, availH / st.h));
     }
     const width = st.w * view.scale;
     // Keep the entire SVG in the scrollable area, including after a zoom.
     const inset = Math.max(PAD, (canvas.clientWidth - width) / 2);
     svg.style.width = width + 'px';
-    canvas.style.padding = TOP+'px '+inset+'px '+BOTTOM+'px';
+    canvas.style.padding = TOP+'px '+inset+'px '+bottom+'px';
     section._pct.textContent = Math.round(view.scale * 100) + '%';
   }
 
@@ -487,6 +489,30 @@
     notify();
   }
   window.architecture = {
+    position() {
+      const canvas = q('.canvas');
+      return {...snapshot(), scale:view.manualZoom ? view.scale : null,
+        output:q('.outputs').value, split:parseFloat(q('.part').style.flex),
+        x:canvas.scrollLeft, y:canvas.scrollTop};
+    },
+    restore(saved) {
+      const picker = q('.outputs');
+      if (saved.output && picker.value !== saved.output && [...picker.options].some(o => o.value === saved.output)) {
+        picker.value = saved.output;
+        picker.onchange();
+      }
+      if (saved.split >= .15 && saved.split <= .85) splitTo(saved.split, false);
+      view.open = new Set(saved.open.filter(id => BLOCKS.includes(id)));
+      view.selected = /^[a-z0-9-]+$/i.test(saved.selected || '') ? saved.selected : null;
+      render();
+      if (saved.scale > 0 && saved.scale <= 2) {
+        view.scale = saved.scale;
+        view.manualZoom = true;
+        layout();
+      }
+      q('.canvas').scrollTo(saved.x,saved.y);
+      updateHint();
+    },
     fit, previous: () => navigate(undo, redo), next: () => navigate(redo, undo),
     get canUndo() { return undo.length > 0; },
     get canRedo() { return redo.length > 0; },
@@ -524,10 +550,11 @@
     const diagram = section.querySelector('.bh-diagram').getBoundingClientRect();
     const rect = target.getBoundingClientRect();
     hint.innerHTML = '<kbd>↵ Enter</kbd> to ' + (view.open.has(id) ? 'close' : 'open');
-    if (diagram.right - rect.right < 104) {
+    if (diagram.right - rect.right < 26) {
       hint.setAttribute('hidden', '');
       return;
     }
+    if (diagram.right - rect.right < 104) hint.innerHTML = '<kbd>↵</kbd>';
     hint.removeAttribute('hidden');
     hint.style.left = rect.right - diagram.left + 6 + 'px';
     hint.style.top = rect.top - diagram.top + rect.height / 2 - 9.5 + 'px';
@@ -571,7 +598,7 @@
 
   function bindCodeHover() {
     const editor = q('.bh-code');
-    function clear() { qa('.node.hot').forEach(n => n.classList.remove('hot')); }
+    function clear() { qa('.node.hot,.group-title.hot,.bh-code .hot').forEach(n => n.classList.remove('hot')); }
     editor.addEventListener('pointermove', event => {
       clear();
       const area = q('.model-source');
@@ -580,7 +607,9 @@
       const line = Math.floor((event.clientY-area.getBoundingClientRect().top + area.scrollTop
         - parseFloat(style.paddingTop))/parseFloat(style.lineHeight));
       for (const [id,lines] of Object.entries(backend().map)) {
-        if (lines.includes(line)) q('.node[data-id="'+id+'"]')?.classList.add('hot');
+        if (!lines.includes(line)) continue;
+        q('.bh-code [data-i="'+line+'"]')?.classList.add('hot');
+        qa('.node[data-id="'+id+'"],.group-title[data-id="'+id+'"]').forEach(n => n.classList.add('hot'));
       }
     });
     editor.addEventListener('pointerleave', clear);
@@ -589,7 +618,7 @@
   // ---------- keyboard ----------
 
   document.addEventListener('keydown', e => {
-    if (e.target.matches('input, textarea')) return;
+    if (e.target.matches('input, textarea, select, [role=separator]')) return;
     switch (e.key) {
       case 'Enter':
         if (view.selected && BLOCKS.includes(view.selected)) {

@@ -12,7 +12,8 @@ window.attachModelEditor = (view, save, run, highlight) => {
     message.className = 'model-message';
     message.role = 'status';
     head.remove();
-    pane.append(message);
+    pane.prepend(message);
+    message.classList.add('model-status');
     const code = original.querySelector('.code');
     const pre = code.querySelector('pre');
     code.parentElement.append(editor);
@@ -22,13 +23,61 @@ window.attachModelEditor = (view, save, run, highlight) => {
     const cacheKey = () => 'byhand:projection:v2:' + view.id;
     function cached() {
         try {
-            const entry = JSON.parse(sessionStorage.getItem(cacheKey()));
+            const entry = JSON.parse(localStorage.getItem(cacheKey()));
             if (entry?.revision === view.revision && entry.file === view.file_hash) return entry.port;
         } catch { /* Storage can be disabled. */ }
     }
+    const positionKey = 'byhand:position:' + view.id;
+    let displayed = false;
+    function draw(projection) {
+        message.classList.add('model-status');
+        window.setArchitecture(projection, view.source, view.reference);
+        if (!displayed) {
+            displayed = true;
+            try {
+                const saved = JSON.parse(sessionStorage.getItem(positionKey));
+                if (saved?.file === view.file_hash) {
+                    window.architecture.restore(saved.position);
+                    editor.scrollTo(saved.left, saved.top);
+                }
+            } catch { /* Optional navigation state. */ }
+        }
+    }
+    function rememberPosition() {
+        if (!displayed || dirty() || saving || running) return;
+        try {
+            sessionStorage.setItem(positionKey, JSON.stringify({
+                file:view.file_hash, position:window.architecture.position(),
+                left:editor.scrollLeft, top:editor.scrollTop
+            }));
+        } catch { /* Private browsing may disable storage. */ }
+    }
+    window.addEventListener('pagehide', rememberPosition);
+    async function preview() {
+        if (!view.reference) {
+            message.classList.remove('model-status');
+            message.textContent = 'Run this block on the canvas to inspect its first build.';
+            return;
+        }
+        try {
+            const response = await fetch('data/preview.json');
+            const data = await response.json();
+            const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(view.source));
+            const hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('');
+            if (displayed || dirty() || saving) return;
+            if (hash !== data.sha256) throw Error('Preview does not match model source');
+            draw(data.architecture);
+            message.textContent = 'PyTorch · Bundled preview';
+        } catch (error) {
+            if (!displayed && !dirty()) {
+                message.classList.remove('model-status');
+                message.textContent = error.message;
+            }
+        }
+    }
     function display(port, snapshot) {
         message.textContent = (snapshot ? 'Last build · ' : '') + port.text + ' · ' + (port.devices.join(', ') || 'no parameters');
-        window.setArchitecture(port.architecture, view.source, view.reference);
+        draw(port.architecture);
     }
     function paint() {
         const lines = editor.value.split('\n');
@@ -65,6 +114,7 @@ window.attachModelEditor = (view, save, run, highlight) => {
         timer = setTimeout(submit, delay);
     }
     async function submit() {
+        if (!dirty()) return;
         if (saving || running) { schedule(400); return; }
         saving = true;
         const source = editor.value;
@@ -78,7 +128,7 @@ window.attachModelEditor = (view, save, run, highlight) => {
             previous = null;
             message.textContent = 'Building model…';
             await run();
-        } catch (e) { message.textContent = e.message; }
+        } catch (e) { message.classList.remove('model-status'); message.textContent = e.message; }
         finally { saving = false; }
     }
     editor.oninput = () => {
@@ -106,20 +156,23 @@ window.attachModelEditor = (view, save, run, highlight) => {
                 started = true;
                 const last = !view.legacy && !valid && cached();
                 if (last) display(last, true);
-                else if (view.legacy || (!valid && !['running','error'].includes(runtime?.status))) schedule(300);
+                else if (!valid) preview();
             }
             const key = JSON.stringify([runtime?.status,port?.parameters,port?.type,runtime?.version]);
             if (previous === key || saving || dirty()) return;
             previous = key;
-            if (runtime?.status === 'error') message.textContent = 'Build failed · see Run logs';
+            if (runtime?.status === 'error') {
+                message.classList.remove('model-status');
+                message.textContent = 'Build failed · see Run logs';
+            }
             if (!port?.architecture || runtime.status !== 'valid') {
-                if (busy) message.textContent = 'Building model…';
+                if (runtime?.status === 'running') message.textContent = 'Building model…';
                 return;
             }
             clearTimeout(timer);
             try {
                 const {architecture, devices, text} = port;
-                sessionStorage.setItem(cacheKey(), JSON.stringify({
+                localStorage.setItem(cacheKey(), JSON.stringify({
                     revision:view.revision, file:view.file_hash, port:{architecture,devices,text}
                 }));
             } catch { /* An oversized snapshot must not prevent rendering. */ }
