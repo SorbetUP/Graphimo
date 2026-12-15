@@ -136,6 +136,22 @@ class GroupSource:
         allowed={p.name for p in self.definition.inputs}|{n.variable for n in self.model.instances.values()}
         if any(isinstance(n, ast.Name) and n.id not in allowed for n in ast.walk(e)):
             raise GraphError('Group output must reference an input or a node result')
+    def current_output_names(self):
+        """The names of the values this Group returns, one per value.
+
+        A port edit chooses names explicitly; otherwise the declaration in the
+        file wins, and the generated names are the last resort.
+        """
+        count = len(self.output_expressions())
+        chosen = getattr(self, 'chosen_outputs', None)
+        if chosen:
+            return list(chosen)[:count]
+        try:
+            names = public_output_names(count, self.fn.name, self.suffix)
+        except GraphError:
+            names = public_output_names(count, self.fn.name, None)
+        return list(names)
+
     def declared_outputs(self):
         """The output-name line, kept in step with the return expression.
 
@@ -145,11 +161,7 @@ class GroupSource:
         declaration is rewritten for the new arity, keeping the names it already
         had when they are still valid.
         """
-        count = len(self.output_expressions())
-        try:
-            names = public_output_names(count, self.fn.name, self.suffix)
-        except GraphError:
-            names = public_output_names(count, self.fn.name, None)
+        names = self.current_output_names()
         return f'{GROUP_OUTPUTS_PREFIX}{self.fn.name} {json.dumps(names)}\n' if names else ''
     def render(self):
         self.validate_return()
@@ -187,6 +199,50 @@ class GroupSource:
             self.header = ast.unparse(self.fn).splitlines()[0] + '\n'
         if side in ('outputs', 'both'):
             self.return_expr = 'None'
+
+    def free_output_names(self, definition, node, values, names):
+        """Unique, readable names for the outputs of `node` that are not kept yet."""
+        taken = set(names) | {port.name for port in self.definition.inputs}
+        taken |= {item.variable for item in self.model.instances.values()}
+        for index, port in enumerate(definition.outputs):
+            expression_text = self.model.output_expression(node.id, index)
+            if expression_text in values:
+                continue
+            base = port.name if re.fullmatch(r'[A-Za-z_]\w{0,23}', port.name or '') else 'result'
+            name = base or 'result'
+            suffix = 1
+            while name in taken:
+                suffix += 1
+                name = f'{base}_{suffix}'
+            taken.add(name)
+            yield index, name
+
+    def expose_outputs(self, data):
+        """Keep the free outputs of a block dropped on `Group outputs`.
+
+        Each drop appends ports, so a group can hand out as many values as it
+        needs; an output already kept is skipped instead of duplicated.
+        """
+        m = self.model
+        node = m.instances.get(data.get('id'))
+        if not node:
+            raise GraphError('Choose a block inside this group')
+        definition = m.definitions[node.function]
+        if not definition.outputs:
+            raise GraphError('This block has no outputs to keep')
+        values = self.output_expressions()
+        names = self.current_output_names()
+        kept = []
+        for index, name in self.free_output_names(definition, node, values, names):
+            values.append(m.output_expression(node.id, index))
+            names.append(name)
+            kept.append(name)
+        if not kept:
+            raise GraphError('These outputs are already kept')
+        self.return_expr = values[0] if len(values) == 1 else '(' + ', '.join(values) + ')'
+        self.chosen_outputs = names
+        self.result = {'outputs': kept}
+        return self
 
     def expose_inputs(self, data):
         m = self.model
@@ -234,6 +290,23 @@ class GroupSource:
             return GroupSource(data['source'], self.root)
         if op == 'expose_inputs':
             return self.expose_inputs(data)
+        if op == 'expose_outputs':
+            return self.expose_outputs(data)
+        if op == 'add_output':
+            import keyword
+            name = data['name'].strip()
+            names = self.current_output_names()
+            if (not name.isidentifier() or keyword.iskeyword(name) or name in names
+                    or name in {p.name for p in self.definition.inputs}
+                    or name in {n.variable for n in m.instances.values()}):
+                raise GraphError('Choose a unique Python output name')
+            values = self.output_expressions()
+            values.append('None')
+            names.append(name)
+            self.return_expr = values[0] if len(values) == 1 else '(' + ', '.join(values) + ')'
+            self.chosen_outputs = names
+            self.result = {'outputs': [name]}
+            return self
         if op == 'add_input':
             import keyword
             name = data['name'].strip()
