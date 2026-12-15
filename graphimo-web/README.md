@@ -33,10 +33,14 @@ Pour une installation sans PyTorch : `GRAPHIMO_LIGHT=1 ./launch.command`. Le cod
 
 1. Le triangle calcule les dépendances manquantes, exécute le bloc, puis ses descendants connectés. Les branches bloquées ou désactivées sont ignorées. Utilise **Fit graph** pour recentrer les blocs.
 2. Sélectionne un bloc et ouvre **Code** pour modifier ses fonctions ou ses paramètres, puis relance le graphe. Les snapshots sont accessibles dans l’inspecteur.
-3. **Library → Presets → New group** crée un module Python importable. Le bouton ↗ ouvre le sous-graphe ; connecte les ports aux blocs de frontière et modifie les fonctions ou les groupes imbriqués.
+3. **Library → Blocks → + Group** crée un module Python importable. Le bouton ↗ ouvre le sous-graphe ; connecte les ports aux blocs de frontière et modifie les fonctions ou les groupes imbriqués.
 4. **More actions → Python source** montre les définitions et les appels en Python ordinaire. Les dépendances métier restent nécessaires aux fonctions qui les utilisent.
 
-Un clic droit sur plusieurs blocs sélectionnés propose **Create Group Block** à la racine du projet. Les artefacts sont accessibles dans **More**. Les sorties et erreurs du pipeline apparaissent dans **Terminal**, au-dessus du shell.
+Un clic droit sur plusieurs blocs sélectionnés propose **Create Group Block** à la racine du projet. Les artefacts sont accessibles dans **More**. Le panneau de sortie s’ouvre sur **Logs**. Passe à **Terminal** pour utiliser le shell dans le même panneau.
+
+### Entraîner un classifieur
+
+Dans **Library → Pipelines**, choisis **Logit lab** et ajoute les sept blocs. Lance **logit_data**. Les données synthétiques suivent une loi logistique avec interaction entre les deux variables. Le modèle apprend sur 640 observations et les prédictions utilisent 160 observations réservées au test. Modifie **Epochs** ou **Learning rate** pour comparer les courbes à initialisation constante. Les cercles signalent les erreurs et l’étoile indique le point dont les logits sont affichés.
 
 ### Utiliser un modèle dans le graphe
 
@@ -53,7 +57,7 @@ def infer(model):
 
 **PyTorch · ByHand** ouvre la référence Qwen4-35B-A3B sur le périphérique `meta`, sans poids pour l’inférence. Double-clique sur une couche pour la déplier. La flèche en haut à gauche revient au graphe.
 
-Dans l’éditeur, **+** affiche les modules `torch.nn` disponibles. Choisis le point d’insertion et adapte les arguments aux dimensions de tes tenseurs. Pour les opérations à plusieurs entrées, place le curseur dans le code puis complète les connexions manuellement. Graphimo conserve dans le projet les classes locales dérivées de `nn.Module` et les configurations numériques simples. Vérifie les dépendances externes des classes réutilisées.
+Dans l’éditeur, **+** affiche les modules `torch.nn` disponibles. Dans un Sequential explicite, survole une liaison et clique sur **+** pour ajouter une couche à cet endroit. Tu peux aussi sélectionner une couche puis utiliser le **+** de la barre d’outils. Pour les appels à `self.couche(...)`, choisis avant le premier argument ou après la sortie. Vérifie les dimensions proposées avant de valider. Pour les opérations à plusieurs entrées, place le curseur dans le code puis complète les connexions manuellement. Graphimo conserve dans le projet les classes locales dérivées de `nn.Module` et les configurations numériques simples. Vérifie les dépendances externes des classes réutilisées.
 
 Après une seconde sans saisie, Graphimo enregistre la source Python valide et reconstruit uniquement le modèle. La fonction `build_model()` doit renvoyer un `torch.nn.Module`. Le diagramme utilise `torch.fx` ou, si le traçage échoue, la hiérarchie des modules dans la limite de 500 éléments. Le lancement manuel propage ensuite les résultats dans le pipeline.
 

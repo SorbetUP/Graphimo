@@ -529,3 +529,9 @@ body {
 .layer-list button[aria-pressed=true] { color:var(--primary); background:var(--primary-soft); }
 .layer-picker button[type=submit] { background:var(--ink); color:var(--surface); justify-content:center; font-weight:600; }
 .layer-picker button:disabled { opacity:.5; }
+
+.insert-layer { cursor:pointer; opacity:0; }
+.insert-layer circle { fill:var(--surface); stroke:var(--primary); }
+.insert-layer path { stroke:var(--primary); stroke-width:1.6; }
+.insert-layer:hover, .insert-layer:focus, .node:hover + .insert-layer, .node.lit + .insert-layer { opacity:1; }
+@media (hover:none) { .insert-layer { opacity:1; } }

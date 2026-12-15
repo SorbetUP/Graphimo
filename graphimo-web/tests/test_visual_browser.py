@@ -384,12 +384,14 @@ def test_visual_browser(tmp_path):
             page.locator('[data-category="controls"]').click()
             page.locator('[data-category="presets"]').click()
             expect(page.locator('#components')).to_have_js_property('scrollTop', 0)
-            expect(page.locator('#components')).to_contain_text('Reusable groups and ready-to-run example pipelines.')
+            expect(page.locator('#new-group')).to_be_hidden()
+            page.locator('.preset-card summary').first.click()
+            expect(page.locator('.preset-install').first).to_be_visible()
             preset_bounds = page.locator('#components').evaluate("""el => {
                 el.scrollTop = el.scrollHeight;
                 const last = el.lastElementChild.getBoundingClientRect();
-                const footer = document.querySelector('#new-group').getBoundingClientRect();
-                return {lastBottom: last.bottom, footerTop: footer.top};
+                const footer = el.getBoundingClientRect();
+                return {lastBottom: last.bottom, footerTop: footer.bottom};
             }""")
             assert preset_bounds['lastBottom'] <= preset_bounds['footerTop'] + 1, preset_bounds
             screenshot_dir = os.environ.get('GRAPHIMO_VISUAL_SCREENSHOTS')

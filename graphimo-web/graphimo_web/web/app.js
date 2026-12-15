@@ -42,12 +42,7 @@ function showDrawer(name) {
     // The dock's Add block button owns the library drawer, so it says whether
     // that drawer is open.
     $('add-tool').setAttribute('aria-expanded', String(name === 'library'));
-    if (name === 'terminal') {
-        renderLogs();
-        openTerminal();
-        $('log-text').scrollTop = $('log-text').scrollHeight;
-    }
-
+    if (name === 'terminal') showOutput('logs');
     $('logs-btn').setAttribute('aria-expanded', String(name === 'terminal'));
     // Every right drawer has the same width: switching between them keeps the
     // camera still, and only entering or leaving one refits the cards.
@@ -90,8 +85,9 @@ function setCategory(value) {
     document.querySelectorAll('[data-category]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.category === value)));
     $('palette').classList.toggle('hidden', value !== 'all');
     $('components').classList.toggle('hidden', value === 'all');
-    $('new-function').classList.toggle('hidden', value !== 'all');
-    $('new-group').classList.toggle('hidden', value !== 'presets');
+    $('new-function').parentElement.classList.toggle('hidden', value !== 'all');
+    if (value === 'presets') $('search').placeholder = 'Search pipelines…';
+    $('search').setAttribute('aria-label', $('search').placeholder.replace('…',''));
     renderLibrary();
 }
 
@@ -1476,47 +1472,43 @@ function renderLibrary() {
     }
     if (category === 'presets') {
         ensurePresetCatalog();
-        list.append(el('p', 'hint', 'Reusable groups and ready-to-run example pipelines.'));
         for (const preset of presetCatalog || []) {
-            if (!(preset.name + ' ' + preset.description + ' ' + preset.requirements).toLowerCase().includes(q)) continue;
-            const card = el('div', 'preset-card');
-            card.append(el('strong', '', preset.name), el('small', 'preset-description', preset.description), el('small', 'preset-requirements', preset.requirements));
-            const add = button('Insert pipeline', async () => {
+            const stages = preset.stages || [];
+            const steps = stages.flat();
+            if (![preset.name, preset.description, preset.requirements, ...steps].join(' ').toLowerCase().includes(q)) continue;
+            const card = el('details', 'preset-card');
+            const title = el('summary');
+            title.append(el('strong', '', preset.name), el('small', 'preset-requirements', preset.requirements));
+            card.append(title, el('p', 'preset-description', preset.description));
+            if (steps.length) {
+                const flow = el('ol', 'pipeline-steps');
+                for (const stage of stages) {
+                    const row = el('li');
+                    for (const name of stage) row.append(el('span', '', name.replaceAll('_', ' ')));
+                    flow.append(row);
+                }
+                card.append(flow);
+            }
+            const add = button(steps.length ? 'Add ' + steps.length + ' blocks' : 'Add pipeline', async () => {
                 add.disabled = true;
                 try {
-                    const result = await request('presets/install', { id: preset.id });
+                    const bottom = Math.max(0, ...state.instances.map(n =>
+                        positions[n.id].y + Math.max(200, $('node-' + n.id)?.offsetHeight || 0)));
+                    const result = await request('presets/install', {id:preset.id, top:bottom + 100});
                     await refresh(true);
                     showDrawer(null);
                     if (result.ids?.[0]) select(result.ids[0]);
-                    toast(`${preset.name} added to the canvas`);
+                    requestAnimationFrame(() => { fit(false); saveViewport(); });
+                    toast(preset.name + ' added');
                 } catch (e) { toast(e.message, true); }
                 finally { add.disabled = false; }
             }, state?.busy || !!currentScope(), 'preset-install');
-            if (currentScope()) add.title = 'Example pipelines can be inserted from the project root.';
             add.prepend(icon('plus'));
             card.append(add);
             list.append(card);
         }
-        if (presetCatalogLoading && !presetCatalog?.length) list.append(el('p', 'hint', 'Loading presets…'));
-        for (const d of state?.definitions || []) {
-            if (d.kind !== 'group' || !d.name.toLowerCase().includes(q)) continue;
-            const b = el('button', 'component');
-            b.append(icon(roleIcon(visualKind(d))), el('span', '', d.name), icon('plus', 'component-add'));
-            b.setAttribute('aria-label', `Add ${d.name}`);
-            b.title = d.diagnostic || d.source;
-            b.disabled = state.busy;
-            b.addEventListener('click', async () => {
-                const p = local((innerWidth - (drawer ? $(drawer).offsetWidth : 0)) / 2, innerHeight / 2);
-                showDrawer(null);
-                try {
-                    const r = await action('edit/add', { function: d.name, x: p.x, y: p.y });
-                    select(r.id);
-                }
-                catch {
-                }
-            });
-            list.append(b);
-        }
+        if (!list.children.length) list.append(el('p','hint', presetCatalog ? 'No matching pipeline' : 'Loading pipelines…'));
+        if (currentScope()) list.prepend(el('p','hint','Return to the main canvas to add a pipeline.'));
         return;
     }
     if (category === 'controls') {
@@ -2195,7 +2187,7 @@ $('theme-toggle').onclick = () => {
 for (const [id, glyph, label] of [
     ['select-tool','select','Select (V)'], ['pan-tool','hand','Pan (H)'], ['add-tool','plus','Add block (B)'],
     ['refresh-library','reload','Refresh library'], ['more-btn','more','More actions'],
-    ['logs-btn','terminal','Terminal'],
+    ['logs-btn','terminal','Logs and terminal'],
     ['stop','stop','Interrupt kernel'], ['collapse-library','close','Close library'], ['close-inspector','close','Close code'], ['code-run','play','Run block'],
     ['close-source','close','Close code'], ['close-settings','close','Close settings'],
     ['result-close','close','Close output']
@@ -2209,12 +2201,26 @@ for (const [id, glyph] of Object.entries({
 $('stop').onclick = () => safeAction('interrupt', {});
 $('reload').onclick = () => safeAction('reload', {});
  $('fit-menu').onclick = () => { showMenu(false); fit(!!drawer); };
+function showOutput(view) {
+    const shell = view === 'terminal';
+    $('show-terminal').setAttribute('aria-pressed', String(shell));
+    $('show-logs').setAttribute('aria-pressed', String(!shell));
+    $('shell-body').classList.toggle('hidden', !shell);
+    $('logs').classList.toggle('hidden', shell);
+    if (shell) openTerminal();
+    else {
+        renderLogs();
+        $('log-text').scrollTop = $('log-text').scrollHeight;
+    }
+}
+$('show-logs').onclick = () => showOutput('logs');
+$('show-terminal').onclick = () => showOutput('terminal');
 $('logs-btn').onclick = () => showDrawer(drawer === 'terminal' ? null : 'terminal');
 $('close-term').onclick = () => showDrawer(null);
 $('restart-term').onclick = async () => {
     if (await ask({title:'Restart shell?', message:'This ends the current terminal session.', confirmLabel:'Restart'})) {
         endTerminal();
-        if (drawer === 'terminal') openTerminal();
+        if (drawer === 'terminal' && !$('shell-body').classList.contains('hidden')) openTerminal();
     }
 };
 $('artifacts-action').onclick = () => { $('search').value = ''; setCategory('artifacts'); openLibrary(); };

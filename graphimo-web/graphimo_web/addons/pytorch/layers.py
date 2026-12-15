@@ -86,21 +86,61 @@ def learn(source, library, reference):
         library[name+'('+args+')'] = dict(name=name, category='Saved', args=args)
 
 
+def sequence(node):
+    return (isinstance(node, ast.Call) and ast.unparse(node.func) in ('nn.Sequential','torch.nn.Sequential')
+            and not node.keywords and all(isinstance(arg, ast.Call) for arg in node.args)
+            and not any(ast.unparse(arg.func).endswith('OrderedDict') for arg in node.args))
+
+
+def linear_dimension(arg, name, pos):
+    value = next((kw.value for kw in arg.keywords if kw.arg == name), None)
+    if value is None and len(arg.args) > pos:
+        value = arg.args[pos]
+    return value.value if isinstance(value, ast.Constant) and type(value.value) is int else None
+
+
 def targets(tree):
     for owner in tree.body:
         if isinstance(owner, ast.FunctionDef) and owner.name == 'build_model':
             for n in ast.walk(owner):
                 if isinstance(n, ast.Return) and n.value:
-                    yield 'Model output', n.value, None
+                    yield 'Model output', n.value, None, {}
+    owners = {id(child): parent for parent in ast.walk(tree) for child in ast.iter_child_nodes(parent)}
+    for seq in filter(sequence, ast.walk(tree)):
+        parent = owners[id(seq)]
+        field = ast.unparse(parent.targets[0]) if isinstance(parent, ast.Assign) else ''
+        if isinstance(parent, ast.Assign) and isinstance(parent.targets[0], ast.Name):
+            field = ''
+        names = [ast.unparse(arg.func).split('.')[-1] for arg in seq.args]
+        width = None
+        for index in range(len(names)+1):
+            if not names:
+                break
+            before = names[index-1] if index else 'Input'
+            after = names[index] if index < len(names) else 'Output'
+            if after == 'Linear':
+                width = linear_dimension(seq.args[index], 'in_features', 0)
+            prefix = field.removeprefix('self.')
+            label = f'{prefix or "Sequential"} L{seq.lineno} · {index} · {before} → {after}'
+            yield label, seq, None, dict(gap=index, prefix=prefix, width=width, line=seq.lineno)
+            if after == 'Linear':
+                width = linear_dimension(seq.args[index], 'out_features', 1)
+            elif after not in ('ReLU','GELU','Sigmoid','SiLU','Dropout','Tanh','LayerNorm','Identity'):
+                width = None
     for cls in module_classes(tree).values():
         methods = {m.name:m for m in cls.body if isinstance(m, ast.FunctionDef)}
         if not {'__init__','forward'} <= methods.keys():
             continue
         for n in ast.walk(methods['forward']):
             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and ast.unparse(n.func.value) == 'self':
-                yield f'{cls.name} · after {n.func.attr} · L{n.lineno}', n, methods['__init__']
+                for side in ('after', 'before'):
+                    if side == 'before' and (not n.args or isinstance(n.args[0], ast.Starred)):
+                        continue
+                    point = n if side == 'after' else n.args[0]
+                    yield (f'{cls.name} · {side} {n.func.attr} · L{n.lineno}', point, methods['__init__'],
+                           dict(module=n.func.attr, side=side, owner=cls.name))
             elif isinstance(n, ast.BinOp) and isinstance(n.op, ast.MatMult) and ast.unparse(n.right) == 'self.lmhead.T':
-                yield f'{cls.name} · before LM Head', n.left, methods['__init__']
+                yield f'{cls.name} · before LM Head', n.left, methods['__init__'], dict(width=2048)
 
 
 def prepare(source, data, saved):
@@ -109,7 +149,7 @@ def prepare(source, data, saved):
     layers = [*saved.values(), *catalog()]
     if 'layer' not in data:
         return dict(layers=[{k:v for k,v in entry.items() if k != 'code'} for entry in layers],
-                    targets=[name for name, *_ in places])
+                    targets=[name for name, *_ in places], positions=[place[3] for place in places])
     index, target = data['layer'], data['target']
     if not (0 <= index < len(layers) and 0 <= target < len(places)):
         raise ValueError('Select a layer and an insertion point')
@@ -123,7 +163,7 @@ def prepare(source, data, saved):
     parsed = ast.parse(expression, mode='eval').body
     if not isinstance(parsed, ast.Call) or ast.unparse(parsed.func) != constructor:
         raise ValueError('Enter constructor arguments only')
-    label, node, init = places[target]
+    label, node, init, position = places[target]
     lines = source.encode().splitlines(keepends=True)
     def offset(line, col):
         return sum(map(len, lines[:line-1])) + col
@@ -149,7 +189,12 @@ def prepare(source, data, saved):
         pos = offset(init.end_lineno+1, 0)
         edits.append((pos,pos,' '*init.body[-1].col_offset + f'self.{field} = {expression}\n'))
         replacement = f'self.{field}({original})'
-    elif isinstance(node, ast.Call) and ast.unparse(node.func) in ('nn.Sequential','torch.nn.Sequential') and not node.keywords and not any(isinstance(v, ast.Starred) for v in node.args):
+    elif 'gap' in position and position['gap'] < len(node.args):
+        right = node.args[position['gap']]
+        start = end = bounds(right)[0]
+        separator = ',\n' + ' '*right.col_offset if right.lineno > node.lineno else ', '
+        replacement = expression + separator
+    elif sequence(node):
         if node.args:
             start = end = bounds(node.args[-1])[1]
             last = node.args[-1]
