@@ -168,6 +168,26 @@ class GroupSource:
         ast.parse(out)
         return out
 
+    def detach_names(self, names):
+        """Remove references to vanished inputs or child results, keeping sibling slots."""
+        def uses_name(value):
+            return any(isinstance(n, ast.Name) and n.id in names for n in ast.walk(expression(value)))
+
+        for node in self.model.instances.values():
+            node.bindings = {key: value for key, value in node.bindings.items() if not uses_name(value)}
+        values = ['None' if uses_name(v) else v for v in self.output_expressions()]
+        if values:
+            self.return_expr = values[0] if len(values) == 1 else '(' + ', '.join(values) + ')'
+
+    def reset_ports(self, side):
+        if side in ('inputs', 'both'):
+            self.detach_names({port.name for port in self.definition.inputs})
+            self.fn.args = ast.arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[],
+                                         defaults=[], vararg=None, kwarg=None)
+            self.header = ast.unparse(self.fn).splitlines()[0] + '\n'
+        if side in ('outputs', 'both'):
+            self.return_expr = 'None'
+
     def expose_inputs(self, data):
         m = self.model
         node = m.instances.get(data.get('id'))
@@ -251,6 +271,10 @@ class GroupSource:
                 expr = m.output_expression(source, index)
             if target == GROUP_OUT:
                 values = self.output_expressions()
+                if data.get('append_output'):
+                    values.append(expr)
+                    self.return_expr = expr if len(values) == 1 else '(' + ', '.join(values) + ')'
+                    return self
                 if not values:
                     if port != 'new_output':
                         raise GraphError('This Group returns nothing yet: connect to the new output port')

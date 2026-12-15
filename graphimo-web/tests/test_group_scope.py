@@ -190,3 +190,36 @@ def test_reconnect_last_group_output(project):
     assert bounds(scopes.view(scope))[GROUP_OUT]['definition']['inputs'][0]['name'] == 'new_output'
     scopes.edit(scope, 'connect', dict(edge, input='new_output'))
     assert edge in scopes.view(scope)['edges']
+
+
+@pytest.mark.parametrize('side', ['inputs', 'outputs', 'both'])
+def test_reset_group_ports_and_undo(project, side):
+    scopes = ScopeManager(project)
+    created = scopes.create_from_selection('pair', ['2a2b3c4d','3a2b3c4d'])
+    scope = created['scope']
+    before = project.graph_snapshot()
+    scopes.edit(scope, 'reset_ports', {'side':side})
+    edges = scopes.view(scope)['edges']
+    assert bool([e for e in edges if e['source']==GROUP_IN]) == (side=='outputs')
+    assert bool([e for e in edges if e['target']==GROUP_OUT]) == (side=='inputs')
+    assert any(e['source']=='2a2b3c4d' and e['target']=='3a2b3c4d' for e in edges)
+    assert bool(project.model.instances[created['instance']].bindings) == (side=='outputs')
+    assert bool(project.model.instances['4a2b3c4d'].bindings) == (side=='inputs')
+    scopes.edit(scope,'undo',{})
+    assert project.graph_snapshot() == before
+
+
+def test_reset_nested_ports_and_restore_ancestor_links(project):
+    scopes = ScopeManager(project)
+    outer = scopes.create('outer')
+    inner = scopes.create('inner', outer['scope'])
+    node = next(n for n in scopes.view(outer['scope'])['instances'] if n['id'] == inner['instance'])
+    scopes.edit(outer['scope'], 'binding', dict(id=node['id'], input='value', expression='value'))
+    scopes.edit(outer['scope'], 'return', dict(expression=node['variable']))
+    project.edit('connect', dict(source=outer['instance'], target='4a2b3c4d', input='data'))
+    before = project.graph_snapshot()
+    scopes.edit(inner['scope'], 'reset_ports', {'side':'both'})
+    assert scopes.view(outer['scope'])['group']['return'] == 'None'
+    assert not project.model.instances['4a2b3c4d'].bindings
+    project.move_edit_history('undo')
+    assert project.graph_snapshot() == before
