@@ -295,3 +295,23 @@ def test_logit_lab_reruns_only_its_training_branch(project):
     assert project.state[unrelated]["status"] != "valid"
     assert project.edit("undo", {})["ok"]
     assert not set(result["ids"]).intersection(project.model.instances)
+
+
+def test_two_canvas_writers_and_model_save(project):
+    with TestClient(create_app(project, token='test')) as client:
+        client.headers.update({'X-Graphimo-Token':'test'})
+        view = client.get('/api/canvas').json()
+        base = dict(session=view['session'], revision=view['graph']['revision'])
+        def apply(actor, action, **payload):
+            return client.post('/api/canvas', json=dict(base, actor=actor, action=action, payload=payload))
+        made = apply('builder', 'meta/create', dialect='byhand.pytorch', name='Net',
+                     options={'template':'sequential'}).json()
+        assert apply('trainer', 'group/create', name='Conflict').status_code == 409
+        base['revision'] = made['revision']
+        model = client.post('/api/meta/view', json=made['result']).json()
+        source = model['source'].replace('nn.GELU()', 'nn.ReLU()')
+        saved = apply('trainer', 'meta/edit/save_model', id=model['id'], revision=model['revision'],
+                      file_hash=model['file_hash'], source=source)
+        assert saved.json()['result']['source'] == source
+        assert 'trainer' in project.logs[-1]['text']
+        assert apply('builder', 'edit/delete', id=made['result']['instance']).status_code == 409

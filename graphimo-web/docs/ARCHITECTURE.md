@@ -73,3 +73,62 @@ Actions are sequential and individually validated; a script is not an atomic mul
 - Les modules Python générés dans `graphimo_models/` sont publiables avec le script principal. Les sidecars d'extensions existants restent conservés ; un dialecte absent ne peut pas être édité.
 
 Le contrôle des dépendances entre modules importés et les mutations en place demeure conservateur. Un changement de groupe ou de modèle recharge le noyau. Les sous-blocs ne sont pas encore des unités de snapshot autonomes. Les limites décrites dans le README sont les limites normatives de cette RC.
+
+## Agents on one local canvas
+
+Use one `Canvas` per trusted agent. Run Graphimo against a disposable project for
+experiments. An agent has the same local code execution privileges as the editor.
+The actor label is for the event log and does not authenticate the agent.
+
+```python
+from graphimo_web.client import Canvas
+
+builder = Canvas("architecture", port=8770)
+created = builder.apply("meta/create", dialect="byhand.pytorch", name="Classifier",
+                        options={"template": "sequential"}, x=450, y=180)
+trainer = Canvas("experiment", port=8770)
+model = trainer.model(created["id"])
+trainer.save_model(model, model["source"].replace("nn.GELU()", "nn.ReLU()"))
+trainer.apply("run", id=created["instance"])
+result = trainer.wait()
+```
+
+`read()` returns the graph, installed addons and server session. It updates the
+client revision. Each successful action updates that revision too. On HTTP 409,
+read again and check the new connections and source before applying a revised
+action. A sequence of edits is not a transaction. Reload a model with `model(id)`
+before merging a conflicting source edit. Use `group(scope)` to read nested nodes
+and supply `scope` to `edit/add`, `edit/connect` or `edit/expose_inputs`.
+Agent writes go through the existing graph and extension managers. Addons
+register through the `graphimo_web.metablocks` entry point or bundled manifest.
+An addon provides its templates, projection and Python materialization. Model
+source editing requires a source validator. The canvas client has no torch dependency.
+
+## Qwen connection checks
+
+The reference overview has 13 directed connections. A button on a branch
+wraps only the consumer operand. The following table records the checks for
+the unmodified bundled model. Modified Python models use the live FX renderer.
+
+| Source | Destination | Picker opens on this connection | Identity in FX graph |
+| --- | --- | --- | --- |
+| ids | embedding | yes | yes |
+| ids | Engram | yes | yes |
+| embedding | DeltaLayer | yes | yes |
+| DeltaLayer | Engram | yes | yes |
+| DeltaLayer | add | yes | yes |
+| Engram | add | yes | yes |
+| add | DeltaLayer2 | yes | yes |
+| DeltaLayer2 | DeltaLayer3 | yes | yes |
+| DeltaLayer3 | AttentionLayer | yes | yes |
+| AttentionLayer | Groups | yes | yes |
+| Groups | Mixer | yes | yes |
+| Mixer | matmul | yes | yes |
+| matmul | logits | yes | yes |
+
+Reproduce with `python -m pytest -q tests/test_architecture_browser.py tests/test_byhand_model.py`.
+Chromium checks hit positions in all 128 outer layouts and clicks each connection
+in the collapsed overview. PyTorch builds 13 independent models on the meta
+device and traces each modified graph. This checks topology, not trained weights
+or numeric inference. Token IDs must stay integral. The default Identity on the
+vocabulary output avoids allocating a large square projection.

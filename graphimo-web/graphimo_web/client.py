@@ -38,3 +38,40 @@ class GraphimoClient:
         return self._request('restore', {'id': ident, 'version': version})
     def interrupt(self):
         return self._request('interrupt', {})
+
+
+class Canvas:
+    """Versioned edits for trusted agents sharing a local Graphimo session."""
+
+    def __init__(self, actor, port=8770):
+        self.actor = actor
+        self._client = GraphimoClient(f'http://127.0.0.1:{int(port)}')
+        self.read()
+
+    def wait(self, timeout=600):
+        return self._client.wait(timeout)
+
+    def read(self):
+        snapshot = self._client._request('canvas')
+        self.session = snapshot['session']
+        self.revision = snapshot['graph']['revision']
+        return snapshot
+
+    def apply(self, action, **payload):
+        """HTTP 409 means another writer committed first. Never retry blindly."""
+        reply = self._client._request('canvas', {
+            'actor': self.actor, 'session': self.session, 'revision': self.revision,
+            'action': action, 'payload': payload,
+        })
+        self.revision = reply['revision']
+        return reply['result']
+
+    def model(self, ident):
+        return self._client._request('meta/view', {'id': ident})
+
+    def group(self, scope):
+        return self._client._request('group/view', {'scope': scope})
+
+    def save_model(self, view, source):
+        return self.apply('meta/edit/save_model', id=view['id'], revision=view['revision'],
+                          file_hash=view['file_hash'], source=source)
