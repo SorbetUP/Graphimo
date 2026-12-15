@@ -534,7 +534,16 @@ class Project:
                 changed['caption']=iteration.caption(changed)
                 changed['tooltip']=iteration.tooltip(changed)
                 s['iteration']=changed
-                instances.append({**asdict(n), 'definition': asdict(d), 'runtime': s, 'position': self.layout.get(i), 'history': [{k: v for k, v in h.items() if k not in ('artifact', 'output_artifact')} for h in self.history.get(i, [])[-20:]]})
+                history = []
+                for record in self.history.get(i, [])[-20:]:
+                    summary = {k:v for k,v in record.items() if k not in ('artifact','output_artifact')}
+                    # Full projections remain in the snapshot and the live port.
+                    if 'ports' in record:
+                        summary['ports'] = [{k:v for k,v in port.items() if k != 'architecture'}
+                                            for port in record['ports']]
+                    history.append(summary)
+                instances.append({**asdict(n), 'definition': asdict(d), 'runtime': s,
+                                  'position': self.layout.get(i), 'history': history})
             return {'name': self.path.name, 'viewport_id': self.viewport_id, 'source': self.model.source, 'definitions': [asdict(d) for d in self.model.definitions.values()], 'instances': instances, 'edges': self.model.edges(), 'busy': self.busy, 'phase': self.phase, 'queued': list(self.queued), 'notice': self.notice, 'logs': self.logs[-300:], 'revision': self.revision, 'widgets': self.widgets.snapshot(), 'can_undo': bool(self.edit_undo), 'can_redo': bool(self.edit_redo)}
     def log(self, ident, text, *, run_id=None, kind='output'):
         with self.lock:
@@ -548,16 +557,18 @@ class Project:
             self.kernel.load(self.model.preamble, self.path)
             self.loaded_hash=digest
             self.push_controls()
-    def plan(self, target=None, force=False):
+    def plan(self, target=None, force=False, cascade=True):
         """The blocks a run will attempt, in execution order, before it starts."""
         m=self.model
         deps=m.deps()
         blocked=m.blocked()
+        requested=set()
         if target:
             if target in blocked:
                 raise GraphError(blocked[target])
-            selected={target}
-            frontier=[target]
+            requested=(m.descendants({target}) if cascade else {target}) - set(blocked)
+            selected=requested.copy()
+            frontier=list(selected)
             while frontier:
                 for p in deps[frontier.pop()]:
                     if p not in selected and (force or self.state[p]['status'] != 'valid'):
@@ -566,14 +577,14 @@ class Project:
         else:
             selected=set(m.instances)
         return [i for i in m.order() if i in selected and i not in blocked
-                and (force or i == target or self.state[i]['status'] != 'valid')]
-    def run(self, target=None, force=False, parallel=False):
+                and (force or i in requested or self.state[i]['status'] != 'valid')]
+    def run(self, target=None, force=False, parallel=False, cascade=True):
         with self.lock:
             self.check_idle()
             self.check_disk()
             if target and target not in self.model.instances:
                 raise GraphError('Unknown node')
-            self.queued=self.plan(target, force)
+            self.queued=self.plan(target, force, cascade)
             self.phase='starting the Python kernel' if not self.kernel.client else 'running'
             self.busy=True
             self.cancelled=False
@@ -617,7 +628,7 @@ class Project:
             with self.lock:
                 if self.cancelled:
                     self.log('system', 'Run interrupted', run_id=run_id, kind='run_end')
-                elif run_error:
+                elif run_error or any(self.state[i]['status'] == 'error' for i in self.queued):
                     self.log('system', 'Run failed', run_id=run_id, kind='run_end')
                 else:
                     self.log('system', 'Run completed', run_id=run_id, kind='run_end')

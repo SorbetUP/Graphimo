@@ -7,7 +7,9 @@ def architecture(model, *, scope_only=False):
     from torch import nn
 
     activations = (nn.Sigmoid, nn.ReLU, nn.GELU, nn.Tanh, nn.SiLU, nn.LeakyReLU,
-                   nn.Softplus, nn.ELU, nn.Hardswish, nn.Mish, nn.ReLU6)
+                   nn.Softplus, nn.ELU, nn.Hardswish, nn.Mish, nn.ReLU6, nn.CELU,
+                   nn.SELU, nn.Softsign, nn.Hardsigmoid, nn.Hardtanh, nn.LogSigmoid,
+                   nn.Softshrink, nn.Hardshrink, nn.Tanhshrink, nn.Threshold)
     curves = {}
     def describe(layer):
         item = {'kind': type(layer).__name__}

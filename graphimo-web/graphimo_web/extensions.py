@@ -110,11 +110,26 @@ class ExtensionManager:
             r['state']['source'] = source
             try:
                 self.materialize(r)
-                p.reload()
+                owners = {i for i, node in p.model.instances.items() if node.function == r['function']}
+                if owners and not any(d.kind == 'group' for d in p.model.definitions.values()):
+                    # Keep unrelated live values and the running Python process.
+                    import importlib.util
+                    Path(importlib.util.cache_from_source(str(path))).unlink(missing_ok=True)
+                    p.kernel.changed_modules.add("graphimo_models." + path.stem)
+                    p.loaded_hash = None
+                    p.invalidate(p.model.descendants(owners))
+                    p.revision += 1
+                else:
+                    p.reload()
             except Exception:
                 atomic_text(path, original)
                 self.save(previous)
                 raise
+            if hasattr(plugin, 'learn'):
+                key = plugin.id + '.library.json'
+                library = p.read_json(key, {})
+                plugin.learn(source, library)
+                p.persist(key, library)
             return self.view(ident)
         if action == 'apply' and not hasattr(plugin, 'apply'):
             raise GraphError('This architecture is read-only')

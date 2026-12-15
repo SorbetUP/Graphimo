@@ -51,6 +51,7 @@ class Kernel:
         self.manager=None
         self.client=None
         self.unsolicited=None
+        self.changed_modules=set()
     def start(self):
         if self.client:
             return
@@ -206,7 +207,9 @@ class Kernel:
                 callback(event_from(msg))
     def load(self, source, filename):
         # Do not expose internal kernel machinery to the source namespace.
-        self.execute(f'__g_ns = {{"__name__": "__graphimo_project__", "__file__": {str(filename)!r}}}\nexec(compile({source!r}, {str(filename)!r}, "exec"), __g_ns)\nfrom graphimo_web.kernel_support import instrument_groups as __g_instrument\n__g_instrument(__g_ns, {str(self.cwd)!r})')
+        imports = ''.join(f'__import__("sys").modules.pop({name!r}, None)\n' for name in self.changed_modules)
+        self.execute(imports + f'__g_ns = {{"__name__": "__graphimo_project__", "__file__": {str(filename)!r}}}\nexec(compile({source!r}, {str(filename)!r}, "exec"), __g_ns)\nfrom graphimo_web.kernel_support import instrument_groups as __g_instrument\n__g_instrument(__g_ns, {str(self.cwd)!r})')
+        self.changed_modules.clear()
     def interrupt(self):
         if self.manager and self.manager.is_alive():
             self.manager.interrupt_kernel()

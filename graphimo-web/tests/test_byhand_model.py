@@ -34,7 +34,7 @@ def infer(model):
         manager.edit(ident, 'save_model', dict(view, source=source))
         target = project.edit('add', {'function': 'infer'})['id']
         project.edit('connect', {'source': created['instance'], 'target': target, 'input': 'model', 'output': 0})
-        project.run(target)
+        project.run(created['instance'])
         project.worker.join(60)
         assert project.state[target]['ports'][0]['text'] == '2'
     finally:
@@ -83,3 +83,38 @@ def test_custom_mixer_forward_and_residual():
     assert graph['curves'][ops[4]['curve']][32] == .5
     assert graph['nodes'][ops[-1]['inputs'][0]] == ops[-2]
     assert [graph['nodes'][i]['kind'] for i in ops[-2]['inputs']] == ['Sigmoid', 'Input']
+
+
+def test_cpu_layer_library_and_saved_class(tmp_path):
+    torch = pytest.importorskip("torch")
+    from graphimo_web.addons.pytorch import CPU_MODEL, REFERENCE, addon
+    from graphimo_web.addons.pytorch.layers import catalog
+    from graphimo_web.addons.pytorch.architecture import architecture
+    source = """import torch
+from torch import nn
+
+class Scale(nn.Module):
+    def forward(self, x):
+        return x * 2
+
+def build_model():
+    return Scale()
+"""
+    library = {}
+    addon.learn(source, library)
+    assert 'Scale' in library
+    assert {c['name'] for c in catalog()} >= {'Linear', 'ReLU', 'Sigmoid', 'GELU'}
+    modified = addon.prepare(dict(source=CPU_MODEL, target=0, layer=0, args=''), library)['source']
+    space = {}
+    exec(modified, space)
+    model = space['build_model']()
+    assert model(torch.ones(1, 3)).shape == (1, 2)
+    assert type(model[-1]).__name__ == 'Scale'
+    entries = addon.prepare(dict(source=REFERENCE), {})
+    before_head = next(i for i,t in enumerate(entries['targets']) if t.endswith('before LM Head'))
+    linear = next(i for i,l in enumerate(entries['layers']) if l['name'] == 'Linear')
+    modified = addon.prepare(dict(source=REFERENCE, target=before_head, layer=linear, args='2048, 2048'), {})['source']
+    exec(modified, space)
+    nodes = architecture(space['build_model']())['nodes']
+    head = next(n for n in nodes if n['kind'] == 'LM Head')
+    assert nodes[head['inputs'][0]]['widths'] == [2048, 2048]

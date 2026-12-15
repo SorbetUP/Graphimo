@@ -129,11 +129,7 @@ def test_terminal_and_byhand_reference(tmp_path):
             before = frame.locator('g.node').count()
             expect(frame.locator('g.node[data-kind="Linear"]')).to_have_count(0)
             expect(frame.locator('g.node[data-kind="ModuleList"]')).to_contain_text(re.compile('Group *× 9'))
-            picker = frame.get_by_role('combobox', name='Model output')
-            picker.select_option('first')
-            expect(frame.locator('g.node[data-kind="Mixer"]')).to_have_count(0)
-            picker.select_option('logits')
-            expect(frame.locator('g.node[data-kind="Mixer"]')).to_have_count(1)
+            expect(frame.locator('.outputs')).to_be_hidden()
             layer.dblclick()
             expect(page.locator('#undo')).to_be_enabled()
             assert frame.locator('g.node').count() > before
@@ -169,8 +165,9 @@ def test_terminal_and_byhand_reference(tmp_path):
                 assert abs(box['y'] + box['height'] - 822) < 1
             toolbar = frame.locator('.scope-tools').bounding_box()
             arrows = page.locator('.history-pill').bounding_box()
-            assert toolbar['y'] + toolbar['height'] <= arrows['y']
-            assert abs(toolbar['x'] - arrows['x']) <= 1
+            assert toolbar['x'] >= arrows['x'] + arrows['width']
+            assert toolbar['x'] + toolbar['width'] <= page.locator('.dock').bounding_box()['x']
+            assert abs(toolbar['y'] + toolbar['height'] - 822) <= 1
             frame.get_by_role('button', name='Expand all').click()
             expect(picker).to_have_value('')
             expect(frame.locator('.step-region')).to_have_count(4)
@@ -181,9 +178,7 @@ def test_terminal_and_byhand_reference(tmp_path):
             page.set_viewport_size({'width':747,'height':822})
             expect(layer).to_be_visible()
             assert not runs
-            page.locator('#model-logs').click()
-            expect(page.locator('#logs')).to_be_visible()
-            page.locator('#close-logs').click()
+            expect(page.locator('#model-logs')).to_have_count(0)
             page.locator('#model-back').click()
             expect(page.locator('.node')).to_have_count(5)
             assert page.locator('.node[data-kind="meta"]').evaluate('''card => {
@@ -218,6 +213,16 @@ def test_terminal_and_byhand_reference(tmp_path):
             if importlib.util.find_spec('torch'):
                 expect(frame.locator('.model-message')).to_contain_text('8 parameters', timeout=45000)
                 expect(frame.locator('.neuron')).to_have_count(5)  # 3 inputs + 2 outputs
+                page.locator('#add-tool').click()
+                frame.get_by_role('searchbox').fill('Linear')
+                frame.get_by_label('Arguments').fill('2, 4')
+                frame.get_by_role('button', name='Add Linear').click()
+                expect(frame.locator('.model-message')).to_contain_text('20 parameters', timeout=45000)
+                expect(frame.locator('.neuron')).to_have_count(11)
+                assert 'torch.nn.Linear(2, 4)' in source.input_value()
+                page.locator('#add-tool').click()
+                expect(frame.locator('.layer-list')).to_contain_text('Linear(2, 4)')
+                frame.get_by_role('button', name='Close', exact=True).click()
                 source.fill(tiny.replace('torch.nn.Sigmoid(), ', ''))
                 expect(frame.locator('.curve')).to_have_count(2, timeout=45000)
                 source.fill('''import torch
@@ -254,6 +259,13 @@ def build_model():
                 expect(mixer).to_be_visible()
             page.locator('#model-back').click()
             expect(card).to_be_visible()
+            page.locator('#add-tool').click()
+            page.locator('[data-palette-entry="byhand.pytorch:Sequential"]').click()
+            expect(frame.locator('.model-message')).to_contain_text('50 parameters', timeout=45000)
+            expect(frame.locator('[data-kind="Linear"]')).to_have_count(2)
+            expect(frame.locator('.curve')).to_have_count(1)
+            assert not frame.locator('script[src="data/model.js"]').count()
+            page.locator('#model-back').click()
             assert errors == [], errors
             browser.close()
     finally:

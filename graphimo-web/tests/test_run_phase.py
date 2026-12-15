@@ -24,10 +24,14 @@ def test_plan_is_the_execution_order_of_everything_not_valid(project):
     assert project.plan(force=True) == IDS
 
 
-def test_plan_of_a_single_block_is_that_block_when_it_is_already_valid(project):
+def test_plan_reruns_connected_branches_even_if_cached(project):
     project.state['1a2b3c4d']['status'] = 'valid'
     project.state['2a2b3c4d']['status'] = 'valid'
-    assert project.plan('2a2b3c4d') == ['2a2b3c4d']
+    for node in IDS:
+        project.state[node]['status'] = 'valid'
+    assert project.plan(IDS[1]) == IDS[1:]
+    assert project.plan(IDS[1], cascade=False) == [IDS[1]]
+    assert project.plan(IDS[0]) == IDS
 
 
 def test_plan_of_a_single_block_pulls_the_upstream_it_needs(project):
@@ -70,3 +74,14 @@ def test_a_second_run_says_it_is_running_without_the_kernel_wait(project):
     assert project.phase == 'running'
     project.worker.join(45)
     assert project.view()['phase'] == ''
+
+
+def test_cascade_stops_at_failed_block_and_reports_failure(project):
+    project.edit('binding', {'id': IDS[1], 'input': 'scale', 'expression': '1/0'})
+    project.run(IDS[0])
+    project.worker.join(45)
+    assert not project.busy
+    assert project.state[IDS[0]]['status'] == 'valid'
+    assert project.state[IDS[1]]['status'] == 'error'
+    assert [l['node'] for l in project.logs if l['kind'] == 'node_start'] == IDS[:2]
+    assert project.logs[-1]['text'] == 'Run failed'

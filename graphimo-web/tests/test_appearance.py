@@ -34,7 +34,7 @@ def test_ui_ids_and_assets():
         for id_ in re.findall(r"\$\('([\w-]+)'\)", code):
             assert id_ in document.ids, (module, id_)
     assert all((WEB / name).is_file() for name in document.assets)
-    for id_ in ('library', 'inspector', 'logs', 'more-menu'):
+    for id_ in ('library', 'inspector', 'terminal', 'more-menu'):
         assert 'hidden' in document.attrs[id_]['class'].split()
 
 

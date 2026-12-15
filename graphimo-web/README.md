@@ -31,14 +31,31 @@ Pour une installation sans PyTorch : `GRAPHIMO_LIGHT=1 ./launch.command`. Le cod
 
 ## Parcours de test V1
 
-1. Le triangle sur un bloc exécute ce bloc et ses dépendances. Utilise **Fit graph** pour recentrer les blocs.
+1. Le triangle calcule les dépendances manquantes, exécute le bloc, puis ses descendants connectés. Les branches bloquées ou désactivées sont ignorées. Utilise **Fit graph** pour recentrer les blocs.
 2. Sélectionne un bloc et ouvre **Code** pour modifier ses fonctions ou ses paramètres, puis relance le graphe. Les snapshots sont accessibles dans l’inspecteur.
 3. **Library → Presets → New group** crée un module Python importable. Le bouton ↗ ouvre le sous-graphe ; connecte les ports aux blocs de frontière et modifie les fonctions ou les groupes imbriqués.
 4. **More actions → Python source** montre les définitions et les appels en Python ordinaire. Les dépendances métier restent nécessaires aux fonctions qui les utilisent.
 
-Un clic droit sur plusieurs blocs sélectionnés propose **Create Group Block** à la racine du projet. Les artefacts et les journaux sont accessibles dans **More**.
+Un clic droit sur plusieurs blocs sélectionnés propose **Create Group Block** à la racine du projet. Les artefacts sont accessibles dans **More**. Les sorties et erreurs du pipeline apparaissent dans **Terminal**, au-dessus du shell.
 
-**Library → Blocks → MetaBlocks → PyTorch · ByHand** ajoute la référence Qwen4-35B-A3B du clone local. Double-clique sur une couche pour la déplier, utilise les flèches pour naviguer dans la sélection et la flèche en haut à gauche pour revenir au graphe. Le bouton + revient à la bibliothèque du graphe. Installe l’option `full` ou PyTorch dans l’environnement du noyau. Le code est directement modifiable. Après une seconde sans saisie, Graphimo enregistre la source valide, réinitialise le noyau et lance automatiquement `build_model()`. L’ouverture d’un bloc sans résultat valide peut également déclencher son exécution. Cette fonction doit renvoyer un `torch.nn.Module`, disponible sur le port de sortie. Le modèle Qwen utilise le périphérique `meta` sans poids réels. Pour tester une inférence CPU, utilise par exemple `return torch.nn.Linear(3, 2)` dans `build_model()`. Le diagramme utilise les dépendances de `torch.fx`. Pour les modèles de plus de 80 modules ou si le traçage échoue, il affiche la hiérarchie des modules. La vue est limitée à 500 éléments. Les couches linéaires affichent jusqu’à sept neurones par côté avec les dimensions exactes. Les courbes sont échantillonnées entre −4 et 4. Les anciens blocs de référence sont convertis au premier enregistrement depuis l’éditeur.
+### Utiliser un modèle dans le graphe
+
+Dans **Library → Blocks → MetaBlocks**, choisis **PyTorch · Sequential** pour obtenir un modèle CPU initialisé avec trois entrées et deux sorties. Relie son port à l’entrée `model` d’une fonction Python comme celle-ci, puis lance le bloc modèle.
+
+```python
+# graphimo:node
+def infer(model):
+    import torch
+    model.eval()
+    with torch.inference_mode():
+        return model(torch.ones(1, 3)).tolist()
+```
+
+**PyTorch · ByHand** ouvre la référence Qwen4-35B-A3B sur le périphérique `meta`, sans poids pour l’inférence. Double-clique sur une couche pour la déplier. La flèche en haut à gauche revient au graphe.
+
+Dans l’éditeur, **+** affiche les modules `torch.nn` disponibles. Choisis le point d’insertion et adapte les arguments aux dimensions de tes tenseurs. Pour les opérations à plusieurs entrées, place le curseur dans le code puis complète les connexions manuellement. Graphimo conserve dans le projet les classes locales dérivées de `nn.Module` et les configurations numériques simples. Vérifie les dépendances externes des classes réutilisées.
+
+Après une seconde sans saisie, Graphimo enregistre la source Python valide et reconstruit uniquement le modèle. La fonction `build_model()` doit renvoyer un `torch.nn.Module`. Le diagramme utilise `torch.fx` ou, si le traçage échoue, la hiérarchie des modules dans la limite de 500 éléments. Le lancement manuel propage ensuite les résultats dans le pipeline.
 
 Le bouton **Terminal** ouvre un shell local dans le dossier du projet sous macOS ou Linux. Les commandes ont les droits de ton compte. Masquer le panneau conserve la session. Recharger la page ou redémarrer le shell termine la session.
 
