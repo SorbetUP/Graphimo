@@ -162,6 +162,40 @@ def create_app(project: Project, token=None):
             )
             return {"ok": True}
 
+    library = Path.home() / ".graphimo" / "library"
+
+    @app.get("/api/library")
+    def personal_blocks():
+        return sorted(item.stem for item in library.glob("*.py")
+                      if item.stem.isidentifier() and not item.is_symlink())
+
+    @app.post("/api/library/save")
+    def save_block(data: dict):
+        with project.lock:
+            project.check_disk()
+            block = project.model.definitions[data["name"]]
+            if block.imported or block.kind != "node":
+                raise GraphError("Only local Python functions can be saved")
+            library.mkdir(parents=True, exist_ok=True)
+            file = library / (block.name + ".py")
+            source = block.source.rstrip() + "\n"
+            try:
+                with file.open("x", encoding="utf-8") as stream:
+                    stream.write(source)
+            except FileExistsError:
+                if file.is_symlink() or file.read_text(encoding="utf-8") != source:
+                    raise GraphError("A different personal block already has this name")
+            return personal_blocks()
+
+    @app.post("/api/library/add")
+    def add_personal_block(data: dict):
+        name = data["name"]
+        if name not in personal_blocks():
+            raise GraphError("Unknown personal block")
+        source = (library / (name + ".py")).read_text(encoding="utf-8")
+        with project.lock:
+            return dict(id=scopes.add_definition(name, source, x=data.get("x", 80), y=data.get("y", 80)))
+
     @app.get("/api/presets")
     def presets_catalog():
         return presets.catalog()
