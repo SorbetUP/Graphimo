@@ -343,6 +343,11 @@ export function edgePath(svg, d, className = '') {
     return path;
 }
 // Do not expose generated Python identifiers as connection values.
+export function isTypePreview(port) {
+    return port?.type && port.type !== 'str' && typeof port.text === 'string'
+        && port.text.endsWith('.' + port.type) && /^[\w.]+$/.test(port.text);
+}
+
 export function upstreamPreview(instances, edge) {
     const runtime = instances.find(n => n.id === edge.source)?.runtime;
     if (!runtime || runtime.status !== 'valid') return '';
@@ -356,7 +361,7 @@ export function upstreamPreview(instances, edge) {
     }
     if (port.text !== undefined && port.text !== null && String(port.text) !== '') {
         const text = String(port.text);
-        if (/^(?:builtins|torch|numpy|pandas|graphimo_models)(?:\.[A-Za-z_]\w*)+$/.test(text))
+        if (isTypePreview(port))
             return text.split('.').pop();
         return text.length > 120 ? text.slice(0, 117) + '…' : text;
     }
