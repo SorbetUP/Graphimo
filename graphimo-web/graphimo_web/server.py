@@ -131,12 +131,12 @@ def create_app(project: Project, token=None):
 
     @app.post("/api/group/create")
     def group_create(data: dict):
-        with project.lock:
+        with project.lock, project.writer:
             return scopes.create(data["name"], data.get("parent"))
 
     @app.post("/api/group/from-selection")
     def group_from_selection(data: dict):
-        with project.lock:
+        with project.lock, project.writer:
             return scopes.create_from_selection(data["name"], data.get("ids"), data.get("parent"))
 
     @app.post("/api/group/view")
@@ -146,12 +146,12 @@ def create_app(project: Project, token=None):
 
     @app.post("/api/group/edit/{op}")
     def group_edit(op: str, data: dict):
-        with project.lock:
+        with project.lock, project.writer:
             return scopes.edit(data["scope"], op, data)
 
     @app.post("/api/group/layout")
     def group_layout(data: dict):
-        with project.lock:
+        with project.lock, project.writer:
             if "positions" in data:
                 return project.move_blocks(data, data["scope"])
             scopes.layout(
@@ -195,7 +195,7 @@ def create_app(project: Project, token=None):
         if name not in personal_blocks():
             raise GraphError("Unknown personal block")
         source = (library / (name + ".py")).read_text(encoding="utf-8")
-        with project.lock:
+        with project.lock, project.writer:
             return dict(id=scopes.add_definition(name, source, x=data.get("x", 80), y=data.get("y", 80)))
 
     @app.get("/api/presets")
@@ -204,7 +204,7 @@ def create_app(project: Project, token=None):
 
     @app.post("/api/presets/install")
     def preset_install(data: dict):
-        with project.lock:
+        with project.lock, project.writer:
             return presets.install(project, data["id"], minimum_y=int(data.get("top", 100)))
 
     @app.get("/api/addons")
@@ -213,7 +213,7 @@ def create_app(project: Project, token=None):
 
     @app.post("/api/meta/create")
     def meta_create(data: dict):
-        with project.lock:
+        with project.lock, project.writer:
             return extensions.create(
                 data["dialect"], data["name"], data.get("options", {}), data.get("parent"), data.get("x", 80), data.get("y", 80)
             )
@@ -234,12 +234,12 @@ def create_app(project: Project, token=None):
 
     @app.post("/api/meta/edit/{op}")
     def meta_edit(op: str, data: dict):
-        with project.lock:
+        with project.lock, project.writer:
             return extensions.edit(data["id"], op, data)
 
     @app.post("/api/meta/layout")
     def meta_layout(data: dict):
-        with project.lock:
+        with project.lock, project.writer:
             extensions.layout(
                 data["id"], data["scope"], data["element"], float(data["x"]), float(data["y"])
             )
@@ -372,7 +372,7 @@ def create_app(project: Project, token=None):
             "meta/create": meta_create, "meta/edit/save_model": lambda d: meta_edit("save_model", d),
             "run": run,
         }
-        with project.lock:
+        with project.lock, project.writer:
             if data.get("session") != session or data.get("revision") != project.revision:
                 raise HTTPException(409, "Canvas changed. Read the canvas again and reconcile edits.")
             if action.startswith("edit/"):
