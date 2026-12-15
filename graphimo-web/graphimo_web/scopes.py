@@ -321,6 +321,52 @@ class ScopeManager:
             "can_redo": bool(self.p.edit_redo),
         }
 
+    def index_single_output(self, scope, before):
+        """Index the call sites of a group that just gained a second output.
+
+        While a group returned one value every caller bound it by name. As soon
+        as it returns several, that bare name is ambiguous: the parent notebook
+        would stop parsing. Callers move to `name[0]`, the value they used. The
+        rewrite happens before the Group is saved, because saving re-parses the
+        parents. Returns the texts to put back if the save is refused.
+        """
+        p = self.p
+        root = p.parse(before['source'])
+        groups = {}
+        pending = [root]
+        while pending:
+            for definition in pending.pop().definitions.values():
+                if definition.kind == 'group' and definition.scope not in groups:
+                    groups[definition.scope] = GroupSource(before['files'][definition.scope], p.root)
+                    pending.append(groups[definition.scope].model)
+        models = {None: root} | {key: group.model for key, group in groups.items()}
+        rewrites = {}
+        for key, model in models.items():
+            variables = {n.variable for n in model.instances.values()
+                         if model.definitions[n.function].scope == scope}
+            if not variables:
+                continue
+            touched = False
+            for node in model.instances.values():
+                for name, value in list(node.bindings.items()):
+                    if value.strip() in variables:
+                        node.bindings[name] = value.strip() + '[0]'
+                        touched = True
+            if key is not None:
+                group = groups[key]
+                for variable in variables:
+                    if group.return_expr.strip() == variable:
+                        group.return_expr = variable + '[0]'
+                        touched = True
+            if touched:
+                rewrites[p.path if key is None else p.root / key] = (
+                    root.render() if key is None else groups[key].render())
+        restored = {}
+        for path, text in rewrites.items():
+            restored[path] = path.read_text()
+            atomic_text(path, text)
+        return restored
+
     def reset_ports(self, scope, side, before):
         """Update every caller of a shared group as a single undoable edit."""
         if side not in ('inputs', 'outputs', 'both') or scope not in before['files']:
@@ -439,8 +485,16 @@ class ScopeManager:
             x, y = position(data.get("x", 80), data.get("y", 80))
         if op == 'duplicate':
             coords = {i:position(pos['x'], pos['y']) for i,pos in data.get('layout', {}).items()}
+        single = len(g.output_expressions()) == 1
         new = g.edit(op, data)
-        self.save(path, new)
+        grew = single and len(new.output_expressions()) > 1
+        rewrite = self.index_single_output(scope, before) if grew else {}
+        try:
+            self.save(path, new)
+        except Exception:
+            for target, text in rewrite.items():
+                atomic_text(target, text)
+            raise
         result = getattr(new, "result", {})
         for old, ident in result.get('copies', {}).items():
             if old in coords:

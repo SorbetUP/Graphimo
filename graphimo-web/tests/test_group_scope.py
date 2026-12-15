@@ -223,3 +223,53 @@ def test_reset_nested_ports_and_restore_ancestor_links(project):
     assert not project.model.instances['4a2b3c4d'].bindings
     project.move_edit_history('undo')
     assert project.graph_snapshot() == before
+
+
+def inner(view, function):
+    return next(i['id'] for i in view['instances'] if i['function'] == function)
+
+
+def kept_outputs(project, scope):
+    view = ScopeManager(project).view(scope)
+    return [p['name'] for p in bounds(view)['group_outputs']['definition']['inputs']]
+
+
+def test_dropping_a_block_on_group_outputs_keeps_all_its_outputs(project):
+    """The mirror of the input drop: the block must not be wired by hand."""
+    scopes = ScopeManager(project)
+    scope = scopes.create_from_selection('pair', ['2a2b3c4d', '3a2b3c4d'])['scope']
+    before = kept_outputs(project, scope)
+    scopes.edit(scope, 'expose_outputs', {'id': inner(scopes.view(scope), 'summarize')})
+    assert kept_outputs(project, scope) == before + ['mean', 'deviation']
+    assert scopes.view(scope)['group']['return'].endswith('g_summarize_3a2b3c4d[1])')
+
+
+def test_dropping_the_same_block_twice_is_refused_without_duplicating_ports(project):
+    """A block that hands out the same values again would clone every port."""
+    scopes = ScopeManager(project)
+    scope = scopes.create_from_selection('pair', ['2a2b3c4d', '3a2b3c4d'])['scope']
+    summary = inner(scopes.view(scope), 'summarize')
+    scopes.edit(scope, 'expose_outputs', {'id': summary})
+    once = kept_outputs(project, scope)
+    with pytest.raises(GraphError, match='already kept'):
+        scopes.edit(scope, 'expose_outputs', {'id': summary})
+    assert kept_outputs(project, scope) == once
+    # The block whose only value is already published is refused too.
+    with pytest.raises(GraphError, match='already kept'):
+        scopes.edit(scope, 'expose_outputs', {'id': inner(scopes.view(scope), 'normalize')})
+
+
+def test_a_port_added_by_hand_is_filled_by_a_connection(project):
+    """+ Group output creates an empty port; wiring an inner result fills it."""
+    scopes = ScopeManager(project)
+    scope = scopes.create_from_selection('pair', ['2a2b3c4d', '3a2b3c4d'])['scope']
+    scopes.edit(scope, 'add_output', {'name': 'trained'})
+    assert 'trained' in kept_outputs(project, scope)
+    assert scopes.view(scope)['group']['return'].endswith(', None)')
+    scopes.edit(scope, 'connect', {
+        'source': inner(scopes.view(scope), 'summarize'), 'output': 0,
+        'target': 'group_outputs', 'input': 'trained',
+    })
+    view = scopes.view(scope)
+    assert view['group']['return'].endswith('g_summarize_3a2b3c4d[0])')
+    assert kept_outputs(project, scope)[-1] == 'trained'
