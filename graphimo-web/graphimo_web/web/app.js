@@ -837,7 +837,8 @@ function previousPanel(n, snapshot) {
     const delta = Number.isFinite(n.runtime?.iteration?.delta_seconds)
         ? ` (${n.runtime.iteration.delta_seconds >= 0 ? '+' : ''}${n.runtime.iteration.delta_seconds.toFixed(2)} s)`
         : '';
-    panel.append(el('div', 'node-compare-head', `Previous · ${when}${seconds}${delta}`));
+    const run = snapshot.run_id ? ` · pipeline ${snapshot.run_id}` : '';
+    panel.append(el('div', 'node-compare-head', `Previous · ${when}${seconds}${delta}${run}`));
     const body = el('div', 'node-result node-compare-body');
     // `historical` keeps widgets inert: an old picture must not accept a click
     // that would be sent to the live kernel.
@@ -945,7 +946,8 @@ function renderNodes() {
                 'node-iteration' + (r.iteration.changed === true ? ' changed' : '') + (on ? ' on' : ''),
                 r.iteration.caption,
             );
-            line.title = r.iteration.tooltip || r.iteration.caption;
+            const run = r.iteration.run_id ? ` · pipeline run ${r.iteration.run_id}` : '';
+            line.title = (r.iteration.tooltip || r.iteration.caption) + run;
             if (previous) {
                 line.type = 'button';
                 line.setAttribute('aria-expanded', String(on));
@@ -1558,7 +1560,9 @@ function renderLibrary() {
                     const count = (snapshot.ports || []).length;
                     const outputs = ` · ${count} output${count === 1 ? '' : 's'}`;
                     const restore = snapshot.restorable ? '' : ' · preview only';
-                    const run = snapshot.id ? `Run ${snapshot.id.slice(0, 8)} · ` : '';
+                    const run = snapshot.run_id
+                        ? `Run ${snapshot.run_id} · `
+                        : snapshot.id ? `Snapshot ${snapshot.id.slice(0, 8)} · ` : '';
                     const item = button(`${run}${when}${outputs}${duration}${restore}`, () => openSnapshotPreview(n, snapshot), false, 'artifact-snapshot');
                     item.setAttribute('aria-label', `Open snapshot ${displayName} ${when}`);
                     item.title = `${snapshot.id || 'Snapshot'} · ${snapshot.reason || `${displayName} · ${when}`}`;

@@ -35,7 +35,7 @@ def test_visual_browser(tmp_path):
             'total_rows': 1,
         }}, {'image/svg+xml': '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="800"><rect width="500" height="800" fill="#78a"/></svg>'}],
     }
-    source['history'] = [{'id': 'snapshot-12345678', 'at': 1796000000, 'seconds': 1.25, 'restorable': True, 'ports': source['runtime']['ports']}]
+    source['history'] = [{'id': 'snapshot-12345678', 'run_id': 'run-12345678', 'at': 1796000000, 'seconds': 1.25, 'restorable': True, 'ports': source['runtime']['ports']}]
     target = next(n for n in state['instances'] if n['function'] == 'normalize')
     target['definition']['kind'] = 'group'
     target['runtime'] = {'status': 'idle', 'ports': [{'type': 'list', 'text': 'builtins.list'}], 'outputs': []}
@@ -65,7 +65,7 @@ def test_visual_browser(tmp_path):
     def route_request(route):
         path = route.request.url.split('graphimo.invalid', 1)[-1].split('?', 1)[0]
         if path == '/api/snapshot':
-            route.fulfill(json={'id': 'snapshot-1', 'at': 1796000000, 'seconds': 1.25, 'restorable': True, 'ports': source['runtime']['ports'], 'outputs': [{'application/json': {'snapshot': True}}]})
+            route.fulfill(json={'id': 'snapshot-1', 'run_id': 'run-1234', 'at': 1796000000, 'seconds': 1.25, 'restorable': True, 'ports': source['runtime']['ports'], 'outputs': [{'application/json': {'snapshot': True}}]})
         elif path in ('/api/edit/source', '/api/edit/add'):
             edit_actions.append((path, json.loads(route.request.post_data)))
             route.fulfill(json={'id': 'placed-control'} if path.endswith('/add') else {'ok': True})
@@ -303,7 +303,7 @@ def test_visual_browser(tmp_path):
             expect(page.locator('#result-body')).to_contain_text('snapshot')
             snapshot_geometry = page.locator('#result-dialog').evaluate("el => ({height: el.getBoundingClientRect().height, body: el.querySelector('#result-body').getBoundingClientRect().height})")
             assert snapshot_geometry['height'] < 500 and snapshot_geometry['body'] > 0, snapshot_geometry
-            expect(page.locator('.artifact-snapshot')).to_contain_text('Run snapshot')
+            expect(page.locator('.artifact-snapshot')).to_contain_text('Run run-1234')
             page.locator('#result-close').click()
             page.locator('#collapse-library').click()
             assert page.locator('#zoom-label').inner_text() == zoom_before_drawer
