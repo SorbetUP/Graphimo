@@ -88,3 +88,30 @@ def test_layout_changes_revision(tmp_path):
     p.set_layout("1a2b3c4d", 100, 200)
     assert p.revision > revision
     p.close()
+
+
+def test_previous_result_survives_failure(tmp_path, monkeypatch):
+    path = shutil.copy(ROOT / "examples/demo.py", tmp_path)
+    p = Project(path)
+    ident = "1a2b3c4d"
+    p.run(ident, cascade=False)
+    p.worker.join(45)
+    previous = p.state[ident].copy()
+    assert previous["status"] == "valid"
+    with monkeypatch.context() as patch:
+        def fail(*args):
+            raise OSError("disk full")
+        patch.setattr(p, "persist", fail)
+        p.run(ident, cascade=False)
+        p.worker.join(45)
+    try:
+        assert p.state[ident]["status"] == "error"
+        assert p.state[ident]["ports"] == previous["ports"]
+        assert p.state[ident]["version"] == previous["version"]
+        assert len(p.history[ident]) == 1
+    finally:
+        p.close()
+    p = Project(path)
+    p.restore(ident, previous["version"])
+    assert p.state[ident]["ports"] == previous["ports"]
+    p.close()
