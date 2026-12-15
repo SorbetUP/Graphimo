@@ -324,3 +324,24 @@ def test_two_sessions_keep_both_checkpoints(tmp_path):
     finally:
         first.close()
         second.close()
+
+
+def test_stale_group_session_cannot_replace_undo_history(tmp_path):
+    from graphimo_web.scopes import ScopeManager
+    path = shutil.copy(ROOT / "examples/demo.py", tmp_path)
+    a = Project(path)
+    scope = ScopeManager(a).create("nested")["scope"]
+    b = Project(path)
+    try:
+        ScopeManager(a).edit(scope, "add_input", {"name": "features"})
+        with pytest.raises(GraphError, match="changed"):
+            ScopeManager(b).edit(scope, "add_input", {"name": "labels"})
+        b.reload()
+        ScopeManager(b).edit(scope, "add_input", {"name": "labels"})
+        assert b.edit("undo", {})["ok"]
+        assert "features" in (tmp_path / scope).read_text()
+        assert b.edit("undo", {})["ok"]
+        assert "features" not in (tmp_path / scope).read_text()
+    finally:
+        a.close()
+        b.close()

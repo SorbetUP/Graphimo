@@ -267,7 +267,8 @@ class Project(EditHistory):
             raise GraphError('Wait for the current execution or interrupt it.')
     def check_disk(self):
         if (self.hash(self.path.read_text()) != self.disk_hash
-                or self.read_json('layout.json', {}) != self.layout):
+                or self.read_json('layout.json', {}) != self.layout
+                or self.loaded_journal != self.journal_version()):
             raise GraphError('File changed outside Graphimo. Reload from disk first.')
     def invalidate(self, ids):
         for i in ids:
