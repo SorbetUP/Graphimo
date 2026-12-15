@@ -78,7 +78,7 @@ window.attachModelEditor = (view, save, run, highlight, prepare) => {
     function display(port, snapshot) {
         message.textContent = (snapshot ? 'Last build · ' : '') + port.text + ' · ' + (port.devices.join(', ') || 'no parameters');
         if (view.reference) paint();
-        draw(port.architecture);
+        draw(port.architecture, view.reference);
     }
     function paint() {
         const lines = editor.value.split('\n');

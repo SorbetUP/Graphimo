@@ -95,8 +95,9 @@ def test_terminal_and_byhand_reference(tmp_path):
             frame = page.frame_locator('#addon-frame')
             layer = frame.locator('g.node[data-kind="DeltaLayer"]').first
             expect(layer).to_be_visible(timeout=45000)
+            check_qwen_connections(frame)
             layer.hover()
-            plus = layer.locator('[data-insert-after="DeltaLayer"]')
+            plus = layer.locator('[data-edge="DeltaLayer:Engram"]')
             expect(plus).to_have_css('opacity','1')
             for zoom in [False, True]:
                 if zoom:
@@ -361,3 +362,36 @@ def test_expanded_model_can_scroll_back_to_input():
         assert entry.bounding_box()['y'] >= top
         assert page.locator('[data-kind="Output"]').bounding_box()['y'] < top + 822
         browser.close()
+
+
+def check_qwen_connections(frame):
+    svg = frame.locator('svg.bl-drawing')
+    missing = svg.evaluate('''svg => {
+        const {blocks, states} = window.BYHAND_MODEL;
+        const expected = [...svg.querySelectorAll('[data-edge]')].map(e=>e.dataset.edge);
+        if (new Set(expected).size !== 13 || expected.length !== 13 || Object.keys(states).length !== 128)
+            throw Error('Incomplete Qwen connection matrix');
+        const failures = [];
+        for (const mask of Object.keys(states)) {
+            window.architecture.restore({open:blocks.filter((_,i)=>mask[i]==='1'),x:0,y:0});
+            for (const edge of expected) {
+                const plus = svg.querySelector('[data-edge="'+edge+'"]');
+                if (!plus) { failures.push([mask,edge]); continue; }
+                const pt = new DOMPoint().matrixTransform(plus.getCTM());
+                if (![...svg.querySelectorAll('g.edge path')].some(path=>
+                    path.isPointInStroke(pt.matrixTransform(path.getCTM().inverse()))))
+                    failures.push([mask,edge,'off wire']);
+            }
+        }
+        window.architecture.restore({open:[],x:0,y:0});
+        return failures;
+    }''')
+    assert missing == [], missing[:10]
+    picker = frame.locator('select[aria-label="Insertion point"] option:checked')
+    for button in frame.locator('[data-edge]').all():
+        src, dst = button.get_attribute('data-edge').split(':')
+        button.hover(timeout=3000)
+        expect(button).to_have_css('opacity','1')
+        button.click(timeout=3000)
+        expect(picker).to_contain_text(f'after {src} → {dst}',timeout=15000)
+        frame.get_by_role('button',name='Close', exact=True).click()

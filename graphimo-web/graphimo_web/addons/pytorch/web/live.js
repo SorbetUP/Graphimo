@@ -1,6 +1,7 @@
 // Compose ByHand glyphs from FX nodes. Coordinates are local to each open scope.
 window.liveDiagram = (graph, open, context = null, prefix = "") => {
     const nodes = graph.nodes.slice(0,500);
+    const scopeOwner = context && Object.keys(context.scopes).find(k => context.scopes[k] === graph);
     const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
     const text = (value,y=5,x=0,cls='label',anchor='middle') =>
         `<text class="${cls}" text-anchor="${anchor}" x="${x}" y="${y}">${esc(value)}</text>`;
@@ -96,10 +97,15 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
             const sequential = /^(?:\w+\.)*\d+$/.test(module) && !nodes[i].repeatStep;
             const first = nodes[i].kind === 'Input' && nodes[ids[1]]?.name === '0';
             const direct = nodes[i].module_call && !nodes[i].repeat && !/^\d+$/.test(module.split('.').at(-1));
-            if (!context && (sequential || first || direct) && !nodes[parent]?.repeat) {
+            // Bundled scopes have source lines but no FX module_call flag.
+            // Only offer unambiguous calls in the owning Python class.
+            const owner = scopeOwner || nodes[parent]?.kind || '';
+            const nestedCall = scopeOwner && context.calls?.get(owner+'.'+module) === owner &&
+                !nodes[i].variable?.includes(',') && nodes[i].line && i !== ids.at(-1);
+            if (nestedCall || (!context && (sequential || first || direct) && !nodes[parent]?.repeat)) {
                 const key = first ? 'input' : module;
                 box.svg += `<g class="insert-layer" transform="translate(0 ${box.h+13})"
-                    role="button" tabindex="0" aria-label="Insert after ${esc(key)}" data-insert-after="${esc(key)}" data-owner="${esc(nodes[parent]?.kind || '')}">
+                    role="button" tabindex="0" aria-label="Insert after ${esc(key)}" data-insert-after="${esc(key)}" data-owner="${esc(owner)}">
                     <rect x="-24" y="-12" width="48" height="24" fill="transparent"/>
                     <circle r="9"/><path d="M-4 0H4M0 -4V4"/></g>`;
             }

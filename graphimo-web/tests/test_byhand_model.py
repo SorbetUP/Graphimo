@@ -161,3 +161,28 @@ def test_split_skip_and_external_input():
     assert branches[0] in merges[0]
     assert set(merges[1]) == {branches[1], 1}
     assert len(next(n for n in nodes if n['kind'] == 'cat')['inputs']) == 2
+
+
+def test_reference_connection_matrix():
+    """Each arrow in the bundled overview maps to a distinct Python operand."""
+    import json
+    from graphimo_web.addons.pytorch import REFERENCE, addon
+    torch = pytest.importorskip('torch')
+    graph = json.loads((addon.web_dir / 'data/preview.json').read_text())['architecture']
+    nodes = graph['nodes']
+    edges = {nodes[i]['name'] + ':' + dst['name'] for dst in nodes[:12] for i in dst['inputs']}
+    options = addon.prepare({'source':REFERENCE}, {})
+    targets = {p['edge']:i for i,p in enumerate(options['positions']) if 'edge' in p}
+    assert set(targets) == edges
+    layer = next(i for i,l in enumerate(options['layers']) if l['name']=='Identity')
+    for edge, target in targets.items():
+        updated = addon.prepare(dict(source=REFERENCE, layer=layer, target=target, args=''), {})['source']
+        namespace = {}
+        exec(compile(updated, edge, 'exec'), namespace)
+        model = namespace['build_model']()
+        from graphimo_web.addons.pytorch.architecture import architecture
+        root = [n for n in architecture(model)['nodes'] if 'parent' not in n]
+        links = {(root[i]['name'], dst['name']) for dst in root for i in dst['inputs']}
+        src, dst = edge.split(':')
+        assert (src, 'identity') in links and ('identity', dst) in links, edge
+        assert (src, dst) not in links
