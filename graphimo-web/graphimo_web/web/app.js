@@ -2,7 +2,7 @@ import {openTerminal, endTerminal} from './terminal.js';
 import { initialize, request, download } from './api.js';
 import { renderMime, renderTable } from './renderers.js';
 import { syncCustomWidgets, standardWidgets } from './custom-widgets.js';
-import { icon, iconButton, roleIcon, routeWireAroundBoxes, sampleWireGeometry, edgePath, upstreamPreview, displayFunctionName } from './appearance.js';
+import { icon, iconButton, roleIcon, routeWireAroundBoxes, sampleWireGeometry, edgePath, isTypePreview, upstreamPreview, displayFunctionName } from './appearance.js';
 import { byId as $, element as el, ask } from './dom.js';
 let state = null, selected = null, selectedIds = new Set(), pending = null, positions = {}, nodeSizes = {}, serverLayoutKeys = {}, pan = { x: 250, y: 100 }, zoom = .95, gesture = null, updating = false, dragging = false, lastGraph = '', lastInspector = '', lastRev = -1, noticeTimer, parallel = false;
 let codeTarget = null, codeSaved = '', codeSaveTimer = null, codeSaveGeneration = 0;
@@ -1084,8 +1084,7 @@ function renderNodes() {
                     : table
                         ? `${shortType}·${table.total_rows ?? table.rows?.length ?? 0}×${table.columns?.length ?? 0}`
                         : null;
-                const qualifiedType = typeof preview === 'string'
-                    && /^(?:builtins|torch|numpy|pandas|graphimo_models)(?:\.[A-Za-z_]\w*)+$/.test(preview);
+                const qualifiedType = isTypePreview(value);
                 // Prefer the live value in the canvas. Port names and backend
                 // expressions remain available on hover for diagnostics.
                 // The port name is the returned expression, which can be a whole list
