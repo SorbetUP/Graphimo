@@ -229,6 +229,17 @@ class GroupSource:
             m.replace_function(data.get('name'), data.get('source'))
             self.result = {}
             return self
+        if op == 'binding' and data['id'] == GROUP_OUT:
+            if data.get('expression', '') != '':
+                raise GraphError('Connect an output using its port')
+            values = self.output_expressions()
+            names = public_output_names(len(values), self.fn.name, self.source)
+            if data['input'] not in names:
+                raise GraphError('Invalid group output')
+            # Keep indices stable for callers wired to later results.
+            values[names.index(data['input'])] = 'None'
+            self.return_expr = values[0] if len(values) == 1 else '(' + ', '.join(values) + ')'
+            return self
         if op == 'connect':
             source, target, port = data['source'], data['target'], data['input']
             index = int(data.get('output', 0))
@@ -241,7 +252,10 @@ class GroupSource:
             if target == GROUP_OUT:
                 values = self.output_expressions()
                 if not values:
-                    raise GraphError('This Group returns nothing yet: set a return expression first')
+                    if port != 'new_output':
+                        raise GraphError('This Group returns nothing yet: connect to the new output port')
+                    self.return_expr = expr
+                    return self
                 # Accept old result_N callers while exposing value/value_N in the UI.
                 names = public_output_names(len(values), self.fn.name, self.source)
                 if port in names:
@@ -303,8 +317,10 @@ class GroupSource:
         # The input card also creates the first port of a closed group.
         instances.append(boundary(GROUP_IN, 'Group inputs', [], self.definition.inputs, {}, {'x': -320, 'y': 0}))
         output_names = public_output_names(len(values), self.fn.name, self.source)
-        if output_names:
-            instances.append(boundary(GROUP_OUT, 'Group outputs', [Port(name) for name in output_names], [], {name: v for name, v in zip(output_names, values)}, {'x': max(340, len(m.instances)*325), 'y': 0}))
+        ports = [Port(name) for name in output_names] or [Port('new_output')]
+        bindings = {name: v for name, v in zip(output_names, values) if v != 'None'}
+        instances.append(boundary(GROUP_OUT, 'Group outputs', ports, [], bindings,
+                                  {'x': max(340, len(m.instances)*325), 'y': 0}))
         edges=m.edges()
         result_names={n.variable: (i, len(m.definitions[n.function].outputs)) for i, n in m.instances.items()}
         def source_for(expr):

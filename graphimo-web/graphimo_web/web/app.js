@@ -1009,7 +1009,7 @@ function renderNodes() {
                 inputName.setAttribute('aria-label', `Input ${input.name}`);
                 left.append(makeHandle(n, 'in', input.name), inputName, inlineInput(n, input));
                 const linked = incoming.find(e => e.input === input.name);
-                if (linked && !pending && d.kind !== 'boundary') {
+                if (linked && !pending) {
                     const unlink = el('button', 'unlink', '×');
                     unlink.title = `Disconnect ${displayName} · ${input.name}`;
                     unlink.setAttribute('aria-label', unlink.title);
