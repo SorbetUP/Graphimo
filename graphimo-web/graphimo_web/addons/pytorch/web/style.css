@@ -535,3 +535,7 @@ body {
 .insert-layer path { stroke:var(--primary); stroke-width:1.6; }
 .insert-layer:hover, .insert-layer:focus, .node:hover + .insert-layer, .node.lit + .insert-layer { opacity:1; }
 @media (hover:none) { .insert-layer { opacity:1; } }
+
+html, body, #canvas, .canvas { overscroll-behavior-x: none; }
+
+.node:hover > .insert-layer, .node.lit > .insert-layer { opacity:1; pointer-events:all; }

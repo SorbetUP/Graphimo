@@ -333,6 +333,23 @@ class ProjectSource:
         result = {}
         if op == 'add':
             result['id'] = self.add(data['function'])
+        elif op == 'duplicate':
+            originals = data['ids']
+            if not originals or any(i not in self.instances for i in originals):
+                raise GraphError('Copy the blocks again in this graph')
+            edges = self.edges()
+            copies = {}
+            for i in dict.fromkeys(originals):
+                old = self.instances[i]
+                copies[i] = self.add(old.function)
+                clone = self.instances[copies[i]]
+                clone.bindings = old.bindings.copy()
+                clone.disabled = old.disabled
+            for edge in edges:
+                if edge['target'] in copies and edge['source'] in copies:
+                    self.instances[copies[edge['target']]].bindings[edge['input']] = self.output_expression(
+                        copies[edge['source']], edge['output'])
+            result['copies'] = copies
         elif op == 'connect':
             self.connect(data['source'], data['target'], data['input'], int(data.get('output', 0)))
         elif op == 'binding':

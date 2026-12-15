@@ -664,6 +664,15 @@ function renderGroupInterface() {
     const i = el('input');
     i.value = state.group.return;
     i.onchange = () => safeAction('edit/return', { expression: i.value });
+    const add = button('+ Group input', async () => {
+        const name = await ask({title:'Add group input', value:'features', confirmLabel:'Add input',
+            message:'Creates an input on the group and a matching output inside it.'});
+        if (!name) return;
+        add.blur();
+        await safeAction('edit/add_input', {name});
+        fit();
+    });
+    box.prepend(add);
     box.append(i, el('small', '', 'Use input names or node result variables in bindings and return.'));
 }
 $('new-group').onclick = async () => {
@@ -671,8 +680,12 @@ $('new-group').onclick = async () => {
     if (!name)
         return;
     try {
+        const point = palettePoint();
         const r = await action('group/create', { name, parent: currentScope()?.path });
+        if (point) await action('layout', {id:r.instance, ...point});
+        showDrawer(null);
         select(r.instance);
+        fit();
     }
     catch {
     }
@@ -2115,7 +2128,7 @@ canvas.addEventListener('wheel', e => {
     const delta = Math.max(-120, Math.min(120, e.deltaY * unit));
     const pinch = e.ctrlKey || e.metaKey;
     const now = performance.now();
-    if (!pinch && !e.deltaMode && (e.deltaX || Math.abs(delta) < 48))
+    if (!pinch && !e.deltaMode && (e.deltaX || Math.abs(delta) < 48 || now < trackpadUntil))
         trackpadUntil = now + 180;
     if (!pinch && (e.shiftKey || now < trackpadUntil)) {
         pan.x -= (e.deltaX || (e.shiftKey ? e.deltaY : 0)) * unit;
@@ -2364,6 +2377,25 @@ $('run-force').onclick = () => {
     safeAction('run', { force: true, parallel });
     $('settings-dialog').close();
 };
+let copiedBlocks;
+async function pasteBlocks() {
+    if (!copiedBlocks || copiedBlocks.scope !== currentScope()?.path)
+        return toast('Copy blocks in this graph first.');
+    const {ids} = copiedBlocks;
+    const offset = ++copiedBlocks.count * 54;
+    const layout = {};
+    for (const id of ids) {
+        const pos = positions[id];
+        if (!pos) return toast('Copy the blocks again.');
+        layout[id] = {x:pos.x + offset, y:pos.y + offset};
+    }
+    const result = await safeAction('edit/duplicate', {ids, layout});
+    if (!result) return;
+    selectedIds = new Set(Object.values(result.copies));
+    selected = selectedIds.values().next().value;
+    renderNodes();
+    updateGroupSelectionControl();
+}
 window.addEventListener('keydown', e => {
     if (e.target.closest('#terminal')) return;
     if (inModel() && ['a','b'].includes(e.key.toLowerCase()) && !e.metaKey && !e.ctrlKey) {
@@ -2389,6 +2421,22 @@ window.addEventListener('keydown', e => {
     const editing = e.target.closest('input,textarea,select,[contenteditable]');
     if ((e.metaKey || e.ctrlKey) && !editing && !document.querySelector('dialog[open]')) {
         const key = e.key.toLowerCase();
+        if (['a','c','v'].includes(key) && !e.altKey) {
+            if (key === 'c' && window.getSelection()?.toString()) return;
+            e.preventDefault();
+            const ids = state.instances.filter(n => n.definition.kind !== 'boundary' &&
+                (key === 'a' || selectedIds.has(n.id))).map(n => n.id);
+            if (key === 'a') {
+                selectedIds = new Set(ids);
+                selected = ids[0] || null;
+                updateGroupSelectionControl();
+                renderNodes();
+            } else if (key === 'c' && ids.length) {
+                copiedBlocks = {scope:currentScope()?.path, ids, count:0};
+                toast('Copied ' + ids.length + (ids.length === 1 ? ' block' : ' blocks'));
+            } else if (key === 'v' && !e.repeat) pasteBlocks();
+            return;
+        }
         if (key === 'z') { e.preventDefault(); safeAction(e.shiftKey ? 'edit/redo' : 'edit/undo', {}); }
         else if (key === 'y') { e.preventDefault(); safeAction('edit/redo', {}); }
         return;

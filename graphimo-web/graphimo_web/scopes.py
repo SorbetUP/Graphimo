@@ -375,9 +375,14 @@ class ScopeManager:
                 return {"name": name}
         if op == "add":
             x, y = position(data.get("x", 80), data.get("y", 80))
+        if op == 'duplicate':
+            coords = {i:position(pos['x'], pos['y']) for i,pos in data.get('layout', {}).items()}
         new = g.edit(op, data)
         self.save(path, new)
         result = getattr(new, "result", {})
+        for old, ident in result.get('copies', {}).items():
+            if old in coords:
+                self.layout(scope, ident, *coords[old])
         if op == "add":
             self.layout(scope, result["id"], x, y)
         p.record_edit(before)

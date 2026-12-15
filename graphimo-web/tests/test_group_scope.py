@@ -105,3 +105,24 @@ def test_an_unknown_output_port_is_refused_instead_of_raising(project):
         ScopeManager(project).edit(created['scope'], 'connect', {
             'source': '2a2b3c4d', 'target': 'group_outputs', 'input': 'nonsense', 'output': 0,
         })
+
+
+def test_add_named_group_input_and_duplicate(project):
+    manager = ScopeManager(project)
+    group = manager.create_from_selection('whole', list(project.model.instances))
+    scope = group['scope']
+    manager.edit(scope, 'add_input', {'name': 'features'})
+    assert bounds(manager.view(scope))[GROUP_IN]['definition']['outputs'][0]['name'] == 'features'
+    manager.edit(scope, 'connect', {'source': GROUP_IN, 'target': '2a2b3c4d', 'input': 'data', 'output': 0})
+    assert any(e['source'] == GROUP_IN for e in manager.view(scope)['edges'])
+    with pytest.raises(GraphError):
+        manager.edit(scope, 'add_input', {'name': 'features'})
+
+
+def test_duplicate_wires(project):
+    ids = list(project.model.instances)
+    copies = project.edit('duplicate', {'ids':ids})['copies']
+    assert len(copies) == 4
+    assert len([e for e in project.model.edges() if e['source'] in copies.values() and e['target'] in copies.values()]) == 3
+    project.edit('undo', {})
+    assert set(project.model.instances) == set(ids)

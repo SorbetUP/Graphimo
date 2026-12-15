@@ -478,10 +478,18 @@ class Project:
                 return {'id': data['id'], 'function': name, 'source_path': source_path}
             if op == 'add':
                 x, y = position(data.get('x', 80), data.get('y', 80))
+            if op == 'duplicate':
+                coords = {i:position(pos['x'], pos['y']) for i,pos in data.get('layout', {}).items()}
             result = m.edit(op, data)
             self.commit(self.parse(m.render()))
             if op == 'add':
                 self.set_layout(result['id'], x, y, record_history=False)
+            elif op == 'duplicate':
+                for old, new in result['copies'].items():
+                    if old in coords:
+                        x, y = coords[old]
+                        self.layout[new] = {**self.layout.get(old, {}), 'x':x, 'y':y}
+                self.persist('layout.json', self.layout)
             elif op == 'delete':
                 self.layout.pop(data['id'], None)
                 self.persist('layout.json', self.layout)

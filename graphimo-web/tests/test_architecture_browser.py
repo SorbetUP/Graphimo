@@ -95,6 +95,12 @@ def test_terminal_and_byhand_reference(tmp_path):
             frame = page.frame_locator('#addon-frame')
             layer = frame.locator('g.node[data-kind="DeltaLayer"]').first
             expect(layer).to_be_visible(timeout=45000)
+            layer.hover()
+            plus = layer.locator('[data-insert-after="DeltaLayer"]')
+            expect(plus).to_have_css('opacity','1')
+            plus.click(timeout=4000)
+            expect(frame.locator('select[aria-label="Insertion point"] option:checked')).to_contain_text('after DeltaLayer')
+            frame.get_by_role('button',name='Close', exact=True).click()
             expect(frame.locator('body')).to_contain_text('import torch')
             for theme in ('dark', 'light'):
                 page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
@@ -232,7 +238,10 @@ def test_terminal_and_byhand_reference(tmp_path):
                 page.locator('#add-tool').click()
                 expect(frame.locator('.layer-list')).to_contain_text('Linear(2, 4)')
                 frame.get_by_role('button', name='Close', exact=True).click()
-                source.fill(tiny.replace('torch.nn.Sigmoid(), ', ''))
+                frame.locator('g.node[data-kind="Sigmoid"]').click()
+                page.keyboard.press('Delete')
+                expect(source).not_to_have_value(re.compile('.*Sigmoid', re.S), timeout=6000)
+                expect(frame.locator('svg.bl-drawing')).to_be_visible()
                 expect(frame.locator('.curve')).to_have_count(2, timeout=45000)
                 source.fill('''import torch
 from torch import nn

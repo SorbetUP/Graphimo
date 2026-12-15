@@ -171,6 +171,17 @@ class GroupSource:
         m=self.model
         if op == 'source':
             return GroupSource(data['source'], self.root)
+        if op == 'add_input':
+            import keyword
+            name = data['name'].strip()
+            if (not name.isidentifier() or keyword.iskeyword(name) or
+                    name in {p.name for p in self.definition.inputs} or
+                    name in {n.variable for n in m.instances.values()} or name in m.definitions):
+                raise GraphError('Choose a unique Python input name')
+            args = self.fn.args
+            args.args.insert(len(args.args) - len(args.defaults), ast.arg(arg=name))
+            self.header = ast.unparse(self.fn).splitlines()[0] + '\n'
+            return self
         if op == 'function':
             m.replace_function(data.get('name'), data.get('source'))
             self.result = {}

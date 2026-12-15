@@ -136,6 +136,26 @@ window.attachModelEditor = (view, save, run, highlight, prepare) => {
         } catch (e) { message.classList.remove('model-status'); message.textContent = e.message; }
         finally { saving = false; }
     }
+    document.addEventListener('keydown', async event => {
+        if (!['Backspace','Delete'].includes(event.key) ||
+            event.target.closest('input,textarea,select,dialog,[contenteditable]')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.repeat || saving || running || dirty()) return;
+        const module = window.architecture.selectedModule;
+        const source = editor.value;
+        try {
+            if (!module) throw Error('Select a module to remove, or edit the operation in forward.');
+            const result = await prepare({source, remove_module:module, owner:window.architecture.selectedOwner});
+            if (source !== editor.value || !result.source) return;
+            editor.value = result.source;
+            editor.oninput();
+            schedule(0);
+        } catch (error) {
+            message.classList.remove('model-status');
+            message.textContent = error.message;
+        }
+    });
     editor.oninput = () => {
         paint();
         message.textContent = 'Editing…';

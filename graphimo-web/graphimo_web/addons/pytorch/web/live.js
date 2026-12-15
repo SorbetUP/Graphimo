@@ -12,7 +12,7 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
     const symbols = {'+':'+',mul:'×',sub:'−',truediv:'÷',matmul:'@',MatMul:'@',add:'+'};
     function glyph(i) {
         const node = nodes[i], kind = node.kind, id = node.slot || prefix+'n'+i;
-        const attrs = `data-id="${id}" data-kind="${esc(kind)}" data-module="${esc(node.name)}"`;
+        const attrs = `data-id="${id}" data-kind="${esc(kind)}" data-owner="${esc(nodes[node.parent]?.kind || '')}" data-module="${esc(node.name)}"`;
         const title = node.title || (node.count ? (node.repeat || 'Group')+' × '+node.count : context?.names[kind] || kind);
         const sub = context && context.scopes[node.repeat || kind];
         if (context && node.line) context.lines[id] = [node.line-1];
