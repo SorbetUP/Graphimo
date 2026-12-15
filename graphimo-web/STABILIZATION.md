@@ -16,6 +16,8 @@ Référence Chromium 1280 × 720 — canvas, bibliothèque et logs avant modific
 ## Vérification et limites
 
 - Tests sans dossier PyTorch et avec découverte coupée. Quatre parcours Chromium sans addons réussis. Six PNG identiques octet pour octet au départ et à 7c51487 (clair 1280 × 720, sombre 896 × 822).
-- Protection optimiste des éditions de fonctions, des gestes de déplacement et des commandes agent. Une course entre processus indépendants reste possible entre vérification et écriture. Historique des modifications internes d’un addon distinct de celui du canvas.
-- Aucune validation sur matériel tactile, Firefox ou WebKit. Un avertissement de dépréciation Starlette TestClient.
-- Suite finale sur 7c51487 — .venv/bin/python -m pytest -q --tb=short --durations=5, 173 réussis en 263,35 s, aucun ignoré. git diff --check propre.
+- Protection optimiste des éditions de fonctions, des gestes de déplacement et des commandes agent. 1023f26 et 5d1d3f2 — verrou local filelock partagé par les serveurs Graphimo du même dossier, fusion des résultats et rejet des historiques périmés. Un éditeur tiers peut ignorer le verrou. Historique des modifications internes d’un addon distinct de celui du canvas.
+- 3786948 — cadrage immédiat lors du changement de panneau. Quatre parcours réussis sur Firefox et WebKit (copies temporaires des tests Playwright avec moteur natif). Matériel tactile non testé. Un avertissement de dépréciation Starlette TestClient.
+- Suite sur 7c51487 — .venv/bin/python -m pytest -q --tb=short --durations=5, 173 réussis en 263,35 s, aucun ignoré. git diff --check propre.
+- Comparaison Chromium sur 3786948 — cinq PNG identiques sur six. Bibliothèque sombre 896 × 822, 18 pixels différents sur les coins de deux cartes, trois fois de suite. Aucun déplacement de bloc observé.
+- Suite sur 3786948 — 176 tests collectés, 176 réussis en trois lots disjoints (17 + 93 + 66) sur les 24 fichiers. Aucun ignoré. git diff --check propre.
