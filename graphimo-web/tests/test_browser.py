@@ -49,6 +49,26 @@ def test_browser_workflow(tmp_path):
             }""")
             wire_width = page.locator('#edges path').first.evaluate('(el) => getComputedStyle(el).strokeWidth')
             assert float(wire_width.removesuffix('px')) >= 2.3, wire_width
+            dx, dy, scale = page.evaluate('''() => {
+                const world = document.querySelector('#world');
+                const matrix = () => new DOMMatrix(getComputedStyle(world).transform);
+                const start = matrix();
+                for (const [deltaX, deltaY] of [[85, 0], [0, 60]]) {
+                    document.querySelector('#canvas').dispatchEvent(new WheelEvent('wheel',
+                        {deltaX, deltaY, bubbles:true, cancelable:true}));
+                }
+                const end = matrix();
+                return [end.e-start.e, end.f-start.f, end.a/start.a];
+            }''')
+            assert (dx, dy, scale) == pytest.approx((-85, -60, 1), abs=.01)
+            for modifier in ['Control', 'Meta']:
+                page.keyboard.press(modifier+'+a')
+                page.keyboard.press(modifier+'+c')
+                page.keyboard.press(modifier+'+v')
+                expect(page.locator('.node')).to_have_count(8)
+                expect(page.locator('#edges .wire')).to_have_count(6)
+                page.keyboard.press(modifier+'+z')
+                expect(page.locator('.node')).to_have_count(4)
             # Cut one wire, leaving both blocks and the other branch intact.
             wire = page.locator('#edges .wire').first
             wire.locator('.wire-hit').evaluate("""path => {
@@ -157,6 +177,20 @@ def test_browser_workflow(tmp_path):
             expect(page.locator('#canvas')).to_have_class('no-grid')
             page.locator('#pan-tool').click()
             expect(page.locator('#pan-tool')).to_have_attribute('aria-pressed', 'true')
+            page.locator('#select-tool').click()
+            page.locator('#add-tool').click()
+            page.locator('#new-group').click()
+            page.locator('#ask-confirm').click()
+            group = page.locator('.node[data-kind="group"]').last
+            group.hover(timeout=5000)
+            group.locator('.node-open').click()
+            expect(page.locator('#scope-back')).to_be_visible()
+            page.locator('#add-tool').click()
+            page.get_by_role('button', name='+ Group input').click(timeout=4000)
+            page.locator('#ask-confirm').click()
+            expect(page.locator('#group-interface')).to_contain_text('features')
+            page.locator('#scope-back').click()
+            expect(group.locator('[aria-label="Input features"]')).to_have_count(1)
             assert not errors, errors
             assert 'scale=2.0' in p.read_text()
             browser.close()

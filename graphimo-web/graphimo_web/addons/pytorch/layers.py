@@ -146,6 +146,34 @@ def targets(tree):
 def prepare(source, data, saved):
     tree = ast.parse(source)
     places = list(targets(tree))
+    if 'remove_module' in data:
+        path = data['remove_module']
+        prefix, _, name = path.rpartition('.')
+        owner = data.get('owner')
+        matches = []
+        for _, node, init, pos in places:
+            if name.isdecimal() and pos.get('prefix') == prefix and pos.get('gap') == int(name):
+                if int(name) < len(node.args):
+                    matches.append((node, int(name)))
+            elif (pos.get('side') == 'after' and pos['module'] == name
+                  and (not owner or owner == pos['owner']) and len(node.args) == 1
+                  and not node.keywords and not isinstance(node.args[0], ast.Starred)):
+                matches.append((node, None))
+        if len(matches) != 1:
+            raise ValueError('This operation has no unique single input. Edit its forward method in the code pane.')
+        node, index = matches[0]
+        if index is None:
+            # Bypass only this call. The module may still own shared weights.
+            replacement = ast.get_source_segment(source, node.args[0])
+        else:
+            del node.args[index]
+            replacement = ast.unparse(node)
+        lines = source.encode().splitlines(keepends=True)
+        start = sum(map(len, lines[:node.lineno-1])) + node.col_offset
+        end = sum(map(len, lines[:node.end_lineno-1])) + node.end_col_offset
+        updated = (source.encode()[:start] + replacement.encode() + source.encode()[end:]).decode()
+        ast.parse(updated)
+        return {'source': updated}
     layers = [*saved.values(), *catalog()]
     if 'layer' not in data:
         return dict(layers=[{k:v for k,v in entry.items() if k != 'code'} for entry in layers],

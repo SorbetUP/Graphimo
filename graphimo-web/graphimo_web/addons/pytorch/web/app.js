@@ -463,6 +463,26 @@
         element.querySelector('.bare-side').textContent = node.kind+' '+node.widths.join(' → ');
       }
     }
+    if (template) {
+      // The reference drawing uses named slots instead of live FX ids.
+      for (const node of svg.querySelectorAll('g.node[data-module]')) {
+        const name = node.dataset.module;
+        if (!/^(DeltaLayer[23]?|Engram|AttentionLayer|Mixer|Mixer\.share_linear[12])$/.test(name)) continue;
+        const owner = name.includes('.') ? 'Mixer' : 'Qwen435bA3b';
+        node.dataset.owner = owner;
+        const bounds = node.getBBox();
+        const plus = document.createElementNS(svg.namespaceURI, 'g');
+        plus.setAttribute('class','insert-layer');
+        plus.setAttribute('role','button');
+        plus.setAttribute('tabindex','0');
+        plus.setAttribute('aria-label','Insert after '+name);
+        plus.dataset.insertAfter = name;
+        plus.dataset.owner = owner;
+        plus.setAttribute('transform', 'translate('+(bounds.x+bounds.width-3)+' '+(bounds.y+bounds.height/2)+')');
+        plus.innerHTML = '<circle r="10"/><path d="M-4 0H4M0 -4V4"/>';
+        node.append(plus);
+      }
+    }
     const all = q('.expand-all');
     all.hidden = !BLOCKS.length;
     q('.scope-tools').hidden = !useLayout && !BLOCKS.length && q('.outputs').hidden;
@@ -613,9 +633,17 @@
       window.addEventListener('pointerup', up);
     });
 
+    let panUntil = 0;
     canvas.addEventListener('wheel', e => {
       const pinch = e.ctrlKey || e.metaKey;
-      if (!pinch && (canvas.scrollHeight > canvas.clientHeight || e.shiftKey || e.deltaX || (!e.deltaMode && Math.abs(e.deltaY)<48))) return;
+      const now = performance.now();
+      if (!pinch && (e.deltaX || (!e.deltaMode && (Math.abs(e.deltaY)<48 || now < panUntil)))) {
+        panUntil = now + 220;
+        e.preventDefault();
+        canvas.scrollBy(e.deltaX, e.deltaY);
+        return;
+      }
+      if (!pinch && (canvas.scrollHeight > canvas.clientHeight || e.shiftKey)) return;
       e.preventDefault();
       zoomStep(-Math.max(-120,Math.min(120,e.deltaY*(e.deltaMode?16:1))) * (pinch ? .008:.0012), e);
     }, { passive: false });
@@ -681,6 +709,10 @@
     },
     fit, previous: () => navigate(undo, redo), next: () => navigate(redo, undo),
     get canUndo() { return undo.length > 0; },
+    get selectedOwner() {
+      const current = view.selected && q('.node.lit[data-module], .group-title.lit[data-module]');
+      return current?.dataset.owner || null;
+    },
     get selectedModule() {
       const current = view.selected && q('.node.lit[data-module], .group-title.lit[data-module]');
       return current?.dataset.module;

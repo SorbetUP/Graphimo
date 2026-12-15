@@ -711,3 +711,5 @@ button.node-iteration.on { text-decoration: underline; color: var(--primary); }
     background: color-mix(in srgb, var(--red) 12%, var(--surface));
 }
 .port:not(:hover, :focus-within) .unlink:not(:focus) { position: absolute; right: 0; opacity: 0; pointer-events: none; }
+
+html, body, #canvas, .canvas { overscroll-behavior-x: none; }
