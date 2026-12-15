@@ -606,6 +606,7 @@ class Project(EditHistory):
                 context={'ports': [], 'buffer': OutputBuffer(), 'inner': {}, 'group_inputs': [], 'checkpoint': {}, 'started': time.time(), 'filename': filename}
                 records[i]=context
                 with self.lock:
+                    context['previous'] = self.state[i]
                     self.invalidate(self.model.descendants({i}))
                     self.state[i]={'status': 'running', 'ports': [], 'outputs': [], 'inner': {}}
                     self.log(i, 'Started', run_id=run_id, kind='node_start')
@@ -661,12 +662,16 @@ class Project(EditHistory):
                     output_artifact=self.store.put_file(output_path, kind='run-output', metadata={'instance_id': i}).artifact_id
                     record={'output_artifact': output_artifact, 'id': uuid.uuid4().hex, 'at': time.time(), 'seconds': time.time()-ctx['started'], 'artifact': artifact, 'restorable': bool(artifact), 'reason': checkpoint.get('reason'), 'ports': ctx['ports'], 'signature': self.signature(i), 'digest': iteration.digest(ctx['buffer'].items, ctx['ports']), 'parents': {p: self.state[p].get('version') for p in self.model.deps()[i]}, 'arity': len(self.model.definitions[self.model.instances[i].function].outputs)}
                     with self.lock:
-                        self.history.setdefault(i, []).append(record)
-                        self.persist('history.json', self.history)
+                        history = {**self.history, i: [*self.history.get(i, []), record]}
+                        self.persist('history.json', history)
+                        self.history = history
                         self.state[i].update(status='valid', version=record['id'], seconds=record['seconds'])
                         self.log(i, f"Completed in {record['seconds']:.2f}s", run_id=run_id, kind='node_end')
                 except Exception as e:
                     with self.lock:
+                        previous = ctx['previous']
+                        if previous.get('version'):
+                            self.state[i] = {**previous, 'historical': True}
                         self.state[i].update(status='error', reason=str(e))
                         self.log(i, e, run_id=run_id, kind='node_error')
     def signature(self, i):
