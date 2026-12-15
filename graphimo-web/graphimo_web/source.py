@@ -356,6 +356,15 @@ class ProjectSource:
             self.set_binding(data['id'], data['input'], data.get('expression', ''))
         elif op == 'disable':
             self.instances[data['id']].disabled = bool(data['disabled'])
+        elif op == 'delete_many':
+            ids = set(data['ids'])
+            if not ids or not ids.issubset(self.instances):
+                raise GraphError('Selection has changed')
+            for edge in self.edges():
+                if edge['source'] in ids:
+                    self.instances[edge['target']].bindings.pop(edge['input'], None)
+            for ident in ids:
+                del self.instances[ident]
         elif op == 'delete':
             self.delete(data['id'])
         else:

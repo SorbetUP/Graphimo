@@ -218,6 +218,14 @@ class GroupSource:
         elif op == 'return':
             self.return_expr = data['expression']
         else:
+            if op == 'delete_many':
+                removed = {m.instances[i].variable for i in data['ids']}
+                outputs = self.output_expressions()
+                for idx, value in enumerate(outputs):
+                    if any(isinstance(n, ast.Name) and n.id in removed for n in ast.walk(expression(value))):
+                        outputs[idx] = 'None'
+                if outputs:
+                    self.return_expr = outputs[0] if len(outputs)==1 else '(' + ', '.join(outputs) + ')'
             if op == 'delete':
                 n = m.instances[data['id']]
                 names = {x.id for x in ast.walk(expression(self.return_expr)) if isinstance(x, ast.Name)}
@@ -249,10 +257,8 @@ class GroupSource:
             boundary_ports=[group_inputs.get(name, {}) for name in input_names] if ident == GROUP_IN else []
             boundary_status='valid' if ident == GROUP_IN and group_inputs else 'idle'
             return {'id': ident, 'function': label, 'variable': ident, 'bindings': bindings, 'disabled': False, 'definition': asdict(Definition(label, ins, outs, 'Group interface', kind='boundary')), 'runtime': {'status': boundary_status, 'ports': boundary_ports, 'outputs': []}, 'history': [], 'position': layout.get(ident, position)}
-        # A boundary card that exposes no port is a card that does nothing: it is
-        # only drawn when there is something to hand in or out.
-        if input_names:
-            instances.append(boundary(GROUP_IN, 'Group inputs', [], self.definition.inputs, {}, {'x': -320, 'y': 0}))
+        # The input card also creates the first port of a closed group.
+        instances.append(boundary(GROUP_IN, 'Group inputs', [], self.definition.inputs, {}, {'x': -320, 'y': 0}))
         output_names = public_output_names(len(values), self.fn.name, self.source)
         if output_names:
             instances.append(boundary(GROUP_OUT, 'Group outputs', [Port(name) for name in output_names], [], {name: v for name, v in zip(output_names, values)}, {'x': max(340, len(m.instances)*325), 'y': 0}))

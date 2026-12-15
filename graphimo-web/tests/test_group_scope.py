@@ -1,4 +1,4 @@
-"""A Group scope shows real ports, or no boundary card at all."""
+"""Group inputs can be created even without incoming connections."""
 import shutil
 from pathlib import Path
 import pytest
@@ -32,9 +32,10 @@ def test_a_group_of_the_whole_graph_hands_back_what_its_leaves_built(project):
     """
     created = ScopeManager(project).create_from_selection('whole', list(project.model.instances))
     view = ScopeManager(project).view(created['scope'])
-    assert [i['function'] for i in view['instances']] == ['generate', 'normalize', 'summarize', 'plot', 'Group outputs']
+    assert [i['function'] for i in view['instances']] == ['generate', 'normalize', 'summarize', 'plot', 'Group inputs', 'Group outputs']
     cards = bounds(view)
-    assert set(cards) == {'group_outputs'}
+    assert set(cards) == {'group_inputs', 'group_outputs'}
+    assert cards[GROUP_IN]['definition']['outputs'] == []
     assert [p['name'] for p in cards['group_outputs']['definition']['inputs']] == ['result', 'result_2', 'result_3']
     assert len(view['edges']) == 6
     assert view['group']['inputs'] == []
@@ -126,3 +127,15 @@ def test_duplicate_wires(project):
     assert len([e for e in project.model.edges() if e['source'] in copies.values() and e['target'] in copies.values()]) == 3
     project.edit('undo', {})
     assert set(project.model.instances) == set(ids)
+
+
+def test_multi_delete_and_undo_inside_closed_group(project):
+    manager = ScopeManager(project)
+    ids = list(project.model.instances)
+    scope = manager.create_from_selection('whole', ids)['scope']
+    manager.edit(scope, 'delete_many', {'ids':ids})
+    view = manager.view(scope)
+    assert all(n['definition']['kind'] == 'boundary' for n in view['instances'])
+    assert GROUP_IN in bounds(view)
+    manager.edit(scope, 'undo', {})
+    assert set(ids) <= {n['id'] for n in manager.view(scope)['instances']}

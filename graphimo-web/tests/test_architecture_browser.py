@@ -98,6 +98,21 @@ def test_terminal_and_byhand_reference(tmp_path):
             layer.hover()
             plus = layer.locator('[data-insert-after="DeltaLayer"]')
             expect(plus).to_have_css('opacity','1')
+            for zoom in [False, True]:
+                if zoom:
+                    frame.get_by_role('button', name='Zoom in').click()
+                    layer.hover()
+                assert plus.evaluate('''plus => {
+                    const p = plus.querySelector('circle').getBoundingClientRect();
+                    const n = plus.parentElement.querySelector('.face').getBoundingClientRect();
+                    const x = p.x + p.width/2, y = p.y + p.height/2;
+                    return y > n.bottom && [...document.querySelectorAll('g.edge.data path')].some(path => {
+                        const local = new DOMPoint(x,y).matrixTransform(path.getScreenCTM().inverse());
+                        return path.isPointInStroke(local);
+                    });
+                }''')
+            frame.locator('.pct').click()
+            layer.hover()
             plus.click(timeout=4000)
             expect(frame.locator('select[aria-label="Insertion point"] option:checked')).to_contain_text('after DeltaLayer')
             frame.get_by_role('button',name='Close', exact=True).click()

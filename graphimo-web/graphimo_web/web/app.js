@@ -647,33 +647,24 @@ $('scope-back').onclick = async () => {
     scopes.pop();
     await switchScope();
 };
-function renderGroupInterface() {
-    const box = $('group-interface');
-    if (!state.group) {
-        box.classList.add('hidden');
-        return;
+async function addGroupInput() {
+    const name = await ask({title:'Add group input', value:'features', confirmLabel:'Add input',
+        message:'Connect the new port here. Supply its value on the parent graph.'});
+    if (name) await safeAction('edit/add_input', {name});
+}
+async function deleteBlocks(ids, confirm = false) {
+    if (state.busy || !ids.length) return;
+    const blocks = state.instances.filter(n => ids.includes(n.id) && n.definition.kind !== 'boundary');
+    if (!blocks.length) return;
+    const label = blocks.length === 1 ? displayFunctionName(blocks[0].function) : blocks.length + ' blocks';
+    if (confirm && !await ask({title:'Delete ' + label + '?', message:'Undo restores the blocks and connections.',
+        confirmLabel:blocks.length === 1 ? 'Delete block' : 'Delete blocks', danger:true})) return;
+    const result = await safeAction('edit/delete_many', {ids:blocks.map(n => n.id)});
+    if (result) {
+        pending = wirePoint = null;
+        select(null);
+        toast('Deleted ' + label + ' · Undo to restore');
     }
-    box.classList.remove('hidden');
-    if (box.contains(document.activeElement))
-        return;
-    const key = JSON.stringify(state.group);
-    if (box.dataset.key === key)
-        return;
-    box.dataset.key = key;
-    box.replaceChildren(el('strong', '', 'Group interface'), el('small', '', 'Inputs: ' + state.group.inputs.map(p => p.name + (p.annotation ? ': ' + p.annotation : '')).join(', ')), el('label', '', 'Return expression'));
-    const i = el('input');
-    i.value = state.group.return;
-    i.onchange = () => safeAction('edit/return', { expression: i.value });
-    const add = button('+ Group input', async () => {
-        const name = await ask({title:'Add group input', value:'features', confirmLabel:'Add input',
-            message:'Creates an input on the group and a matching output inside it.'});
-        if (!name) return;
-        add.blur();
-        await safeAction('edit/add_input', {name});
-        fit();
-    });
-    box.prepend(add);
-    box.append(i, el('small', '', 'Use input names or node result variables in bindings and return.'));
 }
 $('new-group').onclick = async () => {
     const name = await ask({ title: 'Name this Group', message: 'It becomes one Block in this graph, and can be reused.', value: 'preprocessing', confirmLabel: 'Create Group' });
@@ -943,7 +934,7 @@ function renderNodes() {
             quick.append(open);
         }
         if (d.kind !== 'boundary') quick.append(run);
-        if (d.kind !== 'meta') {
+        if (d.kind !== 'meta' && d.kind !== 'boundary') {
             const inspect = iconButton(el('button'), 'code', 'Open code for ' + displayName);
             inspect.onclick = e => { e.stopPropagation(); openBlockCode(n.id); };
             quick.append(inspect);
@@ -953,11 +944,7 @@ function renderNodes() {
             remove.disabled = state.busy;
             remove.onclick = async e => {
                 e.stopPropagation();
-                const ok = await ask({ title: `Delete ${displayName}?`, message: 'Its outgoing links are disconnected. Undo brings the block back.', confirmLabel: 'Delete block', danger: true });
-                if (!ok)
-                    return;
-                await safeAction('edit/delete', { id: n.id });
-                select(null);
+                await deleteBlocks(selectedIds.has(n.id) ? [...selectedIds] : [n.id], true);
             };
             quick.append(remove);
         }
@@ -1061,6 +1048,10 @@ function renderNodes() {
             body.append(row);
         }
         card.append(body);
+        if (n.id === 'group_inputs') {
+            const add = button('+ Group input', addGroupInput, state.busy, 'add-group-input');
+            card.append(add);
+        }
         const hasGroupValue = Boolean(r.outputs?.length || r.ports?.some(port =>
             port?.summary || port?.shape || port?.table || (port?.text && !/^(?:builtins|torch|numpy|pandas|graphimo_models)(?:\.[A-Za-z_]\w*)+$/.test(port.text))));
         if (d.kind === 'group' && r.status === 'idle' && d.outputs?.length && !hasGroupValue) {
@@ -1898,7 +1889,6 @@ async function refresh(force = false) {
         $('project-pill').classList.toggle('hidden', !scope);
         $('scope-back').classList.toggle('hidden', !scope);
         $('new-group').disabled = state.busy;
-        renderGroupInterface();
         $('stop').disabled = !state.busy;
         showRunState();
         $('source-btn').disabled = state.busy;
@@ -1923,7 +1913,7 @@ async function refresh(force = false) {
         syncCustomWidgets(state.widgets, state.busy);
         if (customPending)
             return;
-        if ((force || key !== lastGraph) && !dragging && gesture?.kind !== 'resize' && !(!force && document.activeElement?.matches('input,textarea,select') && document.activeElement?.closest('.node-result,.port-input-control,#group-interface,.result-dialog'))) {
+        if ((force || key !== lastGraph) && !dragging && gesture?.kind !== 'resize' && !(!force && document.activeElement?.matches('input,textarea,select') && document.activeElement?.closest('.node-result,.port-input-control,.result-dialog'))) {
             lastGraph = key;
             renderNodes();
             if (initialFitPending) {
@@ -2443,6 +2433,11 @@ window.addEventListener('keydown', e => {
     }
     if (editing || document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.toLowerCase();
+    if (key === 'delete' || key === 'backspace') {
+        e.preventDefault();
+        if (!e.repeat) deleteBlocks([...selectedIds]);
+        return;
+    }
     if (key === 'v') { e.preventDefault(); setTool('select'); }
     if (key === 'h') { e.preventDefault(); setTool('pan'); }
     if (key === 'a') { e.preventDefault(); togglePalette(); }

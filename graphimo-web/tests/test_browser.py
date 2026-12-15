@@ -69,6 +69,13 @@ def test_browser_workflow(tmp_path):
                 expect(page.locator('#edges .wire')).to_have_count(6)
                 page.keyboard.press(modifier+'+z')
                 expect(page.locator('.node')).to_have_count(4)
+            for key in ['Delete','Backspace']:
+                page.keyboard.press('Control+a')
+                page.keyboard.press(key)
+                expect(page.locator('.node')).to_have_count(0)
+                page.keyboard.press('Control+z')
+                expect(page.locator('.node')).to_have_count(4)
+                expect(page.locator('#edges .wire')).to_have_count(3)
             # Cut one wire, leaving both blocks and the other branch intact.
             wire = page.locator('#edges .wire').first
             wire.locator('.wire-hit').evaluate("""path => {
@@ -185,10 +192,10 @@ def test_browser_workflow(tmp_path):
             group.hover(timeout=5000)
             group.locator('.node-open').click()
             expect(page.locator('#scope-back')).to_be_visible()
-            page.locator('#add-tool').click()
-            page.get_by_role('button', name='+ Group input').click(timeout=4000)
+            expect(page.locator('#group-interface')).to_have_count(0)
+            page.locator('#node-group_inputs .add-group-input').click(timeout=4000)
             page.locator('#ask-confirm').click()
-            expect(page.locator('#group-interface')).to_contain_text('features')
+            expect(page.locator('#node-group_inputs')).to_contain_text('features')
             page.locator('#scope-back').click()
             expect(group.locator('[aria-label="Input features"]')).to_have_count(1)
             assert not errors, errors

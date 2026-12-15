@@ -163,23 +163,15 @@
     color: var(--primary);
 }
 
-.group-interface {
-    margin: 8px 0;
-    padding: 9px;
-    background: var(--bg);
-    border-radius: 8px;
-    display: grid;
-    gap: 7px;
-    font-size: 11px;
+.node .add-group-input {
+    display: block;
+    margin: 6px 12px 10px;
+    width: calc(100% - 24px);
+    border: 1px dashed var(--line);
+    color: var(--primary);
+    font-size: 12px;
 }
-
-.group-interface label {
-    font-weight: 600;
-}
-
-.group-interface input {
-    width: 100%;
-}
+.node .add-group-input:hover { background: var(--primary-soft); }
 
 .node-output-tools {
     display: flex;
