@@ -211,16 +211,15 @@ def test_visual_browser(tmp_path):
             page.locator('#result-close').click()
             page.set_viewport_size({'width': 1440, 'height': 900})
             node = page.locator('#node-' + target['id'])
-            expect(node.locator('.port.output .port-value')).to_have_text('not run')
-            assert node.locator('.port.output .port-value').get_attribute('title').startswith('Run normalize to compute ')
-            expect(node.locator('.group-empty-state')).to_be_visible()
-            expect(node.locator('.group-empty-state')).to_contain_text('Ready to run')
-            expect(node.locator('.group-empty-state')).to_contain_text('2 inputs · 1 output')
+            expect(node.locator('.group-empty-state,.node-run')).to_have_count(0)
+            expect(node.locator('.node-open')).to_have_count(1)
+            label = node.locator('.port.output .port-value').inner_text()
+            assert label and label != 'not run'
             target['runtime'] = {'status': 'valid', 'ports': [{'type': 'list', 'summary': '3 values', 'text': 'builtins.list'}], 'outputs': []}
             page.reload(wait_until='domcontentloaded')
             node = page.locator('#node-' + target['id'])
             expect(node.locator('.group-empty-state')).to_have_count(0)
-            expect(node.locator('.port.output .port-value')).to_have_text('3 values')
+            expect(node.locator('.port.output .port-value')).to_have_text(label)
             target['runtime'] = {'status': 'idle', 'ports': [{'type': 'list', 'text': 'builtins.list'}], 'outputs': []}
             page.reload(wait_until='domcontentloaded')
             node = page.locator('#node-' + target['id'])

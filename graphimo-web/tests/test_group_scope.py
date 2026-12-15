@@ -139,3 +139,30 @@ def test_multi_delete_and_undo_inside_closed_group(project):
     assert GROUP_IN in bounds(view)
     manager.edit(scope, 'undo', {})
     assert set(ids) <= {n['id'] for n in manager.view(scope)['instances']}
+
+
+def test_drop_exposes_free_inputs_without_overwriting_wires(project):
+    scopes = ScopeManager(project)
+    created = scopes.create_from_selection('pair', ['1a2b3c4d', '2a2b3c4d'])
+    scope = created['scope']
+    result = scopes.edit(scope, 'expose_inputs', {'id': '2a2b3c4d'})
+    assert result['inputs'] == ['scale']
+    view = scopes.view(scope)
+    assert view['group']['inputs'][0]['default'] == '1.0'
+    assert {e['input']: e['source'] for e in view['edges'] if e['target'] == '2a2b3c4d'} == {
+        'data': '1a2b3c4d', 'scale': GROUP_IN}
+    with pytest.raises(GraphError, match='No free inputs'):
+        scopes.edit(scope, 'expose_inputs', {'id':'2a2b3c4d'})
+    scopes.edit(scope, 'undo', {})
+    assert scopes.view(scope)['group']['inputs'] == []
+
+
+def test_drop_replacing_binding_checks_snapshot(project):
+    scopes = ScopeManager(project)
+    scope = scopes.create_from_selection('pair', ['1a2b3c4d', '2a2b3c4d'])['scope']
+    ident = '2a2b3c4d'
+    with pytest.raises(GraphError, match='Bindings changed'):
+        scopes.edit(scope, 'expose_inputs', {'id':ident, 'replace':{}})
+    bindings = scopes.get(scope)[1].model.instances[ident].bindings
+    scopes.edit(scope, 'expose_inputs', {'id':ident, 'replace':bindings})
+    assert {e['source'] for e in scopes.view(scope)['edges'] if e['target']==ident} == {GROUP_IN}

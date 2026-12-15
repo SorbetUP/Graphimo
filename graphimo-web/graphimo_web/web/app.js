@@ -647,6 +647,26 @@ $('scope-back').onclick = async () => {
     scopes.pop();
     await switchScope();
 };
+async function exposeGroupInputs(id) {
+    const node = state.instances.find(item => item.id === id);
+    const scope = currentScope();
+    if (!scope || !node) return;
+    const ports = node.definition.inputs;
+    if (!ports.length) return toast('This block has no inputs to expose.');
+    const data = {id};
+    if (ports.every(port => Object.hasOwn(node.bindings, port.name))) {
+        const wired = new Set(state.edges.filter(edge => edge.source === 'group_inputs' &&
+            edge.target === id).map(edge => edge.input));
+        const replace = ports.filter(port => !wired.has(port.name)).map(port => port.name);
+        if (!replace.length) return toast('Already connected to Group inputs.');
+        if (!await ask({title:'Make this an entry block?', confirmLabel:'Replace bindings',
+            message:'Replace the current connections or values for '+replace.join(', ')+' with group inputs?',
+            danger:true}) || scope !== currentScope()) return;
+        data.replace = node.bindings;
+    }
+    const result = await safeAction('edit/expose_inputs', data);
+    if (result) toast('Group inputs · '+result.inputs.join(', '));
+}
 async function addGroupInput() {
     const name = await ask({title:'Add group input', value:'features', confirmLabel:'Add input',
         message:'Connect the new port here. Supply its value on the parent graph.'});
@@ -891,7 +911,7 @@ function renderNodes() {
         }
         // What the last rerun changed, and what it cost. Absent until a block has a
         // run with a fingerprint: "not run yet" must not read as "nothing changed".
-        if (r.iteration?.caption) {
+        if (d.kind !== 'group' && r.iteration?.caption) {
             const previous = r.iteration.previous_id;
             const on = Boolean(previous) && comparing.has(n.id);
             const line = el(
@@ -915,14 +935,6 @@ function renderNodes() {
         if (status) head.append(status);
         const quick = el('div', 'node-quick');
         const displayName = displayFunctionName(n.function);
-        const run = iconButton(el('button', 'node-run'), 'play', 'Run ' + displayName);
-        run.title = 'Run ' + displayName;
-        run.disabled = state.busy || ['blocked', 'disabled'].includes(r.status);
-        run.addEventListener('pointerdown', e => e.stopPropagation());
-        run.addEventListener('click', e => {
-            e.stopPropagation();
-            safeAction('run', { id: n.id, parallel });
-        });
         if (d.kind === 'meta' || d.kind === 'group') {
             const openLabel = 'Open ' + d.kind;
             const open = iconButton(el('button', 'node-open'), 'arrow', openLabel);
@@ -933,7 +945,17 @@ function renderNodes() {
             };
             quick.append(open);
         }
-        if (d.kind !== 'boundary') quick.append(run);
+        if (!['boundary', 'group'].includes(d.kind)) {
+            const run = iconButton(el('button', 'node-run'), 'play', 'Run ' + displayName);
+            run.title = 'Run ' + displayName;
+            run.disabled = state.busy || ['blocked', 'disabled'].includes(r.status);
+            run.addEventListener('pointerdown', e => e.stopPropagation());
+            run.addEventListener('click', e => {
+                e.stopPropagation();
+                safeAction('run', { id: n.id, parallel });
+            });
+            quick.append(run);
+        }
         if (d.kind !== 'meta' && d.kind !== 'boundary') {
             const inspect = iconButton(el('button'), 'code', 'Open code for ' + displayName);
             inspect.onclick = e => { e.stopPropagation(); openBlockCode(n.id); };
@@ -1024,20 +1046,16 @@ function renderNodes() {
                     && /^(?:builtins|torch|numpy|pandas|graphimo_models)(?:\.[A-Za-z_]\w*)+$/.test(preview);
                 // Prefer the live value in the canvas. Port names and backend
                 // expressions remain available on hover for diagnostics.
-                const hasValuePreview = Boolean(value?.summary || summary || (preview && preview !== type && !qualifiedType));
-                const notRun = d.kind === 'group' && r.status === 'idle' && !hasValuePreview;
                 // The port name is the returned expression, which can be a whole list
                 // comprehension: only a short identifier reads as a label on the card.
                 const readable = /^[A-Za-z_]\w{0,23}$/.test(output.name || '') ? output.name : d.outputs.length > 1 ? `result ${index + 1}` : 'result';
                 // A Group boundary hands names in and out: on `Group inputs` the name is
                 // the whole point, the type is context.
-                const label = d.kind === 'boundary'
+                const label = ['boundary','group'].includes(d.kind)
                     ? readable
-                    : value?.summary || summary || (preview && preview !== type && !qualifiedType ? preview : notRun ? 'not run' : shortType || readable);
+                    : value?.summary || summary || (preview && preview !== type && !qualifiedType ? preview : shortType || readable);
                 const valueLabel = el('span', 'port-value', label);
-                const detail = notRun
-                    ? `Run ${displayFunctionName(n.function)} to compute ${readable}`
-                    : String(value?.summary || preview || output.name || label);
+                const detail = String(value?.summary || preview || output.name || label);
                 valueLabel.title = detail;
                 valueLabel.dataset.tooltip = detail;
                 valueLabel.setAttribute('aria-label', detail);
@@ -1050,21 +1068,9 @@ function renderNodes() {
         card.append(body);
         if (n.id === 'group_inputs') {
             const add = button('+ Group input', addGroupInput, state.busy, 'add-group-input');
-            card.append(add);
+            card.append(add, el('small','drop-caption','Drop a block here to expose its free inputs'));
         }
-        const hasGroupValue = Boolean(r.outputs?.length || r.ports?.some(port =>
-            port?.summary || port?.shape || port?.table || (port?.text && !/^(?:builtins|torch|numpy|pandas|graphimo_models)(?:\.[A-Za-z_]\w*)+$/.test(port.text))));
-        if (d.kind === 'group' && r.status === 'idle' && d.outputs?.length && !hasGroupValue) {
-            const empty = el('div', 'group-empty-state');
-            const mark = el('span', 'group-empty-icon');
-            mark.append(icon('play'));
-            const copy = el('div', 'group-empty-copy');
-            copy.append(el('strong', '', 'Ready to run'), el('span', '', 'Run this Group to calculate its outputs.'));
-            const count = el('small', '', `${d.inputs.length} input${d.inputs.length === 1 ? '' : 's'} · ${d.outputs.length} output${d.outputs.length === 1 ? '' : 's'}`);
-            empty.append(mark, copy, count);
-            card.append(empty);
-        }
-        if (r.outputs?.length || r.ports?.some(p => p.shape || p.table) || r.reason) {
+        if (d.kind !== 'group' && (r.outputs?.length || r.ports?.some(p => p.shape || p.table) || r.reason)) {
             const outputWrap = el('div', 'node-output-wrap');
             const result = el('div', 'node-result');
             const expand = iconButton(el('button', 'node-expand'), 'fit', 'Open full output');
@@ -2017,6 +2023,15 @@ canvas.addEventListener('pointerdown', e => {
     }
     canvas.setPointerCapture(e.pointerId);
 });
+const groupInputCard = () => document.getElementById('node-group_inputs');
+function inputDrop(g, e) {
+    const target = groupInputCard();
+    if (!target || !g.moved || state.busy || g.ids.length !== 1 ||
+        ['group_inputs','group_outputs'].includes(g.ids[0])) return false;
+    const rect = target.getBoundingClientRect();
+    return e.clientX >= rect.left && e.clientX <= rect.right &&
+        e.clientY >= rect.top && e.clientY <= rect.bottom;
+}
 window.addEventListener('pointermove', e => {
     if (pending) { wirePoint = { x: e.clientX, y: e.clientY }; drawEdges(); }
     if (!gesture)
@@ -2029,6 +2044,7 @@ window.addEventListener('pointermove', e => {
         transform();
     }
     else if (gesture.kind === 'nodes') {
+        groupInputCard()?.classList.toggle('drop-active', inputDrop(gesture,e));
         for (const id of gesture.ids) {
             const origin = gesture.origins[id];
             const p = { x: origin.x + dx / zoom, y: origin.y + dy / zoom };
@@ -2058,6 +2074,18 @@ window.addEventListener('pointerup', e => {
     canvas.classList.remove('panning');
     if (g.kind === 'nodes') {
         dragging = false;
+        groupInputCard()?.classList.remove('drop-active');
+        if (inputDrop(g,e)) {
+            Object.assign(positions, g.origins);
+            const id = g.ids[0];
+            const card = $('node-' + id);
+            card.style.left = positions[id].x + 'px';
+            card.style.top = positions[id].y + 'px';
+            drawEdges();
+            renderMinimap();
+            void exposeGroupInputs(id);
+            return;
+        }
         if (g.moved) {
             fitWithDrawer = false;
             for (const id of g.ids) {
@@ -2100,6 +2128,7 @@ window.addEventListener('pointerup', e => {
     if (g.kind === 'pan' && g.moved) { fitWithDrawer = false; drawerCameraRestore = null; saveViewport(); }
 });
 window.addEventListener('pointercancel', () => {
+    groupInputCard()?.classList.remove('drop-active');
     gesture?.box?.remove();
     if (gesture?.kind === 'resize')
         $('node-' + gesture.id)?.classList.remove('resizing');
@@ -2196,12 +2225,12 @@ canvas.addEventListener('contextmenu', e => {
     showMenu(false);
     const card = e.target.closest('.node');
     if (card && !selectedIds.has(card.id.slice(5))) select(card.id.slice(5));
-    const node = selectedIds.size === 1 && state.instances.find(n => n.id === selected);
+    const node = selectedIds.size === 1 ? state.instances.find(n => n.id === selected) : null;
     const multi = selectedIds.size > 1;
     updateGroupSelectionControl();
     $('context-title').textContent = node ? displayFunctionName(node.function) : multi ? selectedIds.size + ' selected' : 'Canvas';
     $('context-run').hidden = !node || node.definition.kind === 'boundary';
-    $('context-run').disabled = !!node && $('node-' + node.id).querySelector('.node-run')?.disabled;
+    $('context-run').disabled = state.busy || ['blocked', 'disabled'].includes(node?.runtime.status);
     $('context-run').onclick = () => safeAction('run', {id:node.id, parallel});
     $('context-open').hidden = !node || node.definition.kind === 'boundary';
     $('context-open').textContent = node && ['group','meta'].includes(node.definition.kind) ? 'Open block' : 'Edit code';
