@@ -282,7 +282,7 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .component { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 #components { padding: 0 2px 20px 0; }
 .component[aria-label^="Place control"] { white-space: nowrap; }
-.artifact-entry { display: grid; gap: 2px; margin: 2px 0 7px; }
+.artifact-entry { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 2px 0 7px; }
 .artifact-section-title { margin: 13px 0 5px; padding-top: 7px; border-top: 1px solid var(--line); font-size: 11px; font-weight: 650; color: var(--muted); }
 .artifact-refresh, .artifact-more { width: 100%; justify-content: center; margin: 2px 0 6px; min-height: 28px; font-size: 11px; }
 .artifact-record { display: grid; gap: 3px; margin: 3px 0; padding: 8px; border-radius: 7px; background: var(--bg); }
@@ -290,7 +290,7 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .artifact-record small { color: var(--muted); font-size: 10px; }
 .snapshot-comparison { padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .snapshot-comparison strong { color: var(--ink); }
-.artifact-snapshot { width: calc(100% - 22px); margin-left: 22px; min-height: 30px; justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--muted); }
+.artifact-snapshot { width: calc(100% - 22px); margin-left: 22px; min-height: 30px; display: block; text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: 11px; color: var(--muted); }
 .component span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .component .icon { color: var(--muted); }
 .component .component-add { opacity: .45; width: 14px; height: 14px; }

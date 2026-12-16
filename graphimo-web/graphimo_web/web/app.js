@@ -76,7 +76,7 @@ function setCategory(value) {
     category = value;
     $('library').querySelector('.panel-heading strong').textContent = value === 'artifacts' ? 'Artifacts' : 'Library';
     $('library').querySelector('.library-tabs').classList.toggle('hidden', value === 'artifacts');
-    $('search').placeholder = value === 'artifacts' ? 'Search artifacts…' : 'Search blocks…';
+    $('search').placeholder = value === 'artifacts' ? 'Search artifacts, blocks or run IDs…' : 'Search blocks…';
     document.querySelectorAll('[data-category]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.category === value)));
     $('palette').classList.toggle('hidden', value !== 'all');
     $('components').classList.toggle('hidden', value === 'all');
@@ -1560,12 +1560,17 @@ function renderLibrary() {
         else if (!matchingArtifacts.length) list.append(el('p', 'hint', q ? 'No matching artifacts' : 'No stored artifacts yet.'));
         if (artifactNext) list.append(button(artifactLoading ? 'Loading…' : 'Load more artifacts', () => loadArtifactPage(true), artifactLoading, 'artifact-more'));
         list.append(el('div', 'artifact-section-title', 'Run snapshots'));
-        const items = (state?.instances || []).filter(n => n.history.length && `${n.function} ${displayFunctionName(n.function)}`.toLowerCase().includes(q));
-        for (const n of items) {
+        let matches = 0;
+        for (const n of state?.instances || []) {
+            const byName = `${n.function} ${displayFunctionName(n.function)}`.toLowerCase().includes(q);
+            const history = byName ? n.history : n.history.filter(record =>
+                [record.run_id, record.id].some(id => id?.toLowerCase().includes(q)));
+            if (!history.length) continue;
+            matches++;
             const entry = el('div', 'artifact-entry');
             const expanded = artifactExpanded === n.id;
             const displayName = displayFunctionName(n.function);
-            const b = button(`${displayName} · ${n.history.length} snapshots`, () => {
+            const b = button(`${displayName} · ${history.length} snapshots`, () => {
                 artifactExpanded = expanded ? null : n.id;
                 renderLibrary();
             }, false, 'component');
@@ -1573,7 +1578,7 @@ function renderLibrary() {
             b.prepend(icon('history'));
             entry.append(b);
             if (expanded) {
-                for (const snapshot of [...n.history].reverse()) {
+                for (const snapshot of [...history].reverse()) {
                     const when = snapshot.at ? new Date(snapshot.at * 1000).toLocaleString() : 'Unknown time';
                     const duration = Number.isFinite(snapshot.seconds) ? ` · ${snapshot.seconds.toFixed(2)}s` : '';
                     const count = (snapshot.ports || []).length;
@@ -1590,7 +1595,7 @@ function renderLibrary() {
             }
             list.append(entry);
         }
-        if (!items.length) list.append(el('p', 'hint', 'Run a block to create result snapshots.'));
+        if (!matches) list.append(el('p', 'hint', q ? 'No matching snapshots' : 'Run a block to create result snapshots.'));
         return;
     }
     if (category === 'presets') {
