@@ -1,5 +1,6 @@
 """Small run manifests refer to existing immutable artifacts and result versions."""
 import ast
+import difflib
 import json
 import re
 import time
@@ -121,8 +122,27 @@ def compare(project, earlier, later):
                 if left.get(k) != right.get(k)}
 
     left, right = a.get('results', {}), b.get('results', {})
-    return dict(canvas=sorted(changes(a.get('view', {}), b.get('view', {}))),
-                status=[a['status'], b['status']], files=list(changes(a['files'], b['files'])),
+    files = list(changes(a['files'], b['files']))
+    patch = []
+    remaining = 64000
+    for name in files:
+        before = a['files'].get(name, '')
+        after = b['files'].get(name, '')
+        if len(before) + len(after) > 250000:
+            patch.append(f'{name} (too large for inline diff)')
+            continue
+        lines = difflib.unified_diff(before.splitlines(), after.splitlines(),
+                                     'earlier/'+name, 'later/'+name, lineterm='')
+        for line in lines:
+            remaining -= len(line)+1
+            if remaining < 0:
+                patch.append('… diff truncated')
+                break
+            patch.append(line)
+        if remaining < 0:
+            break
+    return dict(patch='\n'.join(patch), canvas=sorted(changes(a.get('view', {}), b.get('view', {}))),
+                status=[a['status'], b['status']], files=files,
                 controls=changes(a['controls'], b['controls']),
                 blocks={k: changes(left.get(k, {}), right.get(k, {}))
                         for k in sorted(left.keys() | right.keys())})
