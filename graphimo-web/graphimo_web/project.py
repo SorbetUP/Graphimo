@@ -268,7 +268,12 @@ class Project(EditHistory):
             self.controls[str(name)]=number
             self.persist('controls.json', self.controls)
             if before['branch']['controls'] != self.controls:
-                self.record_edit(before)
+                # The preset and its initial tuning are one undoable canvas operation.
+                if self.edit_undo and node_id in self.edit_undo[-1].get('preset_instances', ()):
+                    self.edit_redo.clear()
+                    self.save_edits()
+                else:
+                    self.record_edit(before)
             self.invalidate(self.model.descendants({node_id}) - {node_id})
         self.push_controls()
         self.log(node_id, f"Control {name} = {number}", kind='control')
