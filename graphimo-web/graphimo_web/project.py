@@ -103,7 +103,7 @@ class Project(EditHistory):
         self.kernel.unsolicited=self.unsolicited
         self.state={}
         self.history=self.read_json('history.json', {})
-        self.steps=self.read_json('steps.json', {})
+        self.load_steps()
         self.layout=self.read_json('layout.json', {})
         self.controls=self.read_json('controls.json', {})
         self.logs=self.read_json('agents.json', [])
@@ -454,7 +454,7 @@ class Project(EditHistory):
             self.commit(self.parse(self.path.read_text()), save=False)
             self.layout = self.read_json('layout.json', {})
             self.history = self.read_json('history.json', {})
-            self.steps = self.read_json('steps.json', {})
+            self.load_steps()
             self.controls = self.read_json('controls.json', {})
             self.load_edits()
             self.loaded_hash=None
@@ -511,6 +511,24 @@ class Project(EditHistory):
             self.persist('layout.json', self.layout)
             if record_history:
                 self.record_edit(before)
+    def load_steps(self):
+        with self.writer:
+            self.steps = self.read_json('steps.json', {})
+            self.step_offset = 0
+            journal = self.meta / 'steps.jsonl'
+            if journal.exists():
+                with journal.open('rb') as stream:
+                    self.read_steps(stream)
+
+    def read_steps(self, stream):
+        stream.seek(self.step_offset)
+        for line in stream:
+            if not line.endswith(b'\n'):
+                break  # interrupted write, replace only this tail on the next append
+            ident, record = json.loads(line)
+            self.steps.setdefault(ident, []).append(record)
+            self.step_offset += len(line)
+
     def record_step(self, ident, run_id, ctx, content):
         metadata = content.get('metadata') or {}
         marker = metadata.get('graphimo')
@@ -531,11 +549,15 @@ class Project(EditHistory):
         if isinstance(values, dict):
             record['metrics'] = {key: v for key, v in list(values.items())[:16]
                                  if len(key) <= 80 and type(v) in (int, float)}
-        with self.writer:
-            steps = self.read_json('steps.json', {})
-            steps.setdefault(ident, []).append(record)
-            self.persist('steps.json', steps)
-            self.steps = steps
+        line = (json.dumps([ident, record], allow_nan=False) + '\n').encode()
+        with self.writer, (self.meta / 'steps.jsonl').open('a+b') as stream:
+            self.read_steps(stream)
+            stream.truncate(self.step_offset)
+            stream.write(line)
+            stream.flush()
+            os.fsync(stream.fileno())
+            self.step_offset += len(line)
+            self.steps.setdefault(ident, []).append(record)
 
     def snapshot_history(self, ident, before=None, run_id=None, limit=20):
         with self.lock:

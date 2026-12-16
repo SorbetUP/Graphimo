@@ -151,3 +151,26 @@ def test_addon_detects_in_place_parameter_update():
     with torch.no_grad():
         model.weight.add_(1)
     assert _input_stamp(model) != before
+
+
+def test_steps_append_without_rewriting_history(tmp_path):
+    path = tmp_path / "train.py"
+    path.write_text(SOURCE)
+    p = Project(path)
+    other = Project(path)
+    try:
+        for i, owner in enumerate((p, other, p)):
+            owner.record_step(NODE, "test", {"started": time.time()},
+                              {"metadata": {"graphimo": {"step": i}}, "data": {"text/plain": str(i)}})
+            if i == 0:
+                journal = next(p.meta.glob("steps.*"))
+                inode = journal.stat().st_ino
+                with journal.open('ab') as stream:
+                    stream.write(b'["interrupted"')
+            else:
+                assert journal.stat().st_ino == inode
+        other.reload()
+        assert [r["step"] for r in other.steps[NODE]] == [0, 1, 2]
+    finally:
+        other.close()
+        p.close()
