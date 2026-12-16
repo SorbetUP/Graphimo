@@ -321,6 +321,11 @@ def create_app(project: Project, token=None):
         from .experiments import recent
         return recent(project)
 
+    @app.post("/api/experiments/checkout")
+    def checkout_run(data: dict):
+        from .experiments import checkout
+        return checkout(project, data["run_id"], data["revision"])
+
     @app.post("/api/experiments/compare")
     def compare_runs(data: dict):
         from .experiments import compare

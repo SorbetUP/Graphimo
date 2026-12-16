@@ -17,11 +17,23 @@ def sources(project):
 
 
 def begin(project, run_id, target, force, parallel, cascade, files):
-    ref = project.store.put_bytes(json.dumps(files, sort_keys=True).encode(), kind='run-source')
-    data = dict(id=run_id, started=time.time(), entry=project.path.name, source=ref.artifact_id,
+    def store(value, kind):
+        return project.store.put_bytes(value, kind=kind).artifact_id
+
+    snapshot = project.graph_snapshot()
+    index = {name: store(text.encode(), 'run-file') for name, text in files.items()}
+    canvas = {k: snapshot[k] for k in ('layout', 'groups')}
+    canvas['managed'] = sorted(snapshot['files'])
+    canvas['addons'] = {path.name: store(path.read_bytes(), 'run-addon')
+                        for path in (project.meta / 'metablocks').glob('*.json')}
+    canvas_id = store(json.dumps(canvas, sort_keys=True).encode(), 'run-canvas')
+    source_id = store(json.dumps(index, sort_keys=True).encode(), 'run-index')
+    data = dict(id=run_id, started=time.time(), entry=project.path.name, source=source_id,
+                canvas=canvas_id, parent=project.read_json('run-head.json', None),
                 controls=project.controls.copy(), target=target, force=force, parallel=parallel,
                 cascade=cascade, planned=list(project.queued), status='running')
     project.persist(f'runs/{run_id}.json', data)
+    project.persist('run-head.json', run_id)
     return data
 
 
@@ -50,14 +62,20 @@ def read(project, run_id, include_source=False):
     if data['status'] == 'running' and project.active_run != run_id:
         data['status'] = 'unfinished'
     if include_source:
-        data['files'] = json.loads(project.store.read_bytes(project.store.get(data['source'])))
+        def load(key):
+            return project.store.read_bytes(project.store.get(key))
+        files = json.loads(load(data['source']))
+        if 'canvas' in data:
+            files = {name: load(key).decode() for name, key in files.items()}
+            data['view'] = json.loads(load(data['canvas']))
+        data['files'] = files
     return data
 
 
 def recent(project):
     paths = sorted((project.meta / 'runs').glob('*.json'), key=lambda p: p.stat().st_mtime_ns, reverse=True)
-    return [{k: data[k] for k in ('id', 'started', 'status')}
-            for path in paths[:50] if re.fullmatch('[a-f0-9]{8,32}', path.stem)
+    return [{k: data.get(k) for k in ('id', 'started', 'status', 'parent', 'canvas')}
+            for path in paths if re.fullmatch('[a-f0-9]{8,32}', path.stem)
             for data in [read(project, path.stem)]]
 
 
@@ -69,7 +87,8 @@ def compare(project, earlier, later):
                 if left.get(k) != right.get(k)}
 
     left, right = a.get('results', {}), b.get('results', {})
-    return dict(status=[a['status'], b['status']], files=list(changes(a['files'], b['files'])),
+    return dict(canvas=sorted(changes(a.get('view', {}), b.get('view', {}))),
+                status=[a['status'], b['status']], files=list(changes(a['files'], b['files'])),
                 controls=changes(a['controls'], b['controls']),
                 blocks={k: changes(left.get(k, {}), right.get(k, {}))
                         for k in sorted(left.keys() | right.keys())})
@@ -91,3 +110,42 @@ def archive(project, run_id):
             controls = Path(__file__).with_name('controls.py').read_text()
             out.writestr('graphimo_web/controls.py', controls + f"\n_VALUES.update({record['controls']!r})\n")
     return buffer.getvalue()
+
+
+def checkout(project, run_id, revision):
+    # Only managed Python files belong to the edit journal. Never overwrite imports.
+    with project.lock, project.writer:
+        project.check_idle()
+        project.check_disk()
+        project.check_edit_revision('source', {'revision': revision})
+        run = read(project, run_id, True)
+        if 'view' not in run or run['entry'] != project.path.name:
+            raise GraphError('Missing canvas snapshot')
+        view = run['view']
+        files = run['files']
+        source = files.pop(run['entry'])
+        managed = {name: files.pop(name) for name in view['managed']}
+        for name, text in files.items():
+            path = (project.root / name).resolve()
+            if not path.is_relative_to(project.root) or not path.is_file() or path.read_text() != text:
+                raise GraphError(f'Imported source differs: {name}')
+        for name, key in view['addons'].items():
+            path = project.meta / 'metablocks' / name
+            if not path.is_file() or path.read_bytes() != project.store.read_bytes(project.store.get(key)):
+                raise GraphError('Addon state differs. Open the recorded Python archive separately.')
+        before = project.graph_snapshot()
+        previous = project.controls
+        try:
+            project.restore_graph_snapshot(dict(source=source, files=managed,
+                                                layout=view['layout'], groups=view['groups']))
+            project.controls = run['controls']
+            project.persist('controls.json', project.controls)
+            project.invalidate(project.state)
+            project.record_edit(before)
+            project.persist('run-head.json', run_id)
+        except Exception:
+            project.controls = previous
+            project.persist('controls.json', previous)
+            project.restore_graph_snapshot(before)
+            raise
+        return {'parent': run_id}
