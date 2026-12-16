@@ -728,3 +728,8 @@ html, body, #canvas, .canvas { overscroll-behavior-x: none; }
 .settings-body button { margin-top:8px; }
 .log-image { display:block; max-width:100%; max-height:320px; margin-top:6px; border-radius:6px; }
 #kernel-usage { color:var(--muted); font-variant-numeric:tabular-nums; padding:6px 12px; border-bottom:1px solid var(--line); }
+
+#save-view[hidden], #saved-views[hidden] { display:none; }
+.run-comparison > div { display:grid; grid-template-columns: minmax(85px, 1fr) 3fr; gap:12px; padding:9px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.run-comparison span { color:var(--muted); font-variant-numeric:tabular-nums; }
+.settings-body select { min-width:0; max-width:100%; }

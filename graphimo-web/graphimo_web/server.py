@@ -316,6 +316,21 @@ def create_app(project: Project, token=None):
         with project.lock:
             return {"src": project.log_images.get(key)}
 
+    @app.get("/api/experiments")
+    def experiments_list():
+        from .experiments import recent
+        return recent(project)
+
+    @app.post("/api/experiments/compare")
+    def compare_runs(data: dict):
+        from .experiments import compare
+        return compare(project, data["earlier"], data["later"])
+
+    @app.get("/api/experiments/{run_id}/python")
+    def run_python(run_id: str):
+        from .experiments import archive
+        return Response(archive(project, run_id), media_type="application/zip")
+
     @app.post("/api/experiment")
     def experiment(data: dict):
         from .experiments import read
