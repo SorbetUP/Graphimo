@@ -52,6 +52,11 @@ function cleanHtml(html) {
         copy(n, out);
     return out;
 }
+function htmlTextFallback(html) {
+    const doc = new DOMParser().parseFromString(String(html), 'text/html');
+    doc.querySelectorAll('script, style, svg, button, input, [hidden]').forEach(node => node.remove());
+    return (doc.body.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 320);
+}
 export function renderTable(table, expanded = false) {
     const box = make('div', 'table-view');
     const toolbar = make('div', 'table-toolbar'), filter = make('input');
@@ -432,8 +437,11 @@ export function renderMime(o, ctx = {}) {
     if (o['text/html']) {
         if (/<script\b/i.test(o['text/html'])) {
             box.classList.add('notebook-html-scripted');
-            if (o['text/plain'] !== undefined)
-                box.append(make('pre', 'mime-fallback', String(o['text/plain'])));
+            const fallback = o['text/plain'] === undefined
+                ? htmlTextFallback(o['text/html'])
+                : String(o['text/plain']);
+            if (fallback)
+                box.append(make('pre', 'mime-fallback', fallback));
             else
                 box.append(make('small', 'interactive-html-hint', 'Interactive HTML output · expand to inspect'));
             const details = make('details', 'interactive-html');
