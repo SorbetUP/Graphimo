@@ -129,6 +129,9 @@ def test_minimap_and_grid_snap(tmp_path):
             page.locator("#redo").click()
             expect(page.locator("#redo")).to_be_disabled()
             assert positions() == moved
+            page.reload()
+            expect(page.locator('.node')).to_have_count(4)
+            assert positions() == moved
             page.keyboard.press("Escape")
 
             # Clicking #minimap pans the canvas.

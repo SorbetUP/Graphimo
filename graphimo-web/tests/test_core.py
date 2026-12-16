@@ -439,3 +439,18 @@ def test_checkpoint_artifact_kinds_are_semantic():
     assert describe([object(), object()])["summary"] == "list · 2 items"
     torch = pytest.importorskip("torch")
     assert checkpoint_kind(torch.nn.Linear(2, 1)) == "pytorch-checkpoint"
+
+
+def test_canvas_assets_match_running_server(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from graphimo_web import server
+    path = tmp_path / 'demo.py'
+    shutil.copy(DEMO, path)
+    web = tmp_path / 'web'
+    web.mkdir()
+    script = web / 'app.js'
+    script.write_text('old protocol')
+    monkeypatch.setattr(server, '__file__', str(tmp_path / 'server.py'))
+    with TestClient(server.create_app(Project(path), token='secret')) as client:
+        script.write_text('new protocol')
+        assert client.get('/assets/app.js').text == 'old protocol'
