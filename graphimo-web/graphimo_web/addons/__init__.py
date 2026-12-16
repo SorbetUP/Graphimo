@@ -24,4 +24,18 @@ def discover():
             plugins.setdefault(d.id, d)
         except Exception as e:
             errors[manifest.parent.name]=str(e)
+    for name in os.getenv('GRAPHIMO_DISABLED', '').split(','):
+        plugins.pop(name, None)
     return plugins, errors
+
+
+def provider(name):
+    """Runtime-only extensions need no palette, UI or model schema."""
+    if os.getenv('GRAPHIMO_DISABLE_ADDONS') == '1' or name in os.getenv('GRAPHIMO_DISABLED', '').split(','):
+        return None
+    if name == 'dvc':
+        from . import dvc
+        return dvc
+    for ep in importlib.metadata.entry_points(group='graphimo_web.observers', name=name):
+        return ep.load()
+    return discover()[0].get(name)

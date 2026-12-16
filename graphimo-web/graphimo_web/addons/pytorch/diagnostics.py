@@ -23,16 +23,27 @@ def _sample(tensor):
                       sample=[x if math.isfinite(x) else None for x in values[:8]])
         if finite:
             result['rms'] = math.sqrt(sum(x*x for x in finite)/len(finite))
+            mean = sum(finite)/len(finite)
+            result['std'] = math.sqrt(sum((x-mean)**2 for x in finite)/len(finite))
+            result['zero_fraction'] = finite.count(0)/len(finite)
         return result
 
 
 def _memory(device):
     import torch
     if device.type == 'cuda':
-        return {'gpu_bytes':torch.cuda.memory_allocated(device),
+        usage = {}
+        with suppress(Exception):
+            usage['gpu_utilization_pct'] = torch.cuda.utilization(device)
+        with suppress(Exception):
+            usage['gpu_reserved_bytes'] = torch.cuda.memory_reserved(device)
+        return {**usage, 'gpu_bytes':torch.cuda.memory_allocated(device),
                 'backend':'rocm' if torch.version.hip else 'cuda'}
     if device.type == 'mps':
-        return {'gpu_bytes':torch.mps.current_allocated_memory(), 'backend':'mps'}
+        usage = {}
+        with suppress(Exception):
+            usage['driver_bytes'] = torch.mps.driver_allocated_memory()
+        return {**usage, 'gpu_bytes':torch.mps.current_allocated_memory(), 'backend':'mps'}
     return {}
 
 
@@ -80,6 +91,11 @@ def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None):
                 for key in ('activation','gradient','weight'):
                     if 'rms' in row.get(key, {}):
                         metrics[f'{name}.{key}_rms'] = row[key]['rms']
+                    sample = row.get(key, {})
+                    if sample.get('nonfinite'):
+                        metrics[f'{name}.{key}_nonfinite'] = sample['nonfinite']
+                if 'std' in row.get('activation', {}):
+                    metrics[f'{name}.activation_std'] = row['activation']['std']
                 if 'host_ms' in row:
                     metrics[f'{name}.host_ms'] = row['host_ms']
             with suppress(Exception):
@@ -93,7 +109,16 @@ def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None):
 
     try:
         try:
-            handles.append(optimizer.register_step_post_hook(report))
+            if optimizer is None:
+                from torch.optim.optimizer import register_optimizer_step_post_hook
+                parameters = {id(p) for p in model.parameters()}
+                def local_report(opt, *args):
+                    with suppress(Exception):
+                        if any(id(p) in parameters for group in opt.param_groups for p in group['params']):
+                            report()
+                handles.append(register_optimizer_step_post_hook(local_report))
+            else:
+                handles.append(optimizer.register_step_post_hook(report))
             for path, layer in model.named_modules():
                 if (path not in layers if layers is not None else any(layer.children())):
                     continue

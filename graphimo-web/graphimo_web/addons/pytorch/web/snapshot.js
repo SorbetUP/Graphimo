@@ -36,6 +36,9 @@ window.renderSnapshot = data => {
             if (!Array.isArray(item?.sample)) continue;
             const line = document.createElement('p');
             line.textContent = key+' · sampled RMS '+format(item.rms)+' · ['+item.sample.map(format).join(', ')+']';
+            if (item.nonfinite) line.textContent += ' · '+item.nonfinite+' non-finite';
+            if (item.std === 0) line.textContent += ' · constant sample';
+            if (Number.isFinite(item.std)) line.textContent += ' · σ '+format(item.std);
             panel.append(line);
         }
         panel.open = !root.childElementCount;

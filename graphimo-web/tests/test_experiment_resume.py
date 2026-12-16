@@ -148,3 +148,77 @@ def test_record_layer_steps(tmp_path):
             assert 'kernel.rss' in rows[0]['metrics']
     finally:
         project.close()
+
+
+def test_external_training_observer(tmp_path, monkeypatch):
+    import os
+    import sys
+    import sysconfig
+    import subprocess
+    pytest.importorskip('torch')
+    path = tmp_path/'fit.py'
+    path.write_text("""# graphimo:node
+def build():
+    import torch
+    return torch.nn.Linear(2, 1)
+
+
+# graphimo:node
+def train(model):
+    import torch
+    opt = torch.optim.SGD(model.parameters(), lr=.1)
+    for _ in range(3):
+        opt.zero_grad()
+        model(torch.ones(4,2)).sum().backward()
+        opt.step()
+    return 3
+
+if __name__ == "__main__":
+    # graphimo:run
+    # graphimo:instance 11111111
+    g_build_11111111 = build()
+    # graphimo:instance 22222222
+    g_train_22222222 = train(model=g_build_11111111)
+    pass
+    # graphimo:end
+""")
+    subprocess.run([sys.executable,'-IS','-c',"""import sys,runpy,importlib.util
+sys.path.append(sys.argv[1])
+assert importlib.util.find_spec("graphimo_web") is None
+assert runpy.run_path("fit.py",run_name="__main__")["g_train_22222222"] == 3""",
+                    sysconfig.get_path('purelib')],cwd=tmp_path,check=True)
+    for disabled in ('0','1'):
+        monkeypatch.setenv('GRAPHIMO_DISABLE_ADDONS',disabled)
+        p = Project(path)
+        try:
+            p.persist('observers.json', {'train':{'missing':{}, 'byhand.pytorch':{'every':1}}})
+            run = p.run(force=True)
+            p.worker.join(60)
+            assert p.state['22222222']['ports'][0]['text'] == '3', p.logs
+            steps = p.progress('22222222',run)['items']
+            if disabled == '1':
+                assert not steps
+            else:
+                assert [s['step'] for s in steps] == [1,2,3], p.logs
+                assert steps[-1]['metrics']['model.activation_std'] == 0
+                assert steps[-1]['metrics']['model.gradient_rms'] == 4
+        finally:
+            p.close()
+
+
+def test_observer_failure_cannot_mask_user_error(monkeypatch):
+    from graphimo_web import addons
+    from graphimo_web.kernel_support import observe_call
+    from contextlib import contextmanager
+    class Broken:
+        @staticmethod
+        @contextmanager
+        def observe_call(args):
+            try:
+                yield
+            finally:
+                raise ValueError('cleanup')
+    monkeypatch.setattr(addons, 'provider', lambda name: Broken)
+    with pytest.raises(RuntimeError, match='original'):
+        with observe_call({'x':{}}, {}):
+            raise RuntimeError('original')
