@@ -210,3 +210,57 @@ def checkout(project, run_id, revision, restore_results=False):
                 except Exception as exc:
                     skipped[ident] = str(exc)
         return dict(parent=run_id, restored=restored, skipped=skipped)
+
+
+def series(project, run_id):
+    """Reuse step metrics and numeric, single-axis XY displays. Never load pickled values."""
+    import math
+    record = read(project, run_id)
+    curves = {}
+    for ident, rows in project.steps.items():
+        for row in rows:
+            if row['run_id'] == run_id:
+                for name, value in row.get('metrics', {}).items():
+                    curves.setdefault(f'{ident} · {name}', {})[row['step']] = value
+    for ident, result in record.get('results', {}).items():
+        if result['status'] != 'valid' or result.get('historical') or not result.get('version'):
+            continue
+        try:
+            outputs = project.snapshot_preview(ident, result['version'])['outputs']
+        except (GraphError, OSError, ValueError):
+            continue
+        for index, output in enumerate(outputs):
+            plot = output.get('application/vnd.plotly.v1+json')
+            if isinstance(plot, dict):
+                layout = plot.get('layout', {})
+                if not isinstance(layout, dict):
+                    continue
+                axes = [layout.get(k, {}) for k in ('xaxis','yaxis')]
+                if any(not isinstance(axis, dict) or axis.get('type','linear') != 'linear'
+                       or axis.get('autorange') == 'reversed' for axis in axes):
+                    continue
+                labels = [a.get('title','') for a in axes]
+                traces = plot.get('data')
+            else:
+                data = output.get('application/json')
+                if not isinstance(data, dict):
+                    continue
+                labels = [data.get(k,'') for k in ('x_label','y_label','x_unit','y_unit')]
+                traces = [data]
+            if not isinstance(traces, list):
+                continue
+            for number, trace in enumerate(traces):
+                if not isinstance(trace, dict) or trace.get('type','scatter') not in ('scatter','scattergl'):
+                    continue
+                if trace.get('xaxis','x') != 'x' or trace.get('yaxis','y') != 'y':
+                    continue
+                x, y = trace.get('x'), trace.get('y')
+                if not isinstance(x, list) or not isinstance(y, list) or not x or len(x) != len(y):
+                    continue
+                if not all(type(v) in (int,float) and abs(v) <= 1e308 and math.isfinite(v) for seq in (x,y) for v in seq):
+                    continue
+                if any(a >= b for a,b in zip(x,x[1:])):
+                    continue
+                label = json.dumps([trace.get('name',number), *labels], sort_keys=True, ensure_ascii=False)
+                curves[f'{ident} · XY {index+1} {label}'] = dict(zip(x,y))
+    return {key: list(points.items()) for key,points in curves.items()}

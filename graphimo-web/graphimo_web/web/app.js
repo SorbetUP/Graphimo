@@ -484,27 +484,16 @@ function renderOutputs(container, n, expanded = false) {
     if (n.runtime.reason)
         container.append(el('div', 'notice', n.runtime.reason));
 }
-async function compareSeries(host, earlier, later, ids, extra) {
+async function compareSeries(host, earlier, later, extra) {
     const keys = [earlier, later, ...extra];
     const colors = ['#358cf0','#e48122','#25a977','#c65d98','#8982eb'];
     const series = new Map();
-    for (const id of ids) {
-        for (const [index, run_id] of keys.entries()) {
-            let offset;
-            do {
-                const page = await request('progress', {id, run_id, offset});
-                for (const {step, metrics} of page.items) {
-                    if (!Number.isFinite(step)) continue;
-                    for (const [name, value] of Object.entries(metrics)) {
-                        if (!Number.isFinite(value)) continue;
-                        const key = id + ' · ' + name;
-                        if (!series.has(key)) series.set(key, keys.map(() => new Map()));
-                        series.get(key)[index].set(step, value);
-                    }
-                }
-                if (!page.more) break;
-                offset = page.offset;
-            } while (host.isConnected);
+    for (const [index,run_id] of keys.entries()) {
+        if (!host.isConnected) return;
+        const curves = await request('experiments/series', {run_id});
+        for (const [key, points] of Object.entries(curves)) {
+            if (!series.has(key)) series.set(key, keys.map(() => new Map()));
+            series.get(key)[index] = new Map(points);
         }
     }
     const select = el('select');
@@ -549,7 +538,7 @@ async function compareSeries(host, earlier, later, ids, extra) {
             ctx.stroke();
         });
         caption.textContent = (delta.checked ? 'Later − earlier' : 'Blue earlier · Orange later') +
-            ' · Steps ' + left + '–' + right + ' · Range ' + min.toPrecision(4) + '–' + max.toPrecision(4);
+            (select.value.includes(' · XY ') ? ' · X ' : ' · Steps ') + left + '–' + right + ' · Range ' + min.toPrecision(4) + '–' + max.toPrecision(4);
     }
     const legend = el('div');
     for (const [i,key] of keys.entries()) {
@@ -646,9 +635,19 @@ async function openExperiments() {
                             : k + ' ' + values.map(v => v ?? '—').join(' → '));
                     line(name, detail.join(' · ') || 'Unchanged');
                 }
+                const changed = Object.entries(diff.blocks).filter(([id,delta]) =>
+                    state.instances.some(n => n.id === id) &&
+                    ['signature','digest','status'].some(k => k in delta)).map(([id]) => id);
+                if (changed.length) output.append(button('Select changed blocks on canvas', () => {
+                    $('result-dialog').close();
+                    showDrawer(null);
+                    select(null,false);
+                    for (const id of changed) select(id,false,true);
+                    fit();
+                }));
                 const chart = el('section');
                 output.append(chart);
-                compareSeries(chart, earlier, later, Object.keys(diff.blocks),
+                compareSeries(chart, earlier, later,
                     [...overlays.selectedOptions].map(o=>o.value).filter(k=>k!==earlier && k!==later).slice(0,3)).catch(e => chart.textContent = e.message);
                 const restore = el('input');
                 restore.type = 'checkbox';

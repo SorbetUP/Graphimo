@@ -87,6 +87,9 @@ class GraphimoClient:
         """Branch from a recorded graph. Restore individual outputs separately."""
         return self._request('experiments/checkout', dict(run_id=run_id, revision=revision, restore_results=restore_results))
 
+    def series(self, run_id):
+        return self._request('experiments/series', dict(run_id=run_id))
+
     def compare_runs(self, earlier, later):
         return self._request('experiments/compare', dict(earlier=earlier, later=later))
 
