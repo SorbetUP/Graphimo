@@ -95,9 +95,18 @@ def read(project, run_id, include_source=False):
 
 def recent(project):
     paths = (project.meta / 'runs').glob('*.json')
-    rows = [{k: data.get(k) for k in ('id', 'started', 'status', 'parent', 'canvas', 'name', 'note', 'group')}
-            for path in paths if re.fullmatch('[a-f0-9]{8,32}', path.stem)
-            for data in [read(project, path.stem)]]
+    rows = []
+    for path in paths:
+        if not re.fullmatch('[a-f0-9]{8,32}', path.stem):
+            continue
+        try:
+            data = read(project, path.stem)
+            if data['id'] != path.stem or type(data['started']) not in (int, float):
+                raise ValueError('Malformed run')
+        except (GraphError, OSError, ValueError, KeyError, TypeError):
+            # Leave damaged files intact and keep the remaining history usable.
+            continue
+        rows.append({k: data.get(k) for k in ('id', 'started', 'status', 'parent', 'canvas', 'name', 'note', 'group')})
     return sorted(rows, key=lambda row: row['started'], reverse=True)
 
 
@@ -231,7 +240,10 @@ def checkout(project, run_id, revision, restore_results=False):
                     continue
                 try:
                     project.restore(ident, result['version'])
-                    restored.append(ident)
+                    if project.state[ident].get('historical'):
+                        skipped[ident] = 'Historical only: inputs or code differ'
+                    else:
+                        restored.append(ident)
                 except Exception as exc:
                     skipped[ident] = str(exc)
         return dict(parent=run_id, restored=restored, skipped=skipped)
@@ -247,11 +259,13 @@ def series(project, run_id):
         start = samples[0]['cpu_seconds']
         curves['Kernel · RSS (MiB)'] = {r['elapsed']:r['rss']/1048576 for r in samples}
         curves['Kernel · CPU time (s)'] = {r['elapsed']:r['cpu_seconds']-start for r in samples}
-    for ident, rows in project.steps.items():
-        for row in rows:
-            if row['run_id'] == run_id:
-                for name, value in row.get('metrics', {}).items():
-                    curves.setdefault(f'{ident} · {name}', {})[row['step']] = value
+        for key, label in [('ram_available', 'System available RAM (MiB)'), ('cpu_pct', 'CPU (%)')]:
+            values = {r['elapsed']:r[key] for r in samples if key in r}
+            if values:
+                curves['Kernel · '+label] = values
+    for ident, row in project.run_steps.get(run_id, ()):
+        for name, value in row.get('metrics', {}).items():
+            curves.setdefault(f'{ident} · {name}', {})[row['step']] = value
     for ident, result in record.get('results', {}).items():
         if result['status'] != 'valid' or result.get('historical') or not result.get('version'):
             continue

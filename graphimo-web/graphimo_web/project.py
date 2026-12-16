@@ -531,6 +531,10 @@ class Project(EditHistory):
     def load_steps(self):
         with self.writer:
             self.steps = self.read_json('steps.json', {})
+            self.run_steps = {}
+            for ident, rows in self.steps.items():
+                for record in rows:
+                    self.run_steps.setdefault(record['run_id'], []).append((ident, record))
             self.step_offset = 0
             journal = self.meta / 'steps.jsonl'
             if journal.exists():
@@ -544,6 +548,7 @@ class Project(EditHistory):
                 break  # interrupted write, replace only this tail on the next append
             ident, record = json.loads(line)
             self.steps.setdefault(ident, []).append(record)
+            self.run_steps.setdefault(record['run_id'], []).append((ident, record))
             self.step_offset += len(line)
 
     def record_step(self, ident, run_id, ctx, content):
@@ -582,6 +587,7 @@ class Project(EditHistory):
             os.fsync(stream.fileno())
             self.step_offset += len(line)
             self.steps.setdefault(ident, []).append(record)
+            self.run_steps.setdefault(record['run_id'], []).append((ident, record))
 
     def progress(self, ident, run_id, offset=None):
         """Tail the existing append-only step list without sorting or copying its past."""
@@ -957,7 +963,6 @@ class Project(EditHistory):
             with tempfile.TemporaryDirectory(dir=self.meta) as temp:
                 p=Path(temp)/'result.pkl'
                 self.store.materialize(self.store.get(rec['artifact']), p)
-                self.kernel.execute(f'__g_restore(__g_results, {n.variable!r}, {str(p)!r})')
                 outputs=[]
                 if rec.get('output_artifact'):
                     op=Path(temp)/'outputs.json'
@@ -967,6 +972,7 @@ class Project(EditHistory):
                         if 'application/vnd.jupyter.widget-view+json' in o:
                             o.pop('application/vnd.jupyter.widget-view+json')
                             o['text/plain']='Historical widget — rerun the node to reconnect.'
+                self.kernel.execute(f'__g_restore(__g_results, {n.variable!r}, {str(p)!r})')
             with self.lock:
                 self.invalidate(self.model.descendants({i}))
                 parents_match=all(self.state[p].get('status') == 'valid' and not self.state[p].get('historical') and self.state[p].get('version') == v for p, v in rec.get('parents', {}).items())

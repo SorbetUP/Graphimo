@@ -476,3 +476,27 @@ def test_series_compatibility_and_annotation_conflict(tmp_path):
         assert experiments.read(p, run_id)['note'] == 'first'
     finally:
         p.close()
+
+
+def test_partial_manifest_does_not_hide_step_history(tmp_path):
+    import json
+    from graphimo_web import experiments
+    path = tmp_path/'chart.py'
+    path.write_text(SOURCE)
+    p = Project(path)
+    try:
+        run = 'abcdef01'
+        rec = experiments.begin(p,run,NODE,False,False,False,experiments.sources(p))
+        rec['resources'] = [dict(elapsed=1, cpu_seconds=1, rss=100, cpu_pct=120, ram_available=400)]
+        experiments.finish(p,rec,'interrupted')
+        (p.meta/'runs'/'99999999.json').write_text('{"id":')
+        p.persist('steps.json', {NODE:[dict(step=1,run_id=run,metrics={'loss':3})]})
+        row = dict(step=2,run_id=run,metrics={'loss':2})
+        (p.meta/'steps.jsonl').write_text(json.dumps([NODE,row])+'\n[1')
+        p.load_steps()
+        assert [x['id'] for x in experiments.recent(p)] == [run]
+        curves = experiments.series(p,run)
+        assert curves[NODE+' · loss'] == [(1,3),(2,2)]
+        assert curves['Kernel · CPU (%)'] == [(1,120)]
+    finally:
+        p.close()
