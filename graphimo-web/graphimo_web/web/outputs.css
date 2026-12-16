@@ -288,3 +288,8 @@
 .step-trend { display:flex; align-items:center; justify-content:space-between; gap:8px; font: 11px ui-monospace, monospace; }
 .step-trend span { overflow-wrap:anywhere; }
 .step-trend svg { width:90px; height:24px; flex:none; stroke:var(--primary); stroke-width:1.6; fill:none; }
+
+.selected-outputs { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr)); gap:16px; }
+.selected-output { min-width:0; overflow:auto; }
+.selected-output > strong { display:block; padding:6px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.result-dialog .selected-output .node-result { display:block; }

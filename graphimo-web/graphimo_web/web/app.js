@@ -485,6 +485,27 @@ function renderOutputs(container, n, expanded = false) {
         container.append(el('div', 'notice', n.runtime.reason));
 }
 function renderResultDialog() {
+    if (Array.isArray(resultId)) {
+        const body = $('result-body');
+        const grid = el('div', 'selected-outputs');
+        for (const id of resultId) {
+            const n = state.instances.find(item => item.id === id);
+            if (!n) continue;
+            const section = el('section', 'selected-output');
+            const title = displayFunctionName(n.function) + ' · ' + (n.runtime.historical ? 'historical' : n.runtime.status);
+            const output = el('div', 'node-result');
+            renderOutputs(output, n, true);
+            for (const port of n.runtime.ports || []) {
+                if (!port.table && !port.shape && port.text != null)
+                    output.append(el('pre', '', String(port.text)));
+            }
+            section.append(el('strong', '', title), output);
+            grid.append(section);
+        }
+        body.replaceChildren(grid);
+        $('result-title').textContent = 'Selected outputs · ' + grid.childElementCount;
+        return;
+    }
     const n = state.instances.find(n => n.id === resultId);
     if (!n)
         return;
@@ -2384,6 +2405,20 @@ canvas.addEventListener('contextmenu', e => {
             personalBlocks = await request('library/save', {name: node.function});
             toast('Saved to personal library');
         } catch (error) { toast(error.message, true); }
+    };
+    $('context-history').hidden = !node?.history.length || !!currentScope();
+    $('context-history').onclick = () => {
+        artifactExpanded = node.id;
+        $('search').value = node.function;
+        setCategory('artifacts');
+        openLibrary();
+        $('components').querySelector('[aria-expanded=true]')?.focus();
+    };
+    $('context-outputs').hidden = !multi;
+    $('context-outputs').onclick = () => {
+        resultId = state.instances.filter(n => selectedIds.has(n.id)).map(n => n.id);
+        renderResultDialog();
+        $('result-dialog').showModal();
     };
     $('context-clear').hidden = !selectedIds.size && !pending;
     $('context-clear').onclick = clearSelection;

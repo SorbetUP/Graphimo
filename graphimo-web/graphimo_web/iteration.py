@@ -68,7 +68,8 @@ def diff(history):
     seconds, before = _seconds(current.get('seconds')), _seconds(previous.get('seconds'))
     changed = previous['digest'] != current['digest']
     same_source = previous.get('signature') == current.get('signature')
-    same_inputs = previous.get('parents') == current.get('parents')
+    same_inputs = (previous.get('parents') == current.get('parents') and
+                   previous.get('controls', {}) == current.get('controls', {}))
     if changed:
         why = 'mine' if not same_source else ('upstream' if not same_inputs else 'random')
     else:

@@ -229,6 +229,10 @@ class Project(EditHistory):
             if isinstance(bundle, dict) and bundle.get('name'):
                 found[bundle['name']]=bundle
         return found
+    def input_controls(self, ident):
+        return {name: bundle['value'] for parent in self.model.deps()[ident]
+                for name, bundle in self.node_controls(parent).items()}
+
     def set_control(self, node_id, name, value):
         """Move a control: the value lives in the kernel, the block does not rerun."""
         with self.lock, self.writer:
@@ -775,6 +779,7 @@ class Project(EditHistory):
                         'reason': checkpoint.get('reason'),
                         'ports': ctx['ports'],
                         'signature': self.signature(i),
+                        'controls': self.input_controls(i),
                         'digest': iteration.digest(ctx['buffer'].items, ctx['ports']),
                         'parents': {p: self.state[p].get('version') for p in self.model.deps()[i]},
                         'arity': len(self.model.definitions[self.model.instances[i].function].outputs),
@@ -829,6 +834,7 @@ class Project(EditHistory):
             with self.lock:
                 self.invalidate(self.model.descendants({i}))
                 parents_match=all(self.state[p].get('status') == 'valid' and not self.state[p].get('historical') and self.state[p].get('version') == v for p, v in rec.get('parents', {}).items())
+                parents_match = parents_match and self.input_controls(i) == rec.get('controls', {})
                 # Explicit restore selects historical output even if parent versions differ.
                 self.state[i]={'status': 'valid', 'ports': rec['ports'], 'outputs': outputs, 'version': version, 'restored': True, 'historical': not parents_match or rec['signature'] != self.signature(i)}
         finally:
