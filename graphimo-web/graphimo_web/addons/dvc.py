@@ -12,13 +12,19 @@ def _run(root, *args):
     subprocess.run(['dvc', *args], cwd=root, check=True, capture_output=True)
 
 
-def track(path):
+def track(path, *, step=None):
     """Update a local .dvc pointer, leaving the workspace data in place."""
+    if step is not None and type(step) is not int:
+        raise ValueError('Expected integer step')
     import yaml
     path = Path(path).resolve(strict=True)
     _run(path.parent, 'add', '--no-relink', '--', path.name)
     output, = yaml.safe_load(Path(str(path)+'.dvc').read_text())['outs']
-    return {'dvc': output['md5'], 'name': path.name, 'bytes': output.get('size')}
+    pointer = {'dvc': output['md5'], 'name': path.name, 'bytes': output.get('size')}
+    if step is not None:
+        from IPython.display import display
+        display({'application/json': pointer}, raw=True, metadata={'graphimo':{'step':step}})
+    return pointer
 
 
 def materialize(pointer, destination):
