@@ -300,6 +300,10 @@ def create_app(project: Project, token=None):
         project.restore(data["id"], data["version"])
         return {"ok": True}
 
+    @app.post("/api/history")
+    def history(data: dict):
+        return project.snapshot_history(data["id"], data.get("before"), data.get("run_id"))
+
     @app.post("/api/snapshot")
     def snapshot(data: dict):
         return project.snapshot_preview(data["id"], data["version"])

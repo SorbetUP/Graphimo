@@ -440,7 +440,32 @@ function drawEdges() {
         svg.append(path);
     }
 }
+function renderTrends(container, n) {
+    const run = n.runtime.run_id;
+    if (!run || n.runtime.historical || n.runtime.restored) return;
+    const rows = n.history.filter(r => r.run_id === run && r.metrics);
+    if (rows.length < 2) return;
+    const last = rows.at(-1);
+    for (const [name, value] of Object.entries(last.metrics)) {
+        const points = rows.filter(r => Number.isFinite(r.metrics[name]));
+        if (points.length < 2 || points.every(r => r.metrics[name] === r.step)) continue;
+        const values = points.map(r => r.metrics[name]);
+        const low = Math.min(...values), high = Math.max(...values);
+        const row = el('div', 'step-trend');
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 90 24');
+        svg.setAttribute('aria-hidden', 'true');
+        const line = document.createElementNS(svg.namespaceURI, 'polyline');
+        line.setAttribute('points', values.map((v, i) =>
+            (2 + 86 * i / (values.length - 1)) + ',' + (high === low ? 12 : 22 - 20 * (v - low) / (high - low))).join(' '));
+        svg.append(line);
+        row.append(el('span', '', name + ' · ' + value.toPrecision(4)), svg);
+        row.title = 'Step ' + last.step + ' · min ' + low + ' · max ' + high;
+        container.append(row);
+    }
+}
 function renderOutputs(container, n, expanded = false) {
+    renderTrends(container, n);
     const ctx = { widgets: state.widgets || {}, disabled: state.busy || n.runtime.status !== 'valid', expanded, historical: !!n.runtime.restored || !!n.runtime.historical, resize: drawEdges, isDisabled: () => state.instances.find(x => x.id === n.id)?.runtime.status !== 'valid', customWidget: customWidgetAction, widget: (id, value, click) => safeAction('widget', { id, state: value, click }), control: (name, value) => safeAction('control', { id: n.id, name, value }) };
     const tables = n.runtime.ports?.filter(p => p.table) || [];
     for (const p of n.runtime.ports || []) {
@@ -500,7 +525,7 @@ async function openSnapshotPreview(n, snapshot) {
         resultId = null;
         const body = $('result-body');
         body.replaceChildren();
-        const previewNode = { ...n, runtime: { ...n.runtime, ports: result.ports || [], outputs: result.outputs || [], reason: '' } };
+        const previewNode = { ...n, runtime: { status: 'stale', historical: true, ports: result.ports || [], outputs: result.outputs || [], reason: '' } };
         const output = el('div', 'node-result');
         renderOutputs(output, previewNode, true);
         body.append(snapshotComparison(result), output);
@@ -508,7 +533,7 @@ async function openSnapshotPreview(n, snapshot) {
         const duration = Number.isFinite(result.seconds) ? ` · ${result.seconds.toFixed(2)}s` : '';
         const count = (result.ports || []).length;
         const outputs = ` · ${count} output${count === 1 ? '' : 's'}`;
-        $('result-title').textContent = `${displayFunctionName(n.function)} · Snapshot · ${time}${duration}${outputs}`;
+        $('result-title').textContent = `${displayFunctionName(n.function)} · ${result.step == null ? 'Snapshot' : 'Step ' + result.step} · ${time}${duration}${outputs}`;
         $('result-dialog').showModal();
     }
     catch (e) {
@@ -920,7 +945,7 @@ function renderNodes() {
         previousCards.delete('node-' + n.id);
         const incoming = state.edges.filter(e => e.target === n.id);
         const inputPreviews = incoming.map(e => upstreamPreview(state.instances, e));
-        const cardKey = JSON.stringify([inputPreviews, currentScope()?.owner, n.position, n.definition, n.bindings, n.runtime, n.history.length, comparing.has(n.id), previousRuns.size, state.edges.filter(e => e.target === n.id), pending, standardWidgets(state.widgets), !n.runtime.outputs?.some(o => o['application/vnd.jupyter.widget-view+json'] && state.widgets?.[o['application/vnd.jupyter.widget-view+json'].model_id]?._esm) && state.busy]);
+        const cardKey = JSON.stringify([inputPreviews, currentScope()?.owner, n.position, n.definition, n.bindings, n.runtime, n.history.at(-1)?.id, comparing.has(n.id), previousRuns.size, state.edges.filter(e => e.target === n.id), pending, standardWidgets(state.widgets), !n.runtime.outputs?.some(o => o['application/vnd.jupyter.widget-view+json'] && state.widgets?.[o['application/vnd.jupyter.widget-view+json'].model_id]?._esm) && state.busy]);
         if (existing?.dataset.renderKey === cardKey) {
             existing.classList.toggle('selected', selectedIds.has(n.id));
             existing.style.left = p.x + 'px';
@@ -1528,6 +1553,7 @@ async function placeControl(label, expression) {
         // action() already reports the service error to the user.
     }
 }
+const olderSnapshots = new Map();
 function renderLibrary() {
     const q = $('search').value.toLowerCase(), list = $('components');
     if (renderedLibraryCategory !== category) {
@@ -1566,9 +1592,12 @@ function renderLibrary() {
         let matches = 0;
         for (const n of state?.instances || []) {
             const byName = `${n.function} ${displayFunctionName(n.function)}`.toLowerCase().includes(q);
-            const history = byName ? n.history : n.history.filter(record =>
+            const previous = olderSnapshots.get(n.id);
+            const records = previous?.anchor === n.history_before ? [...previous.items, ...n.history] : n.history;
+            const before = previous?.anchor === n.history_before ? previous?.before : n.history_before;
+            const history = byName ? records : records.filter(record =>
                 [record.run_id, record.id].some(id => id?.toLowerCase().includes(q)));
-            if (!history.length) continue;
+            if (!history.length && !before) continue;
             matches++;
             const entry = el('div', 'artifact-entry');
             const expanded = artifactExpanded === n.id;
@@ -1585,16 +1614,30 @@ function renderLibrary() {
                     const when = snapshot.at ? new Date(snapshot.at * 1000).toLocaleString() : 'Unknown time';
                     const duration = Number.isFinite(snapshot.seconds) ? ` · ${snapshot.seconds.toFixed(2)}s` : '';
                     const count = (snapshot.ports || []).length;
-                    const outputs = ` · ${count} output${count === 1 ? '' : 's'}`;
+                    const outputs = snapshot.step != null ? ' · Step ' + snapshot.step : ` · ${count} output${count === 1 ? '' : 's'}`;
                     const restore = snapshot.restorable ? '' : ' · preview only';
                     const run = snapshot.run_id
                         ? `Run ${snapshot.run_id} · `
                         : snapshot.id ? `Snapshot ${snapshot.id.slice(0, 8)} · ` : '';
                     const item = button(`${run}${when}${outputs}${duration}${restore}`, () => openSnapshotPreview(n, snapshot), false, 'artifact-snapshot');
-                    item.setAttribute('aria-label', `Open snapshot ${displayName} ${when}`);
+                    item.setAttribute('aria-label', `Open snapshot ${displayName} ${when} · ${run}${outputs}`);
                     item.title = `${snapshot.id || 'Snapshot'} · ${snapshot.reason || `${displayName} · ${when}`}`;
                     entry.append(item);
                 }
+                if (before) entry.append(button('Older snapshots', async event => {
+                    const target = event.currentTarget;
+                    target.disabled = true;
+                    try {
+                        const page = await request('history', { id: n.id, before });
+                        if (!target.isConnected) return;
+                        olderSnapshots.set(n.id, { anchor: n.history_before, before: page.before,
+                            items: [...page.items, ...(previous?.anchor === n.history_before ? previous.items : [])] });
+                        renderLibrary();
+                    } catch (error) {
+                        target.disabled = false;
+                        toast(error.message, true);
+                    }
+                }, false, 'artifact-more'));
             }
             list.append(entry);
         }
@@ -1995,7 +2038,7 @@ async function refresh(force = false) {
             lastGraph = null;
             return;
         }
-        const key = JSON.stringify([scope?.path, state.revision, state.busy, state.instances.map(n => [n.id, n.runtime, n.position, n.history.length]), state.edges, standardWidgets(state.widgets)]);
+        const key = JSON.stringify([scope?.path, state.revision, state.busy, state.instances.map(n => [n.id, n.runtime, n.position, n.history.at(-1)?.id]), state.edges, standardWidgets(state.widgets)]);
         syncCustomWidgets(state.widgets, state.busy);
         if (customPending)
             return;
@@ -2015,7 +2058,9 @@ async function refresh(force = false) {
             if (resultId && $('result-dialog').open)
                 renderResultDialog();
         }
-        if (force || state.revision !== lastRev || state.busy !== prev?.busy) {
+        const stepsChanged = category === 'artifacts' && drawer === 'library' && state.instances.some(
+            (n, i) => n.history.at(-1)?.id !== prev?.instances[i]?.history.at(-1)?.id);
+        if (force || state.revision !== lastRev || state.busy !== prev?.busy || stepsChanged) {
             lastRev = state.revision;
             renderLibrary();
         }

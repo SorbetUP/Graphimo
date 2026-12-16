@@ -34,6 +34,26 @@ class GraphimoClient:
                 return state
             time.sleep(.25)
         raise TimeoutError('Graphimo is still busy')
+    def history(self, ident, run_id=None):
+        """Iterate newest first, including marked intermediate displays."""
+        before = None
+        while True:
+            page = self._request('history', dict(id=ident, before=before, run_id=run_id))
+            yield from reversed(page['items'])
+            before = page['before']
+            if not before:
+                return
+
+    def snapshot(self, ident, version):
+        return self._request('snapshot', dict(id=ident, version=version))
+
+    def compare(self, ident, earlier, later):
+        from .iteration import diff
+        rows = {r['id']: r for r in self.history(ident) if r['id'] in (earlier, later)}
+        if any(not rows.get(key, {}).get('digest') for key in (earlier, later)):
+            raise ValueError('Comparison requires two saved results with fingerprints')
+        return diff([rows[earlier], rows[later]])
+
     def restore(self, ident, version):
         return self._request('restore', {'id': ident, 'version': version})
     def interrupt(self):
