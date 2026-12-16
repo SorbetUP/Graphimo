@@ -103,6 +103,7 @@ class Project(EditHistory):
         self.kernel.unsolicited=self.unsolicited
         self.state={}
         self.history=self.read_json('history.json', {})
+        self.steps=self.read_json('steps.json', {})
         self.layout=self.read_json('layout.json', {})
         self.controls=self.read_json('controls.json', {})
         self.logs=self.read_json('agents.json', [])
@@ -449,6 +450,7 @@ class Project(EditHistory):
             self.commit(self.parse(self.path.read_text()), save=False)
             self.layout = self.read_json('layout.json', {})
             self.history = self.read_json('history.json', {})
+            self.steps = self.read_json('steps.json', {})
             self.controls = self.read_json('controls.json', {})
             self.load_edits()
             self.loaded_hash=None
@@ -505,6 +507,57 @@ class Project(EditHistory):
             self.persist('layout.json', self.layout)
             if record_history:
                 self.record_edit(before)
+    def record_step(self, ident, run_id, ctx, content):
+        metadata = content.get('metadata') or {}
+        marker = metadata.get('graphimo')
+        if not isinstance(marker, dict) or type(marker.get('step')) is not int:
+            return
+        # Freeze the marked display alone, even when display_id is updated later.
+        buffer = OutputBuffer()
+        buffer.event('display_data', content)
+        raw = json.dumps(buffer.items, allow_nan=False).encode()
+        if len(raw) > 4 * 1024 * 1024 or buffer.items[0].get('_truncated'):
+            raise GraphError('Step exceeds preview size limit')
+        ref = self.store.put_bytes(raw, kind='run-output')
+        now = time.time()
+        record = dict(id=uuid.uuid4().hex, run_id=run_id, step=marker['step'],
+                      at=now, seconds=now-ctx['started'], restorable=False,
+                      output_artifact=ref.artifact_id, artifact=None, ports=[])
+        values = buffer.items[0].get('application/json')
+        if isinstance(values, dict):
+            record['metrics'] = {key: v for key, v in list(values.items())[:16]
+                                 if len(key) <= 80 and type(v) in (int, float)}
+        with self.writer:
+            steps = self.read_json('steps.json', {})
+            steps.setdefault(ident, []).append(record)
+            self.persist('steps.json', steps)
+            self.steps = steps
+
+    def snapshot_history(self, ident, before=None, run_id=None, limit=20):
+        with self.lock:
+            records = self.history.get(ident, [])
+            steps = self.steps.get(ident, [])
+            if before or run_id:
+                rows = sorted(records + steps, key=lambda r: r.get('at', 0))
+                if before:
+                    index = next((i for i, row in enumerate(rows) if row['id'] == before), None)
+                    if index is None:
+                        raise GraphError('Unknown history cursor')
+                    rows = rows[:index]
+                if run_id:
+                    rows = [r for r in rows if r.get('run_id') == run_id]
+                count = len(rows)
+            else:
+                count = len(records) + len(steps)
+                rows = sorted(records[-limit:] + steps[-limit:], key=lambda r: r.get('at', 0))
+            items = []
+            for record in rows[-limit:]:
+                summary = {k:v for k,v in record.items() if k not in ('artifact','output_artifact')}
+                summary['ports'] = [{k:v for k,v in port.items() if k != 'architecture'}
+                                    for port in record.get('ports', [])]
+                items.append(summary)
+            return {'items': items, 'before': items[0]['id'] if count > limit else None}
+
     def view(self):
         with self.lock:
             if not self.busy:
@@ -528,16 +581,9 @@ class Project(EditHistory):
                 latest = self.history.get(i, [])
                 changed['run_id'] = latest[-1].get('run_id') if latest else None
                 s['iteration']=changed
-                history = []
-                for record in self.history.get(i, [])[-20:]:
-                    summary = {k:v for k,v in record.items() if k not in ('artifact','output_artifact')}
-                    # Full projections remain in the snapshot and the live port.
-                    if 'ports' in record:
-                        summary['ports'] = [{k:v for k,v in port.items() if k != 'architecture'}
-                                            for port in record['ports']]
-                    history.append(summary)
+                page = self.snapshot_history(i)
                 instances.append({**asdict(n), 'definition': asdict(d), 'runtime': s,
-                                  'position': self.layout.get(i), 'history': history})
+                                  'position': self.layout.get(i), 'history': page['items'], 'history_before': page['before']})
             return {'name': self.path.name, 'viewport_id': self.viewport_id, 'source': self.model.source, 'definitions': [asdict(d) for d in self.model.definitions.values()], 'instances': instances, 'edges': self.model.edges(), 'busy': self.busy, 'phase': self.phase, 'queued': list(self.queued), 'notice': self.notice, 'logs': self.logs[-300:], 'revision': self.revision, 'widgets': self.widgets.snapshot(), 'can_undo': bool(self.edit_undo), 'can_redo': bool(self.edit_redo)}
     def log(self, ident, text, *, run_id=None, kind='output', actor=None):
         with self.lock:
@@ -656,7 +702,7 @@ class Project(EditHistory):
                 with self.lock:
                     context['previous'] = self.state[i]
                     self.invalidate(self.model.descendants({i}))
-                    self.state[i]={'status': 'running', 'ports': [], 'outputs': [], 'inner': {}}
+                    self.state[i]={'status': 'running', 'run_id': run_id, 'ports': [], 'outputs': [], 'inner': {}}
                     self.log(i, 'Started', run_id=run_id, kind='node_start')
                 def event(e, i=i, ctx=context):
                     kind, c=e['kind'], e['content']
@@ -688,6 +734,11 @@ class Project(EditHistory):
                             scope.setdefault(inner['path'][-1], {}).update({k: v for k, v in inner.items() if k != 'path'})
                         else:
                             ctx['buffer'].event(kind, c)
+                            if kind in ('display_data', 'update_display_data'):
+                                try:
+                                    self.record_step(i, run_id, ctx, c)
+                                except Exception as exc:
+                                    self.log(i, f'Step not saved: {exc}', run_id=run_id, kind='stderr')
                         self.state[i].update(ports=copy.deepcopy(ctx['ports']), outputs=copy.deepcopy(ctx['buffer'].items), inner=copy.deepcopy(ctx['inner']), group_inputs=copy.deepcopy(ctx['group_inputs']))
                 code=f'__g_run(__g_ns, __g_results, {n.variable!r}, {n.function!r}, {n.bindings!r}, {len(d.outputs)}, {str(filename)!r}, {self.snapshot_limit})'
                 jobs.append((i, code, event))
@@ -787,6 +838,8 @@ class Project(EditHistory):
         with self.lock:
             records = self.history.get(i, [])
             rec = next((h for h in records if h.get('id') == version), None)
+            if not rec:
+                rec = next((h for h in self.steps.get(i, []) if h['id'] == version), None)
             if not rec or not rec.get('output_artifact'):
                 raise GraphError('Snapshot output unavailable')
             ref = self.store.get(rec['output_artifact'])
@@ -795,7 +848,7 @@ class Project(EditHistory):
             outputs = json.loads(self.store.read_bytes(ref))
             if not isinstance(outputs, list):
                 raise GraphError('Snapshot output is malformed')
-            latest = records[-1]
+            latest = records[-1] if records else rec
             comparison = None
             if rec is not latest and all(
                 r.get('digest') and r.get('signature') and isinstance(r.get('parents'), dict)
@@ -810,6 +863,7 @@ class Project(EditHistory):
                 'id': rec['id'],
                 'run_id': rec.get('run_id'),
                 'comparison': comparison,
+                'step': rec.get('step'),
                 'at': rec.get('at'),
                 'seconds': rec.get('seconds'),
                 'restorable': bool(rec.get('restorable')),

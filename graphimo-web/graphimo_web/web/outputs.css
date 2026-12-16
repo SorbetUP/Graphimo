@@ -284,3 +284,7 @@
 .custom-output small {
     white-space: normal;
 }
+
+.step-trend { display:flex; align-items:center; justify-content:space-between; gap:8px; font: 11px ui-monospace, monospace; }
+.step-trend span { overflow-wrap:anywhere; }
+.step-trend svg { width:90px; height:24px; flex:none; stroke:var(--primary); stroke-width:1.6; fill:none; }

@@ -1,0 +1,129 @@
+"""Explicit IPython displays are durable before the return, never cache hits."""
+import time
+
+from graphimo_web.project import Project
+from graphimo_web.client import GraphimoClient
+
+NODE = "11111111"
+SOURCE = """# graphimo:node
+def train(start=0):
+    import time
+    from IPython.display import display
+    from pathlib import Path
+    for step in (start + 1, start + 2):
+        display({"application/json": {"epoch": step, "loss": 1 / step}}, raw=True,
+                metadata={"graphimo": {"step": step}}, display_id="epoch")
+    if not start:
+        for _ in range(300):
+            if Path("release").exists():
+                break
+            time.sleep(.1)
+        raise ValueError("training failed")
+    return step
+
+if __name__ == "__main__":
+    # graphimo:run
+    # graphimo:instance 11111111
+    g_train_11111111 = train()
+    pass
+    # graphimo:end
+"""
+
+
+def test_live_steps_survive_failure_and_restart(tmp_path):
+    path = tmp_path / "train.py"
+    path.write_text(SOURCE)
+    p = Project(path)
+    try:
+        run = p.run(NODE)
+        for _ in range(200):
+            if "loss" in str(p.view()["instances"][0]["runtime"]["outputs"]):
+                break
+            time.sleep(.1)
+        assert p.busy and not p.history
+        assert p.view()["instances"][0]["history"][0]["step"] == 1
+        assert p.snapshot_preview(NODE, p.steps[NODE][0]["id"])["run_id"] == run
+    finally:
+        (tmp_path / "release").touch()
+        p.worker.join(10)
+        p.close()
+    assert p.state[NODE]["status"] == "error"
+    reopened = Project(path)
+    try:
+        assert reopened.plan() == [NODE]
+        assert not reopened.history
+        assert reopened.steps[NODE][-1]["step"] == 2
+        assert reopened.snapshot_preview(NODE, reopened.steps[NODE][0]["id"])["outputs"][0]["application/json"]["loss"] == 1
+    finally:
+        reopened.close()
+
+
+def test_live_canvas_and_client(tmp_path):
+    import os
+    import shutil
+    import socket
+    import subprocess
+    import sys
+    from playwright.sync_api import sync_playwright, expect
+
+    path = tmp_path / "train.py"
+    path.write_text(SOURCE)
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    url = f"http://127.0.0.1:{port}"
+    proc = subprocess.Popen([sys.executable, "-m", "graphimo_web", str(path),
+                             "--port", str(port), "--no-browser"], stdout=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            try:
+                client = GraphimoClient(url)
+                break
+            except OSError:
+                time.sleep(.1)
+        else:
+            raise TimeoutError("Server startup")
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH") or shutil.which("chromium"))
+            page = browser.new_page(viewport={"width": 896, "height": 822})
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.goto(url)
+            expect(page.locator(".node")).to_have_count(1)
+            run = client.run(NODE)["run_id"]
+            expect(page.locator(".node[data-status=running]")).to_contain_text("loss", timeout=15000)
+            steps = list(client.history(NODE, run))
+            assert [r["step"] for r in steps] == [2, 1]
+            latest = client.snapshot(NODE, steps[0]["id"])["outputs"][0]["application/json"]
+            assert latest["epoch"] == 2 and client.state()["busy"]
+            expect(page.locator(".node .step-trend").first).to_be_visible()
+            page.locator("#more-btn").click()
+            page.locator("#artifacts-action").click()
+            page.get_by_role("button", name="train · 2 snapshots").click()
+            page.locator(".artifact-snapshot").filter(has_text="Step 1").click()
+            expect(page.locator("#result-title")).to_contain_text("Step 1")
+            page.keyboard.press("Escape")
+            client.interrupt()
+            assert client.wait()["instances"][0]["runtime"]["status"] != "valid"
+            client.edit("binding", id=NODE, input="start", expression=str(latest["epoch"]))
+            for _ in range(8):
+                client.run(NODE)
+                assert client.wait()["instances"][0]["runtime"]["ports"][0]["text"] == "4"
+            rows = list(client.history(NODE))
+            assert len(rows) == 26 and rows[-1]["step"] == 1
+            saved = [r for r in rows if r["restorable"]]
+            assert client.compare(NODE, saved[-1]["id"], saved[0]["id"])["changed"] is False
+            client.restore(NODE, saved[-1]["id"])
+            assert client.state()["instances"][0]["runtime"]["restored"]
+            page.reload()
+            page.locator("#more-btn").click()
+            page.locator("#artifacts-action").click()
+            page.get_by_role("button", name="train · 20 snapshots").click()
+            page.get_by_role("button", name="Older snapshots").click()
+            expect(page.locator(".artifact-snapshot")).to_have_count(26)
+            assert not errors
+            browser.close()
+    finally:
+        (tmp_path / "release").touch()
+        proc.terminate()
+        proc.wait(timeout=15)
