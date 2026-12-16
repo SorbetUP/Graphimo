@@ -52,6 +52,36 @@ class Kernel:
         self.client=None
         self.unsolicited=None
         self.changed_modules=set()
+        self.samples=None
+
+    def start_sampling(self):
+        self.samples = []
+        self.sample_origin = self.next_sample = time.monotonic()
+        self.sample_interval = 1
+
+    def sample(self, final=False):
+        if self.samples is None:
+            return
+        now = time.monotonic()
+        if not final and now < self.next_sample:
+            return
+        self.next_sample = now + self.sample_interval
+        try:
+            values = self.resources()
+            if not values:
+                return
+            if len(self.samples) >= 512:
+                self.samples = self.samples[::2]
+                self.sample_interval *= 2
+            self.samples.append(dict(elapsed=round(now-self.sample_origin, 6), **values))
+        except Exception:
+            pass
+
+    def finish_sampling(self):
+        self.sample(final=True)
+        rows, self.samples = self.samples, None
+        return rows
+
     def resources(self):
         """Inspect the kernel process without sending work to a busy interpreter."""
         pid = getattr(getattr(self.manager, 'provisioner', None), 'pid', None)
@@ -59,14 +89,14 @@ class Kernel:
             return None
         try:
             import psutil
-        except ImportError:
+        except Exception:
             return None
         try:
             process = psutil.Process(pid)
             with process.oneshot():
                 times = process.cpu_times()
                 return dict(rss=process.memory_info().rss, cpu_seconds=round(times.user + times.system, 2))
-        except psutil.Error:
+        except Exception:
             return None
 
     def start(self):
@@ -97,6 +127,7 @@ class Kernel:
         """
         deadline = time.monotonic() + timeout if timeout is not None else None
         while not all(job.done for job in pending.values()):
+            self.sample()
             if deadline is not None and time.monotonic() >= deadline:
                 raise KernelError('Execution timed out')
             if not self.manager.is_alive():

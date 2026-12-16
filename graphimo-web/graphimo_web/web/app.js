@@ -498,7 +498,7 @@ async function compareSeries(host, earlier, later, extra) {
     }
     const select = el('select');
     select.setAttribute('aria-label', 'Metric by step');
-    for (const [key, pair] of series) if (pair[0].size && pair.slice(1).some(m => m.size)) select.add(new Option(key,key));
+    for (const [key, pair] of [...series].sort(([a],[b]) => Number(a.startsWith('Kernel · '))-Number(b.startsWith('Kernel · ')))) if (pair[0].size && pair.slice(1).some(m => m.size)) select.add(new Option(key,key));
     if (!select.length) return;
     const plot = el('canvas');
     plot.width = 900;
@@ -538,7 +538,7 @@ async function compareSeries(host, earlier, later, extra) {
             ctx.stroke();
         });
         caption.textContent = (delta.checked ? 'Later − earlier' : 'Blue earlier · Orange later') +
-            (select.value.includes(' · XY ') ? ' · X ' : ' · Steps ') + left + '–' + right + ' · Range ' + min.toPrecision(4) + '–' + max.toPrecision(4);
+            (select.value.startsWith('Kernel · ') ? ' · Elapsed seconds ' : select.value.includes(' · XY ') ? ' · X ' : ' · Steps ') + left + '–' + right + ' · Range ' + min.toPrecision(4) + '–' + max.toPrecision(4);
     }
     const legend = el('div');
     for (const [i,key] of keys.entries()) {
