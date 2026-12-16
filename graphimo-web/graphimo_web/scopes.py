@@ -447,6 +447,7 @@ class ScopeManager:
         p = self.p
         p.check_idle()
         p.check_disk()
+        p.check_edit_revision(op, data)
         if op in ("undo", "redo"):
             return p.move_edit_history(op)
         before = p.graph_snapshot()

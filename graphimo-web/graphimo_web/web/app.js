@@ -116,6 +116,8 @@ function toast(msg, error = false) {
 async function action(path, data = {}, opts = {}) {
     try {
         const scope = currentScope();
+        if (['edit/undo', 'edit/redo', 'edit/source'].includes(path))
+            data = {revision: state.revision, ...data};
         if (scope) {
             if (path.startsWith('edit/')) {
                 path = 'group/' + path;
@@ -722,10 +724,11 @@ async function deleteBlocks(ids, confirm = false) {
     if (state.busy || !ids.length) return;
     const blocks = state.instances.filter(n => ids.includes(n.id) && n.definition.kind !== 'boundary');
     if (!blocks.length) return;
+    const revision = state.revision;
     const label = blocks.length === 1 ? displayFunctionName(blocks[0].function) : blocks.length + ' blocks';
     if (confirm && !await ask({title:'Delete ' + label + '?', message:'Undo restores the blocks and connections.',
         confirmLabel:blocks.length === 1 ? 'Delete block' : 'Delete blocks', danger:true})) return;
-    const result = await safeAction('edit/delete_many', {ids:blocks.map(n => n.id)});
+    const result = await safeAction('edit/delete_many', {revision, ids:blocks.map(n => n.id)});
     if (result) {
         pending = wirePoint = null;
         select(null);
@@ -2464,9 +2467,12 @@ $('export-graph-json').onclick = async () => {
 $('code-run').onclick = () => codeTarget && safeAction('run', { id: codeTarget, parallel });
 $('close-source').onclick = () => $('source-dialog').close();
 $('close-inspector').onclick = () => showDrawer(null);
+let sourceBase;
 $('save-source').onclick = async () => {
     try {
-        await action('edit/source', { source: $('source-editor').value });
+        if (sourceBase.scope !== currentScope()?.path)
+            throw new Error('Return to the original graph before saving this draft.');
+        await action('edit/source', { revision: sourceBase.revision, source: $('source-editor').value });
         $('source-dialog').close();
     }
     catch (e) {
@@ -2475,6 +2481,7 @@ $('save-source').onclick = async () => {
 };
 function openSource(newFn = false, template = null) {
     if (!state || $('source-dialog').open) return;
+    sourceBase = {revision: state.revision, scope: currentScope()?.path};
     let s = state.source;
     if (newFn) {
         const name = 'node_' + Date.now().toString(36);

@@ -345,3 +345,17 @@ def test_stale_group_session_cannot_replace_undo_history(tmp_path):
     finally:
         a.close()
         b.close()
+
+
+@pytest.mark.parametrize("op", ["source", "undo", "delete_many"])
+def test_stale_canvas_action_keeps_agent_edit(tmp_path, op):
+    p = Project(shutil.copy(ROOT / "examples/demo.py", tmp_path))
+    try:
+        draft = dict(source=p.model.source, revision=p.revision, ids=["1a2b3c4d"])
+        p.edit("add", {"function": "generate"})
+        saved = p.path.read_text()
+        with pytest.raises(GraphError, match="Canvas changed"):
+            p.edit(op, draft)
+        assert p.path.read_text() == saved == p.model.source
+    finally:
+        p.close()
