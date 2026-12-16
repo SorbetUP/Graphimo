@@ -274,3 +274,18 @@ def test_branch_restores_slider_and_dependent_values(project):
     project.edit('undo', {})
     run(project)
     assert control_of(project)['value'] == .47
+
+
+def test_control_undo_moves_head_and_clears_kernel_defaults(project):
+    run(project)
+    first = project.read_json('run-head.json', None)
+    project.set_control('1a2b3c4d', 'rate', .86)
+    project.worker.join(30)
+    second = project.read_json('run-head.json', None)
+    project.edit('undo', {})
+    assert project.controls == {} and project.read_json('run-head.json', None) == first
+    project.edit('redo', {})
+    assert project.controls == {'rate':.86} and project.read_json('run-head.json', None) == second
+    project.edit('undo', {})
+    run(project)
+    assert control_of(project)['value'] == .3

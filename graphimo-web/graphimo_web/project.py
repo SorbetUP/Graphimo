@@ -262,9 +262,13 @@ class Project(EditHistory):
             if not math.isfinite(number):
                 raise GraphError('A slider value must be a finite number')
             number=min(float(bundle['max']), max(float(bundle['min']), number))
+            before = self.graph_snapshot()
+            before['branch'] = self.branch_state({})
             self.sync_control(node_id, str(name), number)
             self.controls[str(name)]=number
             self.persist('controls.json', self.controls)
+            if before['branch']['controls'] != self.controls:
+                self.record_edit(before)
             self.invalidate(self.model.descendants({node_id}) - {node_id})
         self.push_controls()
         self.log(node_id, f"Control {name} = {number}", kind='control')
