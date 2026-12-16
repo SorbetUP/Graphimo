@@ -76,23 +76,32 @@ def test_scripted_rich_html_is_collapsed_behind_plain_preview():
                 const host = document.createElement('div');
                 host.id = 'host';
                 document.body.append(host);
-                host.append(renderMime({
+                const current = renderMime({
                     'text/plain': "ModelResult(name='compact')",
                     'text/html': '<div>notebook fallback<script>window.example = true</script></div>'
-                }));
+                });
+                const historical = renderMime({
+                    'text/html': '<style>.old { color: red }</style><div class="old">LogisticRegression(max_iter=2000)</div><script>window.example = true</script>'
+                });
+                host.append(current, historical);
                 const details = host.querySelector('details.interactive-html');
+                const oldDetails = host.querySelectorAll('details.interactive-html')[1];
                 return {
                     plain: host.querySelector('.mime-fallback')?.textContent,
                     detailsClosed: !!details && !details.open,
                     customOutputMounted: !!details?.querySelector('.custom-output'),
+                    historicalPlain: host.querySelectorAll('.mime-fallback')[1]?.textContent,
+                    historicalDetailsClosed: !!oldDetails && !oldDetails.open,
                 };
             }""")
             assert preview == {
                 "plain": "ModelResult(name='compact')",
                 "detailsClosed": True,
                 "customOutputMounted": False,
+                "historicalPlain": "LogisticRegression(max_iter=2000)",
+                "historicalDetailsClosed": True,
             }, preview
-            page.locator("#host summary").click()
+            page.locator("#host details.interactive-html summary").first.click()
             expect(page.locator("#host .custom-output button").first).to_have_text("Enable JS (offline)")
         finally:
             browser.close()
