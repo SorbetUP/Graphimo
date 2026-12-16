@@ -118,7 +118,40 @@ def describe_port(value):
     return info
 
 
+def _input_stamp(value):
+    """Observe ordinary Python containers without calling user serialization hooks."""
+    kind = type(value)
+    if kind in (list, tuple, set, frozenset):
+        return hash((kind, tuple(map(_input_stamp, value))))
+    if kind is dict:
+        return hash(tuple((_input_stamp(k), _input_stamp(v)) for k, v in value.items()))
+    if kind is bytearray:
+        return hash(bytes(value))
+    if kind in (int, float, str, bytes, complex, bool, type(None)):
+        return hash((kind, value))
+    return id(value)
+
+
 def run_call(ns, results, ident, function, bindings, output_count, snapshot_path, limit):
+    import ast
+    names = {node.id for expr in bindings.values() for node in ast.walk(ast.parse(expr, mode="eval"))
+             if isinstance(node, ast.Name) and node.id in results}
+    def stamp(name):
+        try:
+            return _input_stamp(results[name])
+        except (RecursionError, RuntimeError):
+            return None
+
+    before = {name: stamp(name) for name in names}
+    try:
+        return _run_call(ns, results, ident, function, bindings, output_count, snapshot_path, limit)
+    finally:
+        changed = [name for name, old in before.items() if old is None or old != stamp(name)]
+        if changed:
+            display({"application/vnd.graphimo.mutated+json": changed}, raw=True)
+
+
+def _run_call(ns, results, ident, function, bindings, output_count, snapshot_path, limit):
     import inspect
     from IPython import get_ipython
     # Keep previous successful result until a new result is fully validated.

@@ -368,6 +368,9 @@ if __name__ == '__main__':
     try:
         run(p)
         assert p.state['33333333']['ports'][0]['text'] == '2'
+        assert p.state['11111111']['status'] == 'stale'
+        run(p, '22222222')
+        assert p.state['33333333']['ports'][0]['text'] == '2'
         old=p.state['11111111']['version']
         p.restore('11111111', old)
         e=p.kernel.execute('print(__g_results["g_make_11111111"])')
