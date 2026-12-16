@@ -529,9 +529,11 @@ class Project(EditHistory):
                 instances.append({**asdict(n), 'definition': asdict(d), 'runtime': s,
                                   'position': self.layout.get(i), 'history': history})
             return {'name': self.path.name, 'viewport_id': self.viewport_id, 'source': self.model.source, 'definitions': [asdict(d) for d in self.model.definitions.values()], 'instances': instances, 'edges': self.model.edges(), 'busy': self.busy, 'phase': self.phase, 'queued': list(self.queued), 'notice': self.notice, 'logs': self.logs[-300:], 'revision': self.revision, 'widgets': self.widgets.snapshot(), 'can_undo': bool(self.edit_undo), 'can_redo': bool(self.edit_redo)}
-    def log(self, ident, text, *, run_id=None, kind='output'):
+    def log(self, ident, text, *, run_id=None, kind='output', actor=None):
         with self.lock:
             self.logs.append({'node': ident, 'text': str(text)[-8000:], 'at': time.time(), 'run_id': run_id, 'kind': kind})
+            if actor:
+                self.logs[-1]["actor"] = actor
             self.logs=self.logs[-300:]
             if kind == "agent":
                 with self.writer:
@@ -584,6 +586,7 @@ class Project(EditHistory):
             self.log('system', f'Run started · {label}', run_id=run_id, kind='run_start')
             self.worker=threading.Thread(target=self._run, args=(target, force, parallel, run_id), daemon=True)
             self.worker.start()
+            return run_id
     def _run(self, target, force, parallel, run_id):
         run_error=None
         try:
