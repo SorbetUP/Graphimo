@@ -215,6 +215,18 @@
       if (i < panes.length - 1) split.appendChild(divider());
     });
 
+    if (panes.length === 2) {
+      const toggle = el('button', {class:'fold-code', type:'button', 'aria-expanded':'true', 'aria-label':'Toggle model code'}, '›');
+      toggle.title = 'Collapse code';
+      toggle.onclick = () => {
+        const folded = split.classList.toggle('code-folded');
+        toggle.setAttribute('aria-expanded', String(!folded));
+        toggle.textContent = folded ? '‹' : '›';
+        toggle.title = folded ? 'Expand code' : 'Collapse code';
+        window.dispatchEvent(new Event('resize'));
+      };
+      split.append(toggle);
+    }
     main.appendChild(split);
     bh.appendChild(main);
     alone.appendChild(bh);
