@@ -599,6 +599,7 @@ class Project(EditHistory):
             return run_id
     def _run(self, target, force, parallel, run_id):
         run_error=None
+        self.mutated=set()
         try:
             try:
                 self.ensure_loaded()
@@ -635,6 +636,10 @@ class Project(EditHistory):
                     self.log('system', 'Run failed', run_id=run_id, kind='run_end')
                 else:
                     self.log('system', 'Run completed', run_id=run_id, kind='run_end')
+                # Preserve Python aliasing within this run. Never reuse mutated inputs on the next one.
+                if self.mutated:
+                    self.invalidate(i for i in self.model.descendants(self.mutated)
+                                    if self.state[i]['status'] == 'valid')
                 self.busy=False
                 self.queued=[]
                 self.phase=''
@@ -663,6 +668,11 @@ class Project(EditHistory):
                         elif kind == 'error':
                             self.log(i, c.get('ename', '')+': '+c.get('evalue', ''), run_id=run_id, kind='stderr')
                         data=c.get('data', {})
+                        mutated=data.get('application/vnd.graphimo.mutated+json')
+                        if mutated:
+                            self.mutated.update(k for k, node in self.model.instances.items() if node.variable in mutated)
+                            self.log(i, 'Modified inputs: ' + ', '.join(mutated), run_id=run_id, kind='mutation')
+                            return
                         custom=data.get('application/vnd.graphimo.result+json')
                         inner=data.get('application/vnd.graphimo.inner+json')
                         group_inputs=data.get('application/vnd.graphimo.group-inputs+json')
