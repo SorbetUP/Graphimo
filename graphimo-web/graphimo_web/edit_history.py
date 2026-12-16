@@ -96,6 +96,9 @@ class EditHistory:
                     extra={name: (self.root/name).read_text() if (self.root/name).is_file() else None
                            for name in paths})
 
+    def branch_digest(self, branch):
+        return self.hash(json.dumps(branch['extra'], sort_keys=True))
+
     def recover_checkout(self):
         from .project import atomic_text
         pending = self.meta/'checkout.pending'
@@ -157,7 +160,11 @@ class EditHistory:
             raise GraphError("Canvas changed outside Graphimo. Reload from disk first.")
         current=self.graph_snapshot()
         if 'branch' in source[-1]:
-            current['branch'] = self.branch_state(source[-1]['branch']['extra'])
+            target = source[-1]['branch']
+            current['branch'] = self.branch_state(target['extra'])
+            if 'expected' in target and target['expected'] != self.branch_digest(current['branch']):
+                raise GraphError('Addon files changed since checkout. Review them before undo or redo.')
+            current['branch']['expected'] = self.branch_digest(target)
             with self.checkout_transaction(source[-1]):
                 return self.finish_move(source, destination, current)
         self.restore_graph_snapshot(source[-1])

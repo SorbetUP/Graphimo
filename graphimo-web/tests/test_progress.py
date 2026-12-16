@@ -377,8 +377,40 @@ def test_branch_recovery_and_addon(tmp_path):
     module.write_text('def build_model(): return 2')
     experiments.checkout(p, '12345678', p.revision)
     assert p.read_json(side, {})['state'] == 1 and module.read_text().endswith('1')
+    import pytest
+    from graphimo_web.source import GraphError
+    original_module = module.read_text()
+    module.write_text('# externally edited')
+    with pytest.raises(GraphError, match='changed'):
+        p.edit('undo', {})
+    assert module.read_text() == '# externally edited'
+    module.write_text(original_module)
     p.edit('undo', {})
     assert p.read_json(side, {})['state'] == 2 and module.read_text().endswith('2')
     p.persist('checkout.pending', {'train.py':SOURCE})
     path.write_text('invalid syntax!')
     assert Project(path).model.source == SOURCE
+
+
+def test_checkout_write_failure_rolls_back(tmp_path, monkeypatch):
+    from graphimo_web import experiments
+    import pytest
+    path = tmp_path/'train.py'
+    path.write_text(SOURCE)
+    p = Project(path)
+    try:
+        experiments.begin(p, 'abcd1234', None, False, False, False, experiments.sources(p))
+        p.set_layout(NODE, 88, 99)
+        before = p.graph_snapshot()
+        previous = p.persist
+        def fail(name, data):
+            if name == 'edits.json':
+                raise OSError('simulated full volume')
+            previous(name, data)
+        monkeypatch.setattr(p, 'persist', fail)
+        with pytest.raises(OSError, match='simulated'):
+            experiments.checkout(p, 'abcd1234', p.revision)
+        assert before == p.graph_snapshot() == Project(path).graph_snapshot()
+        assert not (p.meta/'checkout.pending').exists()
+    finally:
+        p.close()

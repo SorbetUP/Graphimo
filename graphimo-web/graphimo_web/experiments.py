@@ -197,6 +197,7 @@ def checkout(project, run_id, revision, restore_results=False):
         before['branch'] = project.branch_state(extra)
         target = dict(source=source, files=managed, layout=view['layout'], groups=view['groups'],
                       branch=dict(controls=run['controls'], parent=run_id, extra=extra))
+        before['branch']['expected'] = project.branch_digest(target['branch'])
         with project.checkout_transaction(target):
             project.record_edit(before)
         restored, skipped = [], {}
