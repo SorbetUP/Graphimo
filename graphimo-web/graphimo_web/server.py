@@ -42,6 +42,17 @@ def create_app(project: Project, token=None):
         title="Graphimo", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
     )
     web = Path(__file__).parent / "web"
+    # Keep the canvas protocol paired with the loaded Python for this process.
+    assets = {p.name: p.read_bytes() for p in web.iterdir()
+              if p.suffix in (".js", ".css", ".html", ".svg")}
+
+    @app.get("/assets/{name}")
+    def canvas_asset(name: str):
+        if name not in assets:
+            raise HTTPException(404)
+        return Response(assets[name], media_type={".js": "application/javascript", ".svg": "image/svg+xml",
+                        ".html": "text/html", ".css": "text/css"}[Path(name).suffix])
+
     scopes = ScopeManager(project)
     extensions = ExtensionManager(project)
     viewer_pages = set()
@@ -91,7 +102,7 @@ def create_app(project: Project, token=None):
 
     @app.get("/")
     def index():
-        return FileResponse(web / "index.html")
+        return HTMLResponse(assets["index.html"])
 
     @app.get("/api/bootstrap")
     def bootstrap():
