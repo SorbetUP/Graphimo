@@ -167,6 +167,12 @@ def test_live_canvas_and_client(tmp_path):
             assert client.series(last)[xy] == [[0,4],[1,5]]
             page.get_by_label('Metric by step').select_option(xy)
             expect(page.locator('.run-comparison section')).to_contain_text('X 0–1')
+            with page.expect_download() as download_series:
+                page.get_by_role('button', name='Download series JSON').click()
+            import json
+            series = json.loads(download_series.value.path().read_text())
+            assert series['metric'] == xy and len(series['runs']) == 7
+            assert series['runs'][1] == {'run_id': last, 'points': [[0,4],[1,5]]}
             page.get_by_label('Name', exact=True).fill('Run Alpha')
             page.get_by_role('button', name='Save run details').click()
             expect(page.locator('.settings-body details button').filter(has_text='Run Alpha')).to_have_count(1)
