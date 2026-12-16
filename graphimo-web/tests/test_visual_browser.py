@@ -57,6 +57,8 @@ def test_visual_browser(tmp_path):
         {'node': source['id'], 'text': 'Started', 'run_id': 'run-1234', 'kind': 'node_start', 'at': 1796000001},
         {'node': source['id'], 'text': 'Verbose stream output', 'run_id': 'run-1234', 'kind': 'stdout', 'at': 1796000002},
         {'node': source['id'], 'text': 'Completed in 1.25s', 'run_id': 'run-1234', 'kind': 'node_end', 'at': 1796000003},
+        {'node': 'system', 'text': 'Run failed', 'run_id': 'bad12345', 'kind': 'run_end', 'at': 1796000003},
+        {'node': 'system', 'text': 'Run interrupted', 'run_id': 'stop1234', 'kind': 'run_end', 'at': 1796000003},
         {'node': 'system', 'text': 'Run completed', 'run_id': 'run-1234', 'kind': 'run_end', 'at': 1796000004},
     ]
     edit_actions = []
@@ -301,6 +303,12 @@ def test_visual_browser(tmp_path):
             expect(page.locator('#result-title')).to_contain_text('Snapshot')
             expect(page.locator('#result-title')).to_contain_text('1 output')
             expect(page.locator('#result-body')).to_contain_text('snapshot')
+            state['revision'] += 1
+            with page.expect_response('**/api/state'):
+                pass
+            page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+            expect(page.locator('#result-title')).to_contain_text('Snapshot', timeout=1000)
+            expect(page.locator('#result-body')).to_contain_text('snapshot')
             snapshot_geometry = page.locator('#result-dialog').evaluate("el => ({height: el.getBoundingClientRect().height, body: el.querySelector('#result-body').getBoundingClientRect().height})")
             assert snapshot_geometry['height'] < 500 and snapshot_geometry['body'] > 0, snapshot_geometry
             expect(page.locator('.artifact-snapshot')).to_contain_text('Run run-1234')
@@ -321,6 +329,11 @@ def test_visual_browser(tmp_path):
             expect(page.locator('#log-text')).to_contain_text('Verbose stream output')
             page.locator('#logs-filter-events').click()
             expect(page.locator('#log-text')).to_contain_text('stdout')
+            for outcome, ident in [('failed', 'bad12345'), ('interrupted', 'stop1234')]:
+                row = page.locator('.log-row').filter(has_text=ident)
+                expect(row).to_contain_text('Run ' + outcome)
+                expect(row).not_to_contain_text('Run completed', timeout=1000)
+                expect(row).to_have_attribute('data-outcome', 'failure' if outcome == 'failed' else 'other')
             expect(page.locator('#log-text')).not_to_contain_text('"kind"')
             expect(page.locator('#log-text')).to_contain_text('[generate] Block started')
             expect(page.locator('#log-text')).not_to_contain_text('Block started · Started')

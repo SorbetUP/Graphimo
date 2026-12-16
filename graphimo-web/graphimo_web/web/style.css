@@ -584,7 +584,8 @@ button.node-iteration.on { text-decoration: underline; color: var(--primary); }
 .log-detail { display: block; }
 .log-row[data-kind^=run_] { background: var(--wash); margin: 0 -14px; padding-inline: 14px; }
 .log-row[data-kind$=error], .log-row[data-kind=stderr] { color: var(--red); }
-.log-row[data-kind=run_end] strong { color: var(--green); }
+.log-row[data-outcome=failure] strong { color: var(--red); }
+.log-row[data-outcome=success] strong { color: var(--green); }
 #more-menu { width: min(264px, 100vw - 16px); padding: 7px; max-height: calc(100dvh - 116px); overflow: auto; border-radius: 14px; transform: translateX(-40%); }
 #more-menu button { gap: 10px; padding: 7px 10px; min-height: 32px; font-size: 12px; }
 #more-menu button:hover:not(:disabled) { background: var(--active); }
