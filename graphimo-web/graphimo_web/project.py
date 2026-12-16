@@ -94,6 +94,7 @@ class Project(EditHistory):
         self.cancelled=False
         self.queued=[]
         self.phase=''
+        self.module_hashes = {}
         self.active_run = None
         self.worker=None
         self.loaded_hash=None
@@ -660,6 +661,24 @@ class Project(EditHistory):
                 with self.writer:
                     entries = self.read_json("agents.json", [])
                     self.persist("agents.json", entries[-299:] + [self.logs[-1]])
+    def check_modules(self):
+        files = experiments.sources(self)
+        hashes = {name: self.hash(text) for name, text in files.items() if name != self.path.name}
+        changed = {key for key in hashes.keys() | self.module_hashes.keys()
+                   if hashes.get(key) != self.module_hashes.get(key)}
+        if changed and self.module_hashes:
+            self.kernel.changed_modules.update('.'.join(Path(p).with_suffix('').parts) for p in changed)
+            self.loaded_hash = None
+            self.model = self.parse(self.model.source)
+            owners = {i for i, n in self.model.instances.items()
+                      if self.model.definitions[n.function].source_path in changed}
+            if any(d.kind == 'group' for d in self.model.definitions.values()):
+                self.refresh_modules(changed)
+            else:
+                self.invalidate(self.model.descendants(owners))
+        self.module_hashes = hashes
+        return files
+
     def ensure_loaded(self):
         with self.lock:
             self.reconcile_kernel()
@@ -695,6 +714,7 @@ class Project(EditHistory):
             self.check_disk()
             if target and target not in self.model.instances:
                 raise GraphError('Unknown node')
+            files = self.check_modules()
             self.queued=self.plan(target, force, cascade)
             if control_changed and self.state[target]['status'] == 'valid':
                 self.queued.remove(target)
@@ -704,7 +724,7 @@ class Project(EditHistory):
             self.notice=''
             run_id=uuid.uuid4().hex[:8]
             try:
-                self.run_manifest = experiments.begin(self, run_id, target, force, parallel, cascade)
+                self.run_manifest = experiments.begin(self, run_id, target, force, parallel, cascade, files)
             except Exception as exc:
                 self.run_manifest = None
                 self.log('system', f'Run metadata unavailable: {exc}', kind='stderr', run_id=run_id)
@@ -877,11 +897,16 @@ class Project(EditHistory):
                         self.state[i].update(status='error', reason=str(e))
                         self.log(i, e, run_id=run_id, kind='node_error')
     def signature(self, i):
-        return self.hash(self.model.preamble+repr(self.model.definitions[self.model.instances[i].function])+repr(self.model.instances[i]))
+        definition = self.model.definitions[self.model.instances[i].function]
+        digest = self.module_hashes.get(definition.source_path, '')
+        if definition.kind == 'group':
+            digest = json.dumps(self.module_hashes, sort_keys=True)
+        return self.hash(self.model.preamble + repr(definition) + repr(self.model.instances[i]) + digest)
     def restore(self, i, version):
         with self.lock:
             self.check_idle()
             self.check_disk()
+            self.check_modules()
             rec=next((h for h in self.history.get(i, []) if h['id'] == version), None)
             if not rec or not rec['artifact']:
                 raise GraphError('Snapshot unavailable')

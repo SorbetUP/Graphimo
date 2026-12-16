@@ -16,8 +16,7 @@ def sources(project):
     return files
 
 
-def begin(project, run_id, target, force, parallel, cascade):
-    files = sources(project)
+def begin(project, run_id, target, force, parallel, cascade, files):
     ref = project.store.put_bytes(json.dumps(files, sort_keys=True).encode(), kind='run-source')
     data = dict(id=run_id, started=time.time(), entry=project.path.name, source=ref.artifact_id,
                 controls=project.controls.copy(), target=target, force=force, parallel=parallel,
