@@ -257,3 +257,20 @@ def test_browser_slider_control(tmp_path):
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
+
+
+def test_branch_restores_slider_and_dependent_values(project):
+    from graphimo_web import experiments
+    run(project)
+    project.set_control('1a2b3c4d', 'rate', .72)
+    project.worker.join(30)
+    key = project.read_json('run-head.json', None)
+    project.set_control('1a2b3c4d', 'rate', .47)
+    project.worker.join(30)
+    result = experiments.checkout(project, key, project.revision, True)
+    assert not result['skipped'], result
+    assert control_of(project)['value'] == .72
+    assert node(project,'scaled')['runtime']['status'] == 'valid'
+    project.edit('undo', {})
+    run(project)
+    assert control_of(project)['value'] == .47
