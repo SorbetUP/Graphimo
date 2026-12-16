@@ -824,7 +824,19 @@ async function openSnapshotPreview(n, snapshot) {
         const previewNode = { ...n, runtime: { status: 'stale', historical: true, ports: result.ports || [], outputs: result.outputs || [], reason: '' } };
         const output = el('div', 'node-result');
         renderOutputs(output, previewNode, true);
-        body.append(snapshotComparison(result), output);
+        body.append(snapshotComparison(result));
+        for (const item of result.outputs || []) {
+            const data = item['application/json'];
+            const plugin = addons.find(a => a.id === data?.viewer && a.snapshot_url);
+            if (!plugin) continue;
+            const frame = el('iframe');
+            frame.title = plugin.title + ' snapshot';
+            frame.style.cssText = 'border:0;width:100%;height: min(45vh,420px)';
+            frame.onload = () => frame.contentWindow.renderSnapshot?.(data);
+            frame.src = plugin.snapshot_url;
+            body.append(frame);
+        }
+        body.append(output);
         const time = result.at ? new Date(result.at * 1000).toLocaleString() : 'unknown time';
         const duration = Number.isFinite(result.seconds) ? ` · ${result.seconds.toFixed(2)}s` : '';
         const count = (result.ports || []).length;

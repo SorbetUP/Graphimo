@@ -8,7 +8,8 @@ if (live) {
         html:'<div class="bh-code"><div class="code"><pre></pre></div></div>'
     }}};
 }
-for (const src of [...scripts, 'live.js', 'app.js', 'layers.js', 'editor.js']) {
+const snapshot = new URLSearchParams(location.search).has('snapshot');
+for (const src of snapshot ? ['live.js','snapshot.js'] : [...scripts, 'live.js', 'app.js', 'layers.js', 'editor.js']) {
     const script = document.createElement('script');
     script.async = false;
     script.src = src;

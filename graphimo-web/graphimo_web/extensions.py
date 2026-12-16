@@ -14,7 +14,7 @@ class ExtensionManager:
         self.plugins, self.errors = discover()
         self.history={}
     def catalog(self):
-        return [{'id': d.id, 'title': d.title, 'templates': d.templates, 'palette': getattr(d, 'palette', None), 'viewer_url': getattr(d, 'viewer_url', None)} for d in self.plugins.values()]
+        return [{'id': d.id, 'title': d.title, 'templates': d.templates, 'palette': getattr(d, 'palette', None), 'viewer_url': getattr(d, 'viewer_url', None), 'snapshot_url': getattr(d, 'snapshot_url', None)} for d in self.plugins.values()]
     def path(self, ident):
         if not re.fullmatch('[a-f0-9]{12}', ident):
             raise GraphError('Invalid MetaBlock ID')

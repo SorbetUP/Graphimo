@@ -28,6 +28,7 @@ class ByHand:
     templates = ['qwen4-35b-a3b', 'sequential']
 
     web_dir = Path(__file__).parent / 'web'
+    snapshot_url = f'/addons/{id}/index.html?live=1&snapshot=1'
     viewer_url = f'/addons/{id}/index.html?code=pytorch&einsum=no&fit=open&sizes=0.50%2C0.50'
     palette = dict(name='PyTorch · ByHand', signature='Qwen4-35B-A3B',
                    description='Architecture only · meta device', default_name='Qwen4',
