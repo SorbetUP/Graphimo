@@ -73,7 +73,18 @@ class Kernel:
             if len(self.samples) >= 512:
                 self.samples = self.samples[::2]
                 self.sample_interval *= 2
-            self.samples.append(dict(elapsed=round(now-self.sample_origin, 6), **values))
+            elapsed = round(now-self.sample_origin, 6)
+            if self.samples:
+                previous = self.samples[-1]
+                interval = elapsed - previous['elapsed']
+                if interval >= .1:
+                    values['cpu_pct'] = round(100 * max(0,values['cpu_seconds']-previous['cpu_seconds'])/interval, 2)
+            try:
+                import psutil
+                values['ram_available'] = psutil.virtual_memory().available / 1048576
+            except Exception:
+                pass
+            self.samples.append(dict(elapsed=elapsed, **values))
         except Exception:
             pass
 

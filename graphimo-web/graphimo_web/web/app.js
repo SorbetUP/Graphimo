@@ -687,6 +687,7 @@ async function openExperiments() {
         for (const field of choices) field.onchange = update;
         const tree = el('details');
         tree.append(el('summary', '', 'Run lineage · ' + runs.length));
+        const items = new Map();
         const children = new Map();
         const keys = new Set(runs.map(r => r.id));
         for (const run of runs) {
@@ -705,6 +706,7 @@ async function openExperiments() {
             });
             item.style.cssText = 'display:block;margin-left:' + Math.min(depth,12)*10 + 'px';
             item.dataset.run = run.id;
+            items.set(run.id, item);
             tree.append(item);
             for (const child of children.get(run.id) || []) stack.push([child,depth+1]);
         }
@@ -714,7 +716,7 @@ async function openExperiments() {
             for (const [i,run] of runs.entries()) {
                 const hide = ![run.id,run.name,run.group,run.note,run.status].join(' ').toLowerCase().includes(query);
                 for (const field of [...choices, overlays]) field.options[i].hidden = hide;
-                tree.querySelector('[data-run="'+run.id+'"]').classList.toggle('hidden',hide);
+                items.get(run.id)?.classList.toggle('hidden',hide);
             }
         };
         form.append(tree,output);
