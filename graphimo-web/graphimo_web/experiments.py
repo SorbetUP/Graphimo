@@ -154,6 +154,7 @@ def compare(project, earlier, later):
             break
     return dict(patch='\n'.join(patch), canvas=sorted(changes(a.get('view', {}), b.get('view', {}))),
                 status=[a['status'], b['status']], files=files,
+                observers=changes(a.get('observers', {}), b.get('observers', {})),
                 controls=changes(a['controls'], b['controls']),
                 blocks={k: changes(left.get(k, {}), right.get(k, {}))
                         for k in sorted(left.keys() | right.keys())})

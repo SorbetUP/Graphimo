@@ -22,6 +22,7 @@ def build_model():
 
 
 class ByHand:
+    observer_example = {'model':'model', 'every':10}
     presets = PRESETS
     id = 'byhand.pytorch'
     title = 'PyTorch'

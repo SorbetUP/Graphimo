@@ -7,6 +7,9 @@ import subprocess
 import tempfile
 
 
+observer_example = {'inputs':['data.csv'], 'outputs':['model.bin']}
+
+
 def _run(root, *args):
     if os.getenv('GRAPHIMO_DISABLE_ADDONS') == '1':
         raise RuntimeError('Addons disabled')
