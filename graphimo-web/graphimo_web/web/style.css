@@ -726,3 +726,4 @@ html, body, #canvas, .canvas { overscroll-behavior-x: none; }
 .settings-body input, .settings-body select { margin-left:auto; accent-color:var(--primary); }
 .settings-body select { background:var(--bg); padding:4px 8px; border:1px solid var(--line); border-radius:6px; }
 .settings-body button { margin-top:8px; }
+.log-image { display:block; max-width:100%; max-height:320px; margin-top:6px; border-radius:6px; }

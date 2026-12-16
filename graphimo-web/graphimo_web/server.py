@@ -311,6 +311,11 @@ def create_app(project: Project, token=None):
         project.restore(data["id"], data["version"])
         return {"ok": True}
 
+    @app.get("/api/log-image/{key}")
+    def log_image(key: str):
+        with project.lock:
+            return {"src": project.log_images.get(key)}
+
     @app.post("/api/history")
     def history(data: dict):
         return project.snapshot_history(data["id"], data.get("before"), data.get("run_id"))

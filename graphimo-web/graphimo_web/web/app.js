@@ -2096,6 +2096,23 @@ async function refresh(force = false) {
     }
 }
 let lastLogView;
+const logImages = new Map();
+function appendLogImage(row, key, actor) {
+    if (!logImages.has(key)) {
+        logImages.set(key, request('log-image/' + key).catch(() => null));
+        if (logImages.size > 8) logImages.delete(logImages.keys().next().value);
+    }
+    logImages.get(key).then(data => {
+        if (!row.isConnected || !data?.src) return;
+        const img = el('img', 'log-image');
+        img.alt = actor + ' output';
+        img.onload = () => {
+            if ($('pref-follow').checked) $('log-text').scrollTop = $('log-text').scrollHeight;
+        };
+        img.src = data.src;
+        row.append(img);
+    });
+}
 function renderLogRows(rows, empty) {
     const list = $('log-text');
     const key = JSON.stringify([empty, rows.map(({item, actor, detail}) => [item.at, item.kind, actor, detail])]);
@@ -2104,6 +2121,7 @@ function renderLogRows(rows, empty) {
     list.classList.toggle('empty', !rows.length);
     if (!rows.length) { list.textContent = empty; return; }
     const fragment = document.createDocumentFragment();
+    const recent = new Set(rows.filter(r => r.item.image).slice(-8).map(r => r.item.image));
     for (const {item, actor, detail} of rows) {
         const row = el('span', 'log-row');
         row.dataset.kind = item.kind || '';
@@ -2113,6 +2131,7 @@ function renderLogRows(rows, empty) {
         }
         const time = item.at ? new Date(item.at * 1000).toLocaleTimeString([], { hour12: false }) : '';
         row.append(el('time', '', time), el('strong', '', '[' + actor + ']'), ' ', el('span', 'log-detail', String(detail ?? '')));
+        if ($('pref-images').checked && recent.has(item.image)) appendLogImage(row, item.image, actor);
         fragment.append(row);
     }
     list.replaceChildren(fragment);
