@@ -1,4 +1,5 @@
 """Opt-in DVC pointers for existing repositories. Store the returned dict as a step or result."""
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import re
@@ -41,3 +42,29 @@ def materialize(pointer, destination):
         _run(tmp, 'checkout', 'value.dvc')
         (Path(tmp)/'value').rename(dest)
     return dest
+
+
+@contextmanager
+def observe_call(args, *, inputs=(), outputs=()):
+    """Track only explicitly configured workspace paths. Never replace a live file."""
+    root = Path.cwd().resolve()
+    def capture(paths, phase):
+        from IPython.display import display
+        import sys
+        for index, name in enumerate(paths):
+            try:
+                path = (root/name).resolve(strict=True)
+                relative = path.relative_to(root)
+                if not relative.parts or any(part.startswith('.') for part in relative.parts):
+                    raise ValueError('Expected a project data path')
+                pointer = track(path)
+                pointer.update(path=relative.as_posix(), phase=phase)
+                display({'application/json':pointer}, raw=True,
+                        metadata={'graphimo':{'step':index if phase=='output' else -index-1}})
+            except Exception as exc:
+                print(f'DVC {phase} {name}: {exc}', file=sys.stderr)
+    if not all(isinstance(paths,(list,tuple)) for paths in (inputs,outputs)):
+        raise ValueError('Expected lists of DVC paths')
+    capture(inputs, 'input')
+    yield
+    capture(outputs, 'output')

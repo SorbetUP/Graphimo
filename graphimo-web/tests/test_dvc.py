@@ -63,3 +63,42 @@ if __name__ == "__main__":
         assert materialize(pointer, tmp_path/'old.bin').read_bytes() == b'old'*100000
     finally:
         p.close()
+
+
+@pytest.mark.skipif(not shutil.which('dvc') or os.getenv('GRAPHIMO_DISABLE_ADDONS') == '1', reason='optional DVC CLI')
+def test_external_file_observer(tmp_path):
+    from graphimo_web.project import Project
+    import sys
+    subprocess.run(['dvc','init','--no-scm'], cwd=tmp_path, check=True)
+    (tmp_path/'data.bin').write_bytes(b'old'*100000)
+    path = tmp_path/'pipeline.py'
+    path.write_text("""# graphimo:node
+def transform():
+    from pathlib import Path
+    Path('trained.bin').write_bytes(Path('data.bin').read_bytes() + b'!')
+    return 'trained.bin'
+
+if __name__ == "__main__":
+    # graphimo:run
+    # graphimo:instance 11111111
+    g_transform_11111111 = transform()
+    pass
+    # graphimo:end
+""")
+    subprocess.run([sys.executable,'-IS',path.name], cwd=tmp_path, check=True)
+    expected = (tmp_path/'trained.bin').read_bytes()
+    (tmp_path/'trained.bin').unlink()
+    p = Project(path)
+    try:
+        p.persist('observers.json',{'transform':{'dvc':{'inputs':['data.bin'],'outputs':['trained.bin']}}})
+        run = p.run()
+        p.worker.join(60)
+        assert p.state['11111111']['status']=='valid', p.logs
+        rows = p.progress('11111111',run)['items']
+        assert len(rows)==2, p.logs
+        pointers = [p.snapshot_preview('11111111',r['id'])['outputs'][0]['application/json'] for r in rows]
+        assert [x['phase'] for x in pointers]==['input','output']
+        (tmp_path/'trained.bin').write_bytes(b'next')
+        assert materialize(pointers[1],tmp_path/'older.bin').read_bytes()==expected
+    finally:
+        p.close()
