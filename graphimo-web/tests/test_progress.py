@@ -149,6 +149,15 @@ def test_live_canvas_and_client(tmp_path):
             expect(page.get_by_label('Metric by step')).to_be_visible()
             page.get_by_label('Difference at shared steps').check()
             expect(page.locator('.run-comparison section')).to_contain_text('Later − earlier')
+            page.get_by_text('Overlay up to three additional runs').click()
+            page.get_by_label('Additional runs').select_option(saved[2]['run_id'])
+            expect(page.locator('.run-comparison section span')).to_have_count(3)
+            page.get_by_label('Name', exact=True).fill('Run Alpha')
+            page.get_by_role('button', name='Save run details').click()
+            expect(page.locator('.settings-body details button').filter(has_text='Run Alpha')).to_have_count(1)
+            page.get_by_label('Find runs').fill('Alpha')
+            expect(page.locator('.settings-body details button:visible')).to_have_count(1)
+            page.get_by_label('Find runs').fill('')
             with page.expect_download() as save:
                 page.get_by_role('button', name='Download later Python').click()
             from zipfile import ZipFile

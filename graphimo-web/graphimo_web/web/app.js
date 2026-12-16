@@ -484,10 +484,12 @@ function renderOutputs(container, n, expanded = false) {
     if (n.runtime.reason)
         container.append(el('div', 'notice', n.runtime.reason));
 }
-async function compareSeries(host, earlier, later, ids) {
+async function compareSeries(host, earlier, later, ids, extra) {
+    const keys = [earlier, later, ...extra];
+    const colors = ['#358cf0','#e48122','#25a977','#c65d98','#8982eb'];
     const series = new Map();
     for (const id of ids) {
-        for (const [index, run_id] of [earlier, later].entries()) {
+        for (const [index, run_id] of keys.entries()) {
             let offset;
             do {
                 const page = await request('progress', {id, run_id, offset});
@@ -496,7 +498,7 @@ async function compareSeries(host, earlier, later, ids) {
                     for (const [name, value] of Object.entries(metrics)) {
                         if (!Number.isFinite(value)) continue;
                         const key = id + ' · ' + name;
-                        if (!series.has(key)) series.set(key, [new Map(), new Map()]);
+                        if (!series.has(key)) series.set(key, keys.map(() => new Map()));
                         series.get(key)[index].set(step, value);
                     }
                 }
@@ -507,7 +509,7 @@ async function compareSeries(host, earlier, later, ids) {
     }
     const select = el('select');
     select.setAttribute('aria-label', 'Metric by step');
-    for (const [key, pair] of series) if (pair.every(m => m.size)) select.add(new Option(key,key));
+    for (const [key, pair] of series) if (pair[0].size && pair.slice(1).some(m => m.size)) select.add(new Option(key,key));
     if (!select.length) return;
     const plot = el('canvas');
     plot.width = 900;
@@ -519,12 +521,12 @@ async function compareSeries(host, earlier, later, ids) {
     const label = el('label', '', 'Difference at shared steps');
     label.append(delta);
     function draw() {
-        const [a,b] = series.get(select.value);
-        const shared = [...a.keys()].filter(x => b.has(x));
-        const lines = delta.checked ? [new Map(shared.map(x => [x,b.get(x)-a.get(x)]))] : [a,b];
+        const [first, ...others] = series.get(select.value);
+        const lines = delta.checked ? others.map(line => new Map([...line]
+            .filter(([x]) => first.has(x)).map(([x,y]) => [x,y-first.get(x)]))) : [first,...others];
         const ctx = plot.getContext('2d');
         ctx.clearRect(0,0,900,300);
-        if (!lines[0].size) {
+        if (!lines.some(line => line.size)) {
             caption.textContent = 'No shared steps';
             return;
         }
@@ -536,7 +538,7 @@ async function compareSeries(host, earlier, later, ids) {
         ctx.lineWidth = 4;
         lines.forEach((line,i) => {
             ctx.beginPath();
-            ctx.strokeStyle = i ? '#e48122' : '#358cf0';
+            ctx.strokeStyle = colors[i + Number(delta.checked)];
             for (const [x,y] of [...line].sort(([x],[y]) => x-y)) {
                 const px = 12 + 876*(x-left)/(right-left || 1);
                 const py = 285 - 270*(y-min)/(max-min || 1);
@@ -549,8 +551,14 @@ async function compareSeries(host, earlier, later, ids) {
         caption.textContent = (delta.checked ? 'Later − earlier' : 'Blue earlier · Orange later') +
             ' · Steps ' + left + '–' + right + ' · Range ' + min.toPrecision(4) + '–' + max.toPrecision(4);
     }
+    const legend = el('div');
+    for (const [i,key] of keys.entries()) {
+        const tag = el('span', '', key.slice(0,8));
+        tag.style.cssText = 'display:inline-block;padding:0 6px;margin:6px;border-left:4px solid '+colors[i];
+        legend.append(tag);
+    }
     select.onchange = delta.onchange = draw;
-    host.append(select, plot, caption, label);
+    host.append(select, legend, plot, caption, label);
     draw();
 }
 
@@ -563,17 +571,31 @@ async function openExperiments() {
         $('result-title').textContent = 'Compare runs';
         const form = el('div', 'settings-body');
         const output = el('div', 'run-comparison');
+        const search = el('input');
+        search.type = 'search';
+        search.placeholder = 'Search names, notes, groups or IDs';
+        search.setAttribute('aria-label', 'Find runs');
+        form.append(search);
         const choices = ['Earlier', 'Later'].map((label, index) => {
             const row = el('label', '', label);
             const select = el('select');
             select.setAttribute('aria-label', label);
             for (const run of runs)
-                select.add(new Option(new Date(run.started * 1000).toLocaleString() + ' · ' + run.status + ' · ' + run.id.slice(0,8), run.id));
+                select.add(new Option((run.name ? run.name+' · ' : '') + new Date(run.started * 1000).toLocaleString() + ' · ' + run.status + ' · ' + run.id.slice(0,8), run.id));
             select.selectedIndex = Math.min(1-index, runs.length-1);
             row.append(select);
             form.append(row);
             return select;
         });
+        const overlays = el('select');
+        overlays.multiple = true;
+        overlays.size = Math.min(5,runs.length);
+        overlays.setAttribute('aria-label','Additional runs');
+        for (const option of choices[1].options) overlays.add(option.cloneNode(true));
+        const more = el('details');
+        more.append(el('summary','','Overlay up to three additional runs'), overlays);
+        form.append(more);
+        overlays.onchange = update;
         let generation = 0;
         async function update() {
             const ticket = ++generation;
@@ -589,6 +611,28 @@ async function openExperiments() {
                     output.append(row);
                 };
                 const run = runs.find(r => r.id === later);
+                const fields = {};
+                for (const key of ['name','group','note']) {
+                    const row = el('label', '', key[0].toUpperCase()+key.slice(1));
+                    const input = el(key === 'note' ? 'textarea' : 'input');
+                    input.value = run[key] || '';
+                    input.maxLength = 4096;
+                    fields[key] = input;
+                    row.append(input);
+                    output.append(row);
+                }
+                output.append(button('Save run details', async () => {
+                    try {
+                        const values = Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]));
+                        Object.assign(run, await request('experiments/annotate',{run_id:later, fields:values, expected:run}));
+                        for (const field of [...choices, overlays]) {
+                            const option = [...field.options].find(o => o.value === later);
+                            option.text = (run.name || run.id.slice(0,8)) + ' · ' + run.status + ' · ' + run.id.slice(0,8);
+                        }
+                        tree.querySelector('[data-run="'+later+'"]').textContent = (run.name || later.slice(0,8))+' · '+run.status;
+                        toast('Run details saved');
+                    } catch(e) { toast(e.message,true); }
+                }, ['running','unfinished'].includes(run.status)));
                 line('Parent', run.parent || 'No recorded parent');
                 if (diff.canvas.length) line('Canvas', diff.canvas.join(', '));
                 line('Python', diff.files.join(', ') || 'Unchanged');
@@ -604,12 +648,19 @@ async function openExperiments() {
                 }
                 const chart = el('section');
                 output.append(chart);
-                compareSeries(chart, earlier, later, Object.keys(diff.blocks)).catch(e => chart.textContent = e.message);
+                compareSeries(chart, earlier, later, Object.keys(diff.blocks),
+                    [...overlays.selectedOptions].map(o=>o.value).filter(k=>k!==earlier && k!==later).slice(0,3)).catch(e => chart.textContent = e.message);
+                const restore = el('input');
+                restore.type = 'checkbox';
+                const restoreLabel = el('label','','Restore available results from this trusted run');
+                restoreLabel.prepend(restore);
+                if (run.canvas) output.append(restoreLabel);
                 if (run.canvas) output.append(button('Branch from later graph', async () => {
                     const revision = state.revision;
-                    if (!await ask({title:'Restore graph and start a branch?', message:'Replace managed Python, layout and controls. Results stay in history. External data and the environment are excluded.', confirmLabel:'Restore graph'})) return;
+                    if (!await ask({title:'Restore graph and start a branch?', message:'Replace managed Python, addon state, layout and controls. Restoring values can execute saved Python. External data and the environment are excluded.', confirmLabel:'Restore graph'})) return;
                     try {
-                        await request('experiments/checkout', {run_id:later, revision});
+                        const report = await request('experiments/checkout', {run_id:later, revision, restore_results:restore.checked});
+                        if (restore.checked) toast(report.restored.length+' restored · '+Object.keys(report.skipped).length+' unavailable');
                         $('result-dialog').close();
                         await refresh(true);
                         fit();
@@ -634,16 +685,26 @@ async function openExperiments() {
         const stack = (children.get(null) || []).map(run => [run,0]);
         while (stack.length) {
             const [run, depth] = stack.pop();
-            const item = button((depth ? '↳ ' : '') + run.id.slice(0,8) + ' · ' + run.status, () => {
+            const item = button((depth ? '↳ ' : '') + (run.name || run.id.slice(0,8)) + ' · ' + run.status, () => {
                 choices[1].value = run.id;
                 choices[0].value = keys.has(run.parent) ? run.parent : run.id;
                 tree.open = false;
                 update();
             });
             item.style.cssText = 'display:block;margin-left:' + Math.min(depth,12)*10 + 'px';
+            item.dataset.run = run.id;
             tree.append(item);
             for (const child of children.get(run.id) || []) stack.push([child,depth+1]);
         }
+        search.oninput = () => {
+            const query = search.value.toLowerCase().trim();
+            tree.open = !!query;
+            for (const [i,run] of runs.entries()) {
+                const hide = ![run.id,run.name,run.group,run.note,run.status].join(' ').toLowerCase().includes(query);
+                for (const field of [...choices, overlays]) field.options[i].hidden = hide;
+                tree.querySelector('[data-run="'+run.id+'"]').classList.toggle('hidden',hide);
+            }
+        };
         form.append(tree,output);
         body.replaceChildren(form);
         $('result-dialog').showModal();
