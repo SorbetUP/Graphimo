@@ -186,3 +186,34 @@ def test_reference_connection_matrix():
         src, dst = edge.split(':')
         assert (src, 'identity') in links and ('identity', dst) in links, edge
         assert (src, dst) not in links
+
+
+def test_restore_sequential_architecture(tmp_path):
+    from graphimo_web.experiments import checkout
+    pytest.importorskip('torch')
+    path = tmp_path/'demo.py'
+    path.write_text((Path(__file__).parents[1]/'examples/demo.py').read_text())
+    project = Project(path)
+    try:
+        manager = ExtensionManager(project)
+        created = manager.create('byhand.pytorch', 'Net', {'template':'sequential'})
+        key, node = created['id'], created['instance']
+        old = manager.view(key)
+        manager.layout(key, 'forward', '0', 123, 456)
+        run = project.run(node)
+        project.worker.join(45)
+        assert project.state[node]['status'] == 'valid'
+        manager.edit(key, 'save_model', dict(old, source=old['source'].replace('GELU', 'ReLU')))
+        manager.layout(key, 'forward', '0', 200, 300)
+        checkout(project, run, project.revision)
+        assert manager.view(key)['source'] == old['source']
+        assert manager.view(key)['layout']['0']['x'] == 123
+        project.edit('undo', {})
+        assert 'ReLU' in manager.view(key)['source']
+        assert manager.view(key)['layout']['0']['x'] == 200
+        project.edit('redo', {})
+        project.run(node)
+        project.worker.join(45)
+        assert 'GELU' in str(project.state[node]['ports'][0]['architecture'])
+    finally:
+        project.close()

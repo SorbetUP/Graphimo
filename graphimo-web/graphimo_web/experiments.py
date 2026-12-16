@@ -40,6 +40,8 @@ def begin(project, run_id, target, force, parallel, cascade, files):
         path = project.root / module
         if module not in index and path.is_file() and path.resolve().is_relative_to(project.root):
             index[module] = store(path.read_bytes(), 'run-file')
+    layouts = project.read_json('meta_layout.json', {})
+    canvas['meta_layout'] = {name[:-5]: layouts.get(name[:-5], {}) for name in canvas['addons']}
     canvas_id = store(json.dumps(canvas, sort_keys=True).encode(), 'run-canvas')
     source_id = store(json.dumps(index, sort_keys=True).encode(), 'run-index')
     data = dict(id=run_id, started=time.time(), entry=project.path.name, source=source_id,
@@ -142,7 +144,7 @@ def archive(project, run_id, *, workspace=False):
             base = f'.graphimo/{project.path.stem}/'
             view = record['view']
             for name, value in [('layout', view['layout']), ('group_layout', view['groups']),
-                                ('controls', record['controls'])]:
+                                ('meta_layout', view.get('meta_layout', {})), ('controls', record['controls'])]:
                 out.writestr(base + name + '.json', json.dumps(value))
             for name, key in view['addons'].items():
                 if not re.fullmatch(r'[a-f0-9]{12}\.json', name):
@@ -181,6 +183,10 @@ def checkout(project, run_id, revision, restore_results=False):
             elif module not in managed:
                 raise GraphError('Missing addon module')
             extra[str((project.meta/'metablocks'/name).relative_to(project.root))] = raw
+        if view.get('meta_layout'):
+            layouts = project.read_json('meta_layout.json', {})
+            layouts.update(view['meta_layout'])
+            extra[str((project.meta/'meta_layout.json').relative_to(project.root))] = json.dumps(layouts)
         for name, text in files.items():
             path = (project.root / name).resolve()
             if not path.is_relative_to(project.root) or not path.is_file() or path.read_text() != text:
