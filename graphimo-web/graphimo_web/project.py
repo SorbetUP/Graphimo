@@ -722,7 +722,7 @@ class Project(EditHistory):
             self.busy=True
             self.cancelled=False
             self.notice=''
-            run_id=uuid.uuid4().hex[:8]
+            run_id=uuid.uuid4().hex
             try:
                 self.run_manifest = experiments.begin(self, run_id, target, force, parallel, cascade, files)
             except Exception as exc:

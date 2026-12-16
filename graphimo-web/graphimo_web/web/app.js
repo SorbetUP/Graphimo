@@ -584,6 +584,9 @@ $('saved-views').onclick = () => {
     $('result-body').replaceChildren(list);
     $('result-dialog').showModal();
 };
+function runLabel(id) {
+    return /^[a-f0-9]{32}$/.test(id) ? id.slice(0, 8) : id;
+}
 function renderResultDialog() {
     $('save-view').hidden = !Array.isArray(resultId);
     if (Array.isArray(resultId)) {
@@ -624,9 +627,9 @@ function openResult(n) {
 }
 function snapshotComparison(snapshot) {
     const diff = snapshot.comparison;
-    const label = snapshot.run_id ? 'Run ' + snapshot.run_id : 'Snapshot ' + snapshot.id.slice(0, 8);
+    const label = snapshot.run_id ? 'Run ' + runLabel(snapshot.run_id) : 'Snapshot ' + snapshot.id.slice(0, 8);
     const summary = el('div', 'snapshot-comparison');
-    const latest = diff?.latest_run_id || diff?.latest_id?.slice(0, 8);
+    const latest = runLabel(diff?.latest_run_id) || diff?.latest_id?.slice(0, 8);
     summary.append(el('strong', '', latest ? label + ' → latest saved result ' + latest : label));
     if (diff) {
         const details = [
@@ -1007,7 +1010,7 @@ function previousPanel(n, snapshot) {
     const delta = Number.isFinite(n.runtime?.iteration?.delta_seconds)
         ? ` (${n.runtime.iteration.delta_seconds >= 0 ? '+' : ''}${n.runtime.iteration.delta_seconds.toFixed(2)} s)`
         : '';
-    const run = snapshot.run_id ? ` · pipeline ${snapshot.run_id}` : '';
+    const run = snapshot.run_id ? ` · pipeline ${runLabel(snapshot.run_id)}` : '';
     panel.append(el('div', 'node-compare-head', `Previous · ${when}${seconds}${delta}${run}`));
     const body = el('div', 'node-result node-compare-body');
     // `historical` keeps widgets inert: an old picture must not accept a click
@@ -1116,7 +1119,7 @@ function renderNodes() {
                 'node-iteration' + (r.iteration.changed === true ? ' changed' : '') + (on ? ' on' : ''),
                 r.iteration.caption,
             );
-            const run = r.iteration.run_id ? ` · pipeline run ${r.iteration.run_id}` : '';
+            const run = r.iteration.run_id ? ` · pipeline run ${runLabel(r.iteration.run_id)}` : '';
             line.title = (r.iteration.tooltip || r.iteration.caption) + run;
             if (previous) {
                 line.type = 'button';
@@ -1742,7 +1745,7 @@ function renderLibrary() {
                     const outputs = snapshot.step != null ? ' · Step ' + snapshot.step : ` · ${count} output${count === 1 ? '' : 's'}`;
                     const restore = snapshot.restorable ? '' : ' · preview only';
                     const run = snapshot.run_id
-                        ? `Run ${snapshot.run_id} · `
+                        ? `Run ${runLabel(snapshot.run_id)} · `
                         : snapshot.id ? `Snapshot ${snapshot.id.slice(0, 8)} · ` : '';
                     const item = button(`${run}${when}${outputs}${duration}${restore}`, () => openSnapshotPreview(n, snapshot), false, 'artifact-snapshot');
                     item.setAttribute('aria-label', `Open snapshot ${displayName} ${when} · ${run}${outputs}`);
