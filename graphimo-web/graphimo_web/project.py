@@ -96,6 +96,8 @@ class Project(EditHistory):
         self.cancelled=False
         self.queued=[]
         self.phase=''
+        self.observers = {}
+        self.observer_keys = {}
         self.module_hashes = {}
         self.active_run = None
         self.worker=None
@@ -714,6 +716,37 @@ class Project(EditHistory):
             self.kernel.load(self.model.preamble, self.path)
             self.loaded_hash=digest
             self.push_controls()
+    def refresh_observers(self):
+        from .addons import provider
+        try:
+            self.observers = self.read_json('observers.json', {})
+            if not isinstance(self.observers, dict):
+                raise ValueError('Expected block names')
+            json.dumps(self.observers, allow_nan=False)
+        except (OSError, ValueError) as exc:
+            self.observers = {}
+            self.log('system', f'Observers unavailable: {exc}', kind='stderr')
+        keys = {}
+        for ident, node in self.model.instances.items():
+            settings = self.observers.get(ident, self.observers.get(node.function, {}))
+            if not settings or not isinstance(settings, dict):
+                continue
+            stamps = {}
+            for name, options in settings.items():
+                try:
+                    hook = getattr(provider(name), 'cache_key', None)
+                    if hook:
+                        stamps[name] = hook(self.root, **options)
+                        json.dumps(stamps[name], allow_nan=False)
+                except Exception:
+                    # An unverifiable dependency is a miss, never a program failure.
+                    stamps[name] = uuid.uuid4().hex
+            keys[ident] = self.hash(json.dumps([settings, stamps], sort_keys=True))
+        changed = {i for i in self.model.instances if keys.get(i) != self.observer_keys.get(i)}
+        if changed:
+            self.invalidate(self.model.descendants(changed))
+        self.observer_keys = keys
+
     def plan(self, target=None, force=False, cascade=True):
         """The blocks a run will attempt, in execution order, before it starts."""
         m=self.model
@@ -742,14 +775,7 @@ class Project(EditHistory):
             if target and target not in self.model.instances:
                 raise GraphError('Unknown node')
             files = self.check_modules()
-            try:
-                self.observers = self.read_json('observers.json', {})
-                if not isinstance(self.observers, dict):
-                    raise ValueError('Expected block names')
-                json.dumps(self.observers, allow_nan=False)
-            except (OSError, ValueError) as exc:
-                self.observers = {}
-                self.log('system', f'Observers unavailable: {exc}', kind='stderr')
+            self.refresh_observers()
             self.queued=self.plan(target, force, cascade)
             if control_changed and self.state[target]['status'] == 'valid':
                 self.queued.remove(target)
@@ -943,12 +969,13 @@ class Project(EditHistory):
         digest = self.module_hashes.get(definition.source_path, '')
         if definition.kind == 'group':
             digest = json.dumps(self.module_hashes, sort_keys=True)
-        return self.hash(self.model.preamble + repr(definition) + repr(self.model.instances[i]) + digest)
+        return self.hash(self.model.preamble + repr(definition) + repr(self.model.instances[i]) + digest + self.observer_keys.get(i, ""))
     def restore(self, i, version):
         with self.lock:
             self.check_idle()
             self.check_disk()
             self.check_modules()
+            self.refresh_observers()
             rec=next((h for h in self.history.get(i, []) if h['id'] == version), None)
             if not rec or not rec['artifact']:
                 raise GraphError('Snapshot unavailable')

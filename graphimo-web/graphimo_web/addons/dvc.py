@@ -68,3 +68,15 @@ def observe_call(args, *, inputs=(), outputs=()):
     capture(inputs, 'input')
     yield
     capture(outputs, 'output')
+
+
+def cache_key(root, *, inputs=(), outputs=()):
+    """Cheap local file identity. A directory cannot be verified from its own mtime."""
+    stamps = {}
+    for name in inputs:
+        path = (root/name).resolve(strict=True)
+        if not path.is_relative_to(root) or not path.is_file():
+            raise ValueError('Unverified input tree')
+        stat = path.stat()
+        stamps[name] = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+    return stamps

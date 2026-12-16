@@ -98,6 +98,15 @@ if __name__ == "__main__":
         assert len(rows)==2, p.logs
         pointers = [p.snapshot_preview('11111111',r['id'])['outputs'][0]['application/json'] for r in rows]
         assert [x['phase'] for x in pointers]==['input','output']
+        cached = p.run()
+        p.worker.join(30)
+        from graphimo_web.experiments import read
+        assert read(p,cached)['planned'] == []
+        (tmp_path/'data.bin').write_bytes(b'changed')
+        updated = p.run()
+        p.worker.join(45)
+        assert read(p,updated)['planned'] == ['11111111']
+        assert (tmp_path/'trained.bin').read_bytes() == b'changed!'
         (tmp_path/'trained.bin').write_bytes(b'next')
         assert materialize(pointers[1],tmp_path/'older.bin').read_bytes()==expected
     finally:
