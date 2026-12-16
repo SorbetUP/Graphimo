@@ -29,3 +29,13 @@ Référence Chromium 1280 × 720 — canvas, bibliothèque et logs avant modific
 - Pas d'ajout de tracker global : Graphimo conserve la composition et l'historique locaux. Les mesures GPU, hooks d'activations, courbes spécialisées et reprises propres à un framework relèvent d'addons ; les snapshots et leurs `run_id` restent le contrat générique.
 - Les captures Chromium du serveur actif à 1440 × 900 et 896 × 822 montrent 7 cartes, aucun débordement horizontal et aucune erreur JavaScript. Le `playwright-cli` n'a pas démarré (`playwright-cli: command not found`) ; les vérifications navigateur existantes utilisent Playwright Python.
 - Reproduction avant correction : les nouveaux tests échouaient car les snapshots n'avaient pas de `run_id` et l'historique affichait l'ID d'artefact comme ID de run. Après correction : suite complète 176 réussis en 269,32 s, 1 avertissement Starlette ; test ciblé renforcé 4 réussis en 17,32 s. `node --check` et `git diff --check` réussis. `ruff check graphimo_web tests` signale 56 problèmes déjà présents dans plusieurs fichiers, hors périmètre de cette correction.
+
+## Expériences et canvas partagé
+
+- 7100dfd — /api/run et /api/canvas renvoient le run_id. Le journal local rattache l’agent au bloc lancé et à l’exécution. Nom déclaratif, sans compte.
+- 1943390 — avant correction, Chromium remplaçait le snapshot par les sorties actives et affichait « Run completed · Run failed ». Aperçu désormais fixe, interruption et échec distincts.
+- eea6376, 70cef26 — recherche par exécution ou snapshot dans les 20 derniers résultats par bloc. Comparaison avec le dernier succès sauvegardé via les empreintes existantes. Pas de conclusion sur les valeurs non affichées ni de comparaison si les empreintes manquent.
+- 8aabab9 — trois écritures périmées reproduites puis refusées. Contrôle de révision sur le source, la suppression multiple et undo/redo. Les clients directs doivent fournir la révision. Réconciliation manuelle des brouillons.
+- Deux lancements agent réels puis inspection Chromium des quatre blocs, conflit pendant une édition humaine, brouillon et ajout préservés. Largeur requise/disponible de la ligne historique en sombre 896 × 822 passée de 297/288 à 288/288 px, clair 693 × 822 à 218/218 px. 25 tests ciblés réussis.
+- Limites — les empreintes signalent les écarts sans diff ligne par ligne. Reprendre un entraînement nécessite de sauvegarder son état Python. Utiliser blocs et widgets pour les vues composées, addons pour les sondes matérielles et les représentations internes.
+- Suite complète sur 8aabab9 — 180 réussis en 272,33 s, aucun ignoré, un avertissement Starlette TestClient. Syntaxe JS et git diff --check vérifiés.
