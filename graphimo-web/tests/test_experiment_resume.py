@@ -91,3 +91,60 @@ def test_resume_and_reuse_in_another_canvas(tmp_path):
         assert second.state[NODE]['ports'][0]['text'] == value
     finally:
         second.close()
+
+
+def test_layer_diagnostics(tmp_path, monkeypatch):
+    torch = pytest.importorskip('torch')
+    from graphimo_web.addons.pytorch.diagnostics import observe
+    model = torch.nn.Sequential(torch.nn.Linear(1,4), torch.nn.ReLU(), torch.nn.Linear(4,1))
+    optimizer = torch.optim.SGD(model.parameters(), lr=.1)
+    records = []
+    def train():
+        optimizer.zero_grad()
+        model(torch.ones(8,1)).sum().backward()
+        optimizer.step()
+    monkeypatch.delenv('GRAPHIMO_DISABLE_ADDONS', raising=False)
+    with observe(model, optimizer, every=2, emit=lambda i,x: records.append((i,x))):
+        for _ in range(4):
+            train()
+    train()
+    assert [i for i,x in records] == [2,4]
+    row = records[0][1]['layers']['0']
+    assert row['input'] == [8,1] and row['activation']['shape'] == [8,4]
+    assert row['gradient']['shape'] == row['weight']['shape'] == [4,1]
+    assert row['host_ms'] >= 0 and not model[0]._forward_hooks
+    with observe(model, optimizer, every=1, emit=lambda *args: 1/0):
+        train()
+    monkeypatch.setenv('GRAPHIMO_DISABLE_ADDONS','1')
+    with observe(model, optimizer, every=1, emit=lambda *args: records.append(args)):
+        train()
+    assert len(records) == 2
+
+
+def test_record_layer_steps(tmp_path):
+    import os
+    pytest.importorskip('torch')
+    if os.getenv('GRAPHIMO_DISABLE_ADDONS') == '1':
+        pytest.skip('diagnostics addon disabled')
+    path = tmp_path/'probe.py'
+    path.write_text(SOURCE[:SOURCE.index('    for epoch')] + """    from graphimo_web.addons.pytorch.diagnostics import observe
+    with observe(model, opt, every=1):
+        for epoch in range(3):
+            opt.zero_grad()
+            model(x).square().mean().backward()
+            opt.step()
+    return 1
+""" + SOURCE[SOURCE.index('if __name__'):])
+    project = Project(path)
+    try:
+        run = project.run()
+        project.worker.join(40)
+        assert read(project, run)['status'] == 'completed', project.logs
+        rows = project.progress(NODE, run)['items']
+        assert len(rows) == 3
+        assert rows[0]['metrics']['model.weight_rms'] != rows[-1]['metrics']['model.weight_rms']
+        assert 'model.gradient_rms' in rows[0]['metrics']
+        if project.kernel.resources():
+            assert 'kernel.rss' in rows[0]['metrics']
+    finally:
+        project.close()
