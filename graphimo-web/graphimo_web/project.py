@@ -552,8 +552,15 @@ class Project(EditHistory):
                       output_artifact=ref.artifact_id, artifact=None, ports=[])
         values = buffer.items[0].get('application/json')
         if isinstance(values, dict):
-            record['metrics'] = {key: v for key, v in list(values.items())[:16]
+            record['metrics'] = {key: v for key, v in list(values.items())[:68]
                                  if len(key) <= 80 and type(v) in (int, float)}
+        try:
+            usage = self.kernel.resources()
+            if usage:
+                record.setdefault('metrics', {}).update({'kernel.'+k:v for k,v in usage.items()
+                    if type(v) in (float,int) and math.isfinite(v)})
+        except Exception:
+            pass
         line = (json.dumps([ident, record], allow_nan=False) + '\n').encode()
         with self.writer, (self.meta / 'steps.jsonl').open('a+b') as stream:
             self.read_steps(stream)

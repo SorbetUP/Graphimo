@@ -1,0 +1,112 @@
+"""Opt-in probes for ordinary training loops. Times measure host dispatch, not GPU completion."""
+from contextlib import contextmanager, suppress
+import math
+import os
+from time import perf_counter
+
+
+def _sample(tensor):
+    # Slice before conversion, even for non-contiguous tensors.
+    import torch
+    if not isinstance(tensor, torch.Tensor) or tensor.is_meta or not tensor.numel():
+        return {}
+    with torch.no_grad():
+        view = tensor.detach()
+        while view.ndim and view.numel() > 256:
+            if view.ndim == 1:
+                view = view[:256]
+                break
+            view = view[0]
+        values = view.float().reshape(-1).cpu().tolist()
+        finite = [x for x in values if math.isfinite(x)]
+        result = dict(shape=list(tensor.shape), nonfinite=len(values)-len(finite),
+                      sample=[x if math.isfinite(x) else None for x in values[:8]])
+        if finite:
+            result['rms'] = math.sqrt(sum(x*x for x in finite)/len(finite))
+        return result
+
+
+def _memory(device):
+    import torch
+    if device.type == 'cuda':
+        return {'gpu_bytes':torch.cuda.memory_allocated(device),
+                'backend':'rocm' if torch.version.hip else 'cuda'}
+    if device.type == 'mps':
+        return {'gpu_bytes':torch.mps.current_allocated_memory(), 'backend':'mps'}
+    return {}
+
+
+@contextmanager
+def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None):
+    """Sample up to 16 leaf modules on optimizer steps. Use architecture module paths."""
+    if every < 1:
+        raise ValueError('every must be positive')
+    if os.getenv('GRAPHIMO_DISABLE_ADDONS') == '1':
+        yield
+        return
+    if emit is None:
+        def emit(step, data):
+            from IPython.display import display
+            display({'application/json': data}, raw=True, display_id='layer-diagnostics',
+                    metadata={'graphimo':{'step': step}})
+    handles, selected, rows, clocks = [], {}, {}, {}
+    step = start
+
+    def before(name, inputs):
+        if (step+1) % every == 0:
+            with suppress(Exception):
+                rows[name] = {'input':list(inputs[0].shape)} if inputs else {}
+                clocks[name] = perf_counter()
+
+    def after(name, output):
+        if name in clocks:
+            with suppress(Exception):
+                rows[name]['host_ms'] = (perf_counter()-clocks.pop(name))*1000
+                rows[name]['activation'] = _sample(output)
+
+    def report(*args):
+        nonlocal step
+        step += 1
+        if step % every:
+            return
+        try:
+            metrics = {}
+            for name, row in rows.items():
+                with suppress(Exception):
+                    weight = selected[name].weight
+                    row['weight'] = _sample(weight)
+                    row['gradient'] = _sample(weight.grad)
+                for key in ('activation','gradient','weight'):
+                    if 'rms' in row.get(key, {}):
+                        metrics[f'{name}.{key}_rms'] = row[key]['rms']
+                if 'host_ms' in row:
+                    metrics[f'{name}.host_ms'] = row['host_ms']
+            with suppress(Exception):
+                metrics.update(_memory(next(model.parameters()).device))
+            emit(step, dict(metrics, layers=rows.copy()))
+        except Exception:
+            pass  # Telemetry must not interrupt training.
+        finally:
+            rows.clear()
+            clocks.clear()
+
+    try:
+        try:
+            handles.append(optimizer.register_step_post_hook(report))
+            for path, layer in model.named_modules():
+                if (path not in layers if layers is not None else any(layer.children())):
+                    continue
+                name = path or 'model'
+                selected[name] = layer
+                handles.append(layer.register_forward_pre_hook(lambda m,x,n=name: before(n,x)))
+                handles.append(layer.register_forward_hook(lambda m,x,y,n=name: after(n,y)))
+                if len(selected) == 16:
+                    break
+        except Exception:
+            for handle in handles:
+                handle.remove()
+            handles.clear()
+        yield
+    finally:
+        for handle in handles:
+            handle.remove()
