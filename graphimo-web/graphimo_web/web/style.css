@@ -733,3 +733,22 @@ html, body, #canvas, .canvas { overscroll-behavior-x: none; }
 .run-comparison > div { display:grid; grid-template-columns: minmax(85px, 1fr) 3fr; gap:12px; padding:9px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
 .run-comparison span { color:var(--muted); font-variant-numeric:tabular-nums; }
 .settings-body select { min-width:0; max-width:100%; }
+
+#settings-dialog .settings-body { padding:16px; gap:18px; }
+#settings-dialog legend { color:var(--muted); font-size:12px; }
+#settings-dialog p { font-size:12px; }
+.runtime-actions { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 8px; }
+@media (forced-colors:none) {
+    #settings-dialog input[type=checkbox] {
+        appearance:none; cursor:pointer; display:grid; align-items:center;
+        background:var(--wire); border:none; border-radius:12px;
+        min-width:32px; width:32px; min-height:19px; height:19px; padding:2px; margin-block:0;
+    }
+    #settings-dialog input[type=checkbox]::before {
+        content:""; width:15px; height:15px; border-radius:50%; background:white;
+        box-shadow:0 1px 3px #0003;
+    }
+    #settings-dialog input[type=checkbox]:checked { background:#0879eb; }
+    #settings-dialog input:checked::before { justify-self:end; }
+    #settings-dialog input:focus-visible { outline:2px solid var(--primary); outline-offset:3px; }
+}
