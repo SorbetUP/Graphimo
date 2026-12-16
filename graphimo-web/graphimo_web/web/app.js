@@ -513,6 +513,11 @@ async function compareSeries(host, earlier, later, extra) {
         const [first, ...others] = series.get(select.value);
         const lines = delta.checked ? others.map(line => new Map([...line]
             .filter(([x]) => first.has(x)).map(([x,y]) => [x,y-first.get(x)]))) : [first,...others];
+        for (const [i,tag] of [...legend.children].entries()) {
+            const count = delta.checked && !i ? first.size : lines[i-Number(delta.checked)].size;
+            tag.textContent = keys[i].slice(0,8) + (delta.checked && !i ? ' · reference' :
+                count ? ' · '+count+' pts' : ' · unavailable');
+        }
         const ctx = plot.getContext('2d');
         ctx.clearRect(0,0,900,300);
         if (!lines.some(line => line.size)) {
@@ -537,7 +542,7 @@ async function compareSeries(host, earlier, later, extra) {
             }
             ctx.stroke();
         });
-        caption.textContent = (delta.checked ? 'Later − earlier' : 'Blue earlier · Orange later') +
+        caption.textContent = (delta.checked ? (keys.length > 2 ? 'Each run − earlier' : 'Later − earlier') : 'Blue earlier · Orange later') +
             (select.value.startsWith('Kernel · ') ? ' · Elapsed seconds ' : select.value.includes(' · XY ') ? ' · X ' : ' · Steps ') + left + '–' + right + ' · Range ' + min.toPrecision(4) + '–' + max.toPrecision(4);
     }
     const legend = el('div');
@@ -584,7 +589,13 @@ async function openExperiments() {
         const more = el('details');
         more.append(el('summary','','Overlay up to three additional runs'), overlays);
         form.append(more);
-        overlays.onchange = update;
+        overlays.onchange = () => {
+            if (overlays.selectedOptions.length > 3) {
+                for (const option of [...overlays.selectedOptions].slice(3)) option.selected = false;
+                toast('Choose up to three additional runs');
+            }
+            update();
+        };
         let generation = 0;
         async function update() {
             const ticket = ++generation;
@@ -625,6 +636,13 @@ async function openExperiments() {
                 line('Parent', run.parent || 'No recorded parent');
                 if (diff.canvas.length) line('Canvas', diff.canvas.join(', '));
                 line('Python', diff.files.join(', ') || 'Unchanged');
+                if (diff.patch) {
+                    const details = el('details');
+                    const patch = el('pre', '', diff.patch);
+                    patch.style.cssText = 'max-height:40vh;overflow:auto;white-space:pre';
+                    details.append(el('summary','','Inspect Python changes'), patch);
+                    output.append(details);
+                }
                 for (const [name, values] of Object.entries(diff.controls))
                     line(name, values.map(v => v ?? 'default').join(' → '));
                 for (const [id, delta] of Object.entries(diff.blocks)) {
