@@ -487,6 +487,7 @@ function renderOutputs(container, n, expanded = false) {
 async function compareSeries(host, earlier, later, extra) {
     const keys = [earlier, later, ...extra];
     const colors = ['#358cf0','#e48122','#25a977','#c65d98','#8982eb'];
+    while (colors.length < keys.length) colors.push(`hsl(${colors.length * 137.508} 60% 52%)`);
     const series = new Map();
     for (const [index,run_id] of keys.entries()) {
         if (!host.isConnected) return;
@@ -587,15 +588,9 @@ async function openExperiments() {
         overlays.setAttribute('aria-label','Additional runs');
         for (const option of choices[1].options) overlays.add(option.cloneNode(true));
         const more = el('details');
-        more.append(el('summary','','Overlay up to three additional runs'), overlays);
+        more.append(el('summary','','Overlay additional runs'), overlays);
         form.append(more);
-        overlays.onchange = () => {
-            if (overlays.selectedOptions.length > 3) {
-                for (const option of [...overlays.selectedOptions].slice(3)) option.selected = false;
-                toast('Choose up to three additional runs');
-            }
-            update();
-        };
+        overlays.onchange = () => update();
         let generation = 0;
         async function update() {
             const ticket = ++generation;
@@ -666,7 +661,7 @@ async function openExperiments() {
                 const chart = el('section');
                 output.append(chart);
                 compareSeries(chart, earlier, later,
-                    [...overlays.selectedOptions].map(o=>o.value).filter(k=>k!==earlier && k!==later).slice(0,3)).catch(e => chart.textContent = e.message);
+                    [...overlays.selectedOptions].map(o=>o.value).filter(k=>k!==earlier && k!==later)).catch(e => chart.textContent = e.message);
                 const restore = el('input');
                 restore.type = 'checkbox';
                 const restoreLabel = el('label','','Restore available results from this trusted run');
@@ -2709,6 +2704,48 @@ document.addEventListener('pointerdown', e => {
 });
 $('more-menu').addEventListener('click', e => { if (e.target.closest('button')) showMenu(false); });
 $('group-selection').onclick = () => void groupSelection();
+let runningCases = false;
+async function runCases(node) {
+    const {bindings, id} = node;
+    let revision = state.revision;
+    const port = node.definition.inputs[0].name;
+    const raw = await ask({title:'Run variants · '+node.function, confirmLabel:'Run',
+        message:'JSON array of input overrides. Each run starts from the original bindings. Use "$previous.loss" for the previous final loss. The last case stays on the canvas.',
+        value:JSON.stringify([{[port]:1},{[port]:2}])});
+    if (!raw || runningCases) return;
+    runningCases = true;
+    try {
+        const cases = JSON.parse(raw);
+        if (!Array.isArray(cases) || !cases.length || cases.some(c => !c || typeof c !== 'object' ||
+            Array.isArray(c) || Object.keys(c).some(k => !node.definition.inputs.some(p => p.name === k))))
+            throw Error('Expected a list of objects with input names.');
+        const group = 'Variants '+crypto.randomUUID();
+        let metrics = {};
+        for (const [index, item] of cases.entries()) {
+            const inputs = {...item};
+            for (const [name,value] of Object.entries(item)) {
+                if (typeof value !== 'string' || !value.startsWith('$previous.')) continue;
+                const points = metrics[id+' · '+value.slice(10)];
+                if (!points?.length) throw Error('No previous metric for '+value);
+                inputs[name] = points.at(-1)[1];
+            }
+            toast('Variant '+(index+1)+' of '+cases.length);
+            const reply = await request('experiments/variant',{id,bindings,inputs,revision,group});
+            revision = reply.revision;
+            let run;
+            do {
+                await new Promise(resolve => setTimeout(resolve,250));
+                run = await request('experiment',{run_id:reply.run_id});
+            } while (run.status === 'running');
+            if (run.status !== 'completed') throw Error('Variants stopped · '+run.status);
+            if (JSON.stringify(cases[index+1] || {}).includes('$previous.'))
+                metrics = await request('experiments/series',{run_id:reply.run_id});
+        }
+        toast('Variants complete · Compare runs in Artifacts');
+    } catch (error) { toast(error.message,true); }
+    finally { runningCases = false; await refresh(true); }
+}
+
 const contextMenu = $('context-menu');
 function closeContext() { contextMenu.classList.add('hidden'); }
 document.addEventListener('pointerdown', e => { if (!contextMenu.contains(e.target)) closeContext(); });
@@ -2727,6 +2764,9 @@ canvas.addEventListener('contextmenu', e => {
     $('context-run').hidden = !node || node.definition.kind === 'boundary';
     $('context-run').disabled = state.busy || ['blocked', 'disabled'].includes(node?.runtime.status);
     $('context-run').onclick = () => safeAction('run', {id:node.id, parallel});
+    $('context-variants').hidden = !!currentScope() || !node?.definition.inputs.length || node.definition.kind === 'boundary';
+    $('context-variants').disabled = runningCases || state.busy;
+    $('context-variants').onclick = () => runCases(node);
     $('context-open').hidden = !node || node.definition.kind === 'boundary';
     $('context-open').textContent = node && ['group','meta'].includes(node.definition.kind) ? 'Open block' : 'Edit code';
     $('context-open').onclick = () => openInterior(node);

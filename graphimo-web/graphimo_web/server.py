@@ -350,7 +350,7 @@ def create_app(project: Project, token=None):
             before = project.graph_snapshot()
             project.commit(model)
             project.record_edit(before)
-            return dict(run_id=project.run(ident, force=True, group=group), revision=project.revision)
+            return dict(run_id=project.run(ident, group=group), revision=project.revision)
 
     @app.post("/api/experiments/checkout")
     def checkout_run(data: dict):
