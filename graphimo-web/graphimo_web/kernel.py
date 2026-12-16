@@ -52,6 +52,23 @@ class Kernel:
         self.client=None
         self.unsolicited=None
         self.changed_modules=set()
+    def resources(self):
+        """Inspect the kernel process without sending work to a busy interpreter."""
+        pid = getattr(getattr(self.manager, 'provisioner', None), 'pid', None)
+        if not pid:
+            return None
+        try:
+            import psutil
+        except ImportError:
+            return None
+        try:
+            process = psutil.Process(pid)
+            with process.oneshot():
+                times = process.cpu_times()
+                return dict(rss=process.memory_info().rss, cpu_seconds=round(times.user + times.system, 2))
+        except psutil.Error:
+            return None
+
     def start(self):
         if self.client:
             return
