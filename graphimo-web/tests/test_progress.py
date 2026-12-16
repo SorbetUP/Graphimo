@@ -142,6 +142,13 @@ def test_live_canvas_and_client(tmp_path):
             page.get_by_role('button', name='Compare runs').click()
             page.get_by_label('Earlier', exact=True).select_option(run)
             expect(page.locator('.run-comparison')).to_contain_text('train.py')
+            page.get_by_label('Metric by step').select_option(NODE + ' · loss')
+            page.get_by_label('Difference at shared steps').check()
+            expect(page.locator('.run-comparison section')).to_contain_text('No shared steps')
+            page.get_by_label('Earlier', exact=True).select_option(saved[1]['run_id'])
+            expect(page.get_by_label('Metric by step')).to_be_visible()
+            page.get_by_label('Difference at shared steps').check()
+            expect(page.locator('.run-comparison section')).to_contain_text('Later − earlier')
             with page.expect_download() as save:
                 page.get_by_role('button', name='Download later Python').click()
             from zipfile import ZipFile

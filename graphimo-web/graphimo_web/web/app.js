@@ -484,6 +484,76 @@ function renderOutputs(container, n, expanded = false) {
     if (n.runtime.reason)
         container.append(el('div', 'notice', n.runtime.reason));
 }
+async function compareSeries(host, earlier, later, ids) {
+    const series = new Map();
+    for (const id of ids) {
+        for (const [index, run_id] of [earlier, later].entries()) {
+            let offset;
+            do {
+                const page = await request('progress', {id, run_id, offset});
+                for (const {step, metrics} of page.items) {
+                    if (!Number.isFinite(step)) continue;
+                    for (const [name, value] of Object.entries(metrics)) {
+                        if (!Number.isFinite(value)) continue;
+                        const key = id + ' · ' + name;
+                        if (!series.has(key)) series.set(key, [new Map(), new Map()]);
+                        series.get(key)[index].set(step, value);
+                    }
+                }
+                if (!page.more) break;
+                offset = page.offset;
+            } while (host.isConnected);
+        }
+    }
+    const select = el('select');
+    select.setAttribute('aria-label', 'Metric by step');
+    for (const [key, pair] of series) if (pair.every(m => m.size)) select.add(new Option(key,key));
+    if (!select.length) return;
+    const plot = el('canvas');
+    plot.width = 900;
+    plot.height = 300;
+    plot.style.width = '100%';
+    const caption = el('small');
+    const delta = el('input');
+    delta.type = 'checkbox';
+    const label = el('label', '', 'Difference at shared steps');
+    label.append(delta);
+    function draw() {
+        const [a,b] = series.get(select.value);
+        const shared = [...a.keys()].filter(x => b.has(x));
+        const lines = delta.checked ? [new Map(shared.map(x => [x,b.get(x)-a.get(x)]))] : [a,b];
+        const ctx = plot.getContext('2d');
+        ctx.clearRect(0,0,900,300);
+        if (!lines[0].size) {
+            caption.textContent = 'No shared steps';
+            return;
+        }
+        let left = Infinity, right = -Infinity, min = Infinity, max = -Infinity;
+        for (const line of lines) for (const [x,y] of line) {
+            left = Math.min(left,x); right = Math.max(right,x);
+            min = Math.min(min,y); max = Math.max(max,y);
+        }
+        ctx.lineWidth = 4;
+        lines.forEach((line,i) => {
+            ctx.beginPath();
+            ctx.strokeStyle = i ? '#e48122' : '#358cf0';
+            for (const [x,y] of [...line].sort(([x],[y]) => x-y)) {
+                const px = 12 + 876*(x-left)/(right-left || 1);
+                const py = 285 - 270*(y-min)/(max-min || 1);
+                ctx.lineTo(px,py);
+                ctx.fillStyle = ctx.strokeStyle;
+                ctx.fillRect(px-4,py-4,8,8);
+            }
+            ctx.stroke();
+        });
+        caption.textContent = (delta.checked ? 'Later − earlier' : 'Blue earlier · Orange later') +
+            ' · Steps ' + left + '–' + right + ' · Range ' + min.toPrecision(4) + '–' + max.toPrecision(4);
+    }
+    select.onchange = delta.onchange = draw;
+    host.append(select, plot, caption, label);
+    draw();
+}
+
 async function openExperiments() {
     try {
         const runs = await request('experiments');
@@ -518,6 +588,9 @@ async function openExperiments() {
                     row.append(el('strong', '', label), el('span', '', detail));
                     output.append(row);
                 };
+                const run = runs.find(r => r.id === later);
+                line('Parent', run.parent || 'No recorded parent');
+                if (diff.canvas.length) line('Canvas', diff.canvas.join(', '));
                 line('Python', diff.files.join(', ') || 'Unchanged');
                 for (const [name, values] of Object.entries(diff.controls))
                     line(name, values.map(v => v ?? 'default').join(' → '));
@@ -529,12 +602,47 @@ async function openExperiments() {
                             : k + ' ' + values.map(v => v ?? '—').join(' → '));
                     line(name, detail.join(' · ') || 'Unchanged');
                 }
+                const chart = el('section');
+                output.append(chart);
+                compareSeries(chart, earlier, later, Object.keys(diff.blocks)).catch(e => chart.textContent = e.message);
+                if (run.canvas) output.append(button('Branch from later graph', async () => {
+                    const revision = state.revision;
+                    if (!await ask({title:'Restore graph and start a branch?', message:'Replace managed Python, layout and controls. Results stay in history. External data and the environment are excluded.', confirmLabel:'Restore graph'})) return;
+                    try {
+                        await request('experiments/checkout', {run_id:later, revision});
+                        $('result-dialog').close();
+                        await refresh(true);
+                        fit();
+                    } catch (e) { toast(e.message, true); }
+                }, state.busy));
                 output.append(button('Download later Python', () =>
                     download('experiments/' + later + '/python', 'graphimo-' + later + '.zip').catch(e => toast(e.message, true))));
             } catch (e) { if (ticket === generation) output.textContent = e.message; }
         }
         for (const field of choices) field.onchange = update;
-        form.append(output);
+        const tree = el('details');
+        tree.append(el('summary', '', 'Run lineage · ' + runs.length));
+        const children = new Map();
+        const keys = new Set(runs.map(r => r.id));
+        for (const run of runs) {
+            const parent = keys.has(run.parent) ? run.parent : null;
+            if (!children.has(parent)) children.set(parent, []);
+            children.get(parent).push(run);
+        }
+        const stack = (children.get(null) || []).map(run => [run,0]);
+        while (stack.length) {
+            const [run, depth] = stack.pop();
+            const item = button((depth ? '↳ ' : '') + run.id.slice(0,8) + ' · ' + run.status, () => {
+                choices[1].value = run.id;
+                choices[0].value = keys.has(run.parent) ? run.parent : run.id;
+                tree.open = false;
+                update();
+            });
+            item.style.cssText = 'display:block;margin-left:' + Math.min(depth,12)*10 + 'px';
+            tree.append(item);
+            for (const child of children.get(run.id) || []) stack.push([child,depth+1]);
+        }
+        form.append(tree,output);
         body.replaceChildren(form);
         $('result-dialog').showModal();
         await update();
@@ -568,7 +676,7 @@ $('saved-views').onclick = () => {
     $('result-title').textContent = 'Saved views';
     const list = el('div', 'settings-body');
     for (const {name, ids} of savedViews()) {
-        const row = el('div', 'dialog-head');
+        const row = el('div', 'saved-view-row');
         const available = ids.filter(id => state.instances.some(n => n.id === id));
         row.append(button(name + ' · ' + available.length + '/' + ids.length, () => {
             resultId = ids;
@@ -579,6 +687,7 @@ $('saved-views').onclick = () => {
                 if (!list.childElementCount) $('result-dialog').close();
             }
         }));
+        row.append(el('small', '', available.map(id => state.instances.find(n => n.id === id).function).join(' · ') || 'Blocks unavailable'));
         list.append(row);
     }
     $('result-body').replaceChildren(list);
