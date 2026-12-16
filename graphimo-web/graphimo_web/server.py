@@ -222,6 +222,31 @@ def create_app(project: Project, token=None):
     def addons():
         return extensions.catalog()
 
+    @app.post("/api/observers")
+    def observers(data: dict):
+        from .addons import observer_examples
+        with project.lock, project.writer:
+            ident = data['id']
+            if ident not in project.model.instances:
+                raise GraphError('Unknown block')
+            name = project.model.instances[ident].function
+            config = project.read_json('observers.json', {})
+            current = config.get(ident, config.get(name, {}))
+            if 'settings' not in data:
+                return dict(settings=current, examples=observer_examples())
+            project.check_idle()
+            project.check_disk()
+            project.check_edit_revision('source', data)
+            if current != data['expected']:
+                raise GraphError('Observers changed. Reopen to review.')
+            settings = data['settings']
+            if not isinstance(settings, dict) or not all(isinstance(v,dict) for v in settings.values()):
+                raise GraphError('Expected an object of observer settings')
+            config[ident] = settings
+            project.persist('observers.json', config)
+            project.refresh_observers()
+            return {'ok': True}
+
     @app.post("/api/meta/create")
     def meta_create(data: dict):
         with project.lock, project.writer:

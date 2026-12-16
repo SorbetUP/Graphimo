@@ -628,6 +628,8 @@ async function openExperiments() {
                         toast('Run details saved');
                     } catch(e) { toast(e.message,true); }
                 }, ['running','unfinished'].includes(run.status)));
+                for (const [name, values] of Object.entries(diff.observers || {}))
+                    line('Observers · '+name,values.map(v=>JSON.stringify(v || {})).join(' → '));
                 line('Parent', run.parent || 'No recorded parent');
                 if (diff.canvas.length) line('Canvas', diff.canvas.join(', '));
                 line('Python', diff.files.join(', ') || 'Unchanged');
@@ -2766,6 +2768,23 @@ canvas.addEventListener('contextmenu', e => {
     $('context-run').hidden = !node || node.definition.kind === 'boundary';
     $('context-run').disabled = state.busy || ['blocked', 'disabled'].includes(node?.runtime.status);
     $('context-run').onclick = () => safeAction('run', {id:node.id, parallel});
+    $('context-observers').hidden = !!currentScope() || !node || node.definition.kind === 'boundary';
+    $('context-observers').disabled = state.busy;
+    $('context-observers').onclick = async () => {
+        try {
+            const id = node.id, revision = state.revision;
+            const {settings, examples} = await request('observers',{id});
+            if (!Object.keys(examples).length && !Object.keys(settings).length) return toast('No observers enabled');
+            const value = await ask({title:'Observe · '+node.function, value:JSON.stringify(settings),
+                message:'Set options for the next run. Use {} to disable. Examples: '+
+                    Object.entries(examples).map(([k,v])=>JSON.stringify({[k]:v})).join(' or '),
+                confirmLabel:'Apply'});
+            if (value === null) return;
+            await request('observers',{id,revision,expected:settings,settings:JSON.parse(value)});
+            await refresh(true);
+            toast('Observation settings updated');
+        } catch (error) { toast(error.message,true); }
+    };
     $('context-variants').hidden = !!currentScope() || !node?.definition.inputs.length || node.definition.kind === 'boundary';
     $('context-variants').disabled = runningCases || state.busy;
     $('context-variants').onclick = () => runCases(node);

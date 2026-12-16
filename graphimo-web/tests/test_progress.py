@@ -188,6 +188,12 @@ def test_live_canvas_and_client(tmp_path):
             assert client.experiment(last)['id'] == last
             page.reload()
             page.locator('.node-header').first.click(button='right')
+            if client._request('observers', {'id':NODE})['examples']:
+                page.locator('#context-observers').click()
+                page.locator('#ask-input').fill('{"dvc":{"inputs":[]}}')
+                page.locator('#ask-confirm').click()
+                expect(page.locator('#ask-dialog')).to_be_hidden()
+                page.locator('.node-header').first.click(button='right')
             page.locator('#context-variants').click()
             page.locator('#ask-input').fill('[{"start":3},{"start":"$previous.epoch"}]')
             page.locator('#ask-confirm').click()
@@ -199,6 +205,10 @@ def test_live_canvas_and_client(tmp_path):
                 time.sleep(.15)
             assert client.state()['instances'][0]['runtime']['ports'][0]['text']=='7'
             assert client.experiments()[0]['group'].startswith('Variants ')
+            if client._request('observers', {'id':NODE})['examples']:
+                assert variants[0]['observers'][NODE] == {'dvc':{'inputs':[]}}
+                client._request('observers', {'id':NODE, 'settings':{},'expected':variants[0]['observers'][NODE],
+                                               'revision':client.state()['revision']})
             client.edit('binding', id=NODE, input='start', expression='2')
             def advance(previous):
                 return {'start': list(client.steps(NODE, previous['id']))[-1]['step']}
