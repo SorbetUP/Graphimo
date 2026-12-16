@@ -92,6 +92,10 @@ def test_moving_the_control_changes_the_value_downstream_reads(project):
     project.worker.join(45)
     assert not project.worker.is_alive()
     assert node(project, 'scaled')['runtime']['ports'][0]['text'].strip() == '72.0'
+    assert not node(project, 'scaled')['runtime']['iteration']['same_inputs']
+    previous = project.history['2a2b3c4d'][0]
+    project.restore('2a2b3c4d', previous['id'])
+    assert node(project, 'scaled')['runtime']['status'] == 'stale'
 
 
 def test_moving_the_control_does_not_rerun_the_block_that_declared_it(project):
@@ -221,6 +225,21 @@ def test_browser_slider_control(tmp_path):
             assert new_slider_val > 0.6
             expected_scaled = str(round(new_slider_val * 100, 2))
             expect(page.locator('#node-2a2b3c4d .port-value').last).to_contain_text(expected_scaled)
+            page.locator('#node-2a2b3c4d .node-heading').click()
+            page.keyboard.press('Control+a')
+            page.locator('#node-2a2b3c4d .node-heading').click(button='right')
+            page.get_by_role('button', name='View selected outputs').click(timeout=3000)
+            panel = page.locator('#result-body')
+            expect(panel).to_contain_text(expected_scaled)
+            panel.get_by_role('slider').press('Home')
+            expect(panel.locator('.selected-output').last).to_contain_text('0.0', timeout=10000)
+            expect(panel.get_by_role('slider')).to_have_value('0')
+            page.keyboard.press('Escape')
+            page.locator('#node-2a2b3c4d .node-heading').click(button='right')
+            page.locator('#context-clear').click()
+            page.locator('#node-2a2b3c4d .node-heading').click(button='right')
+            page.get_by_role('button', name='Run history').click()
+            expect(page.locator('.artifact-snapshot')).to_have_count(3)
             assert not errors, errors
             browser.close()
     finally:
