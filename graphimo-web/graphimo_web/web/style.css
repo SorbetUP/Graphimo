@@ -34,23 +34,23 @@
 }
 :root[data-theme=dark] {
     color-scheme: dark;
-    --bg: #242428;
-    --surface: #333337;
-    --line: #48484f;
-    --grid: #414147;
-    --ink: #f0eff3;
-    --muted: #aaa8b1;
-    --primary: #b28aff;
-    --primary-soft: #42364f;
-    --tab-selected: #e7e3ed;
-    --tab-selected-ink: #2a2730;
-    --wire: #77727f;
+    --bg: #191a1c;
+    --surface: #292a2d;
+    --line: #454649;
+    --grid: #36383b;
+    --ink: #f5f5f7;
+    --muted: #b2b4ba;
+    --primary: #68b5ff;
+    --primary-soft: #203e59;
+    --tab-selected: #494b50;
+    --tab-selected-ink: #ffffff;
+    --wire: #959aa1;
     --green: #72d6a1;
     --orange: #e5b85c;
     --red: #ff8585;
     --family-linear: #7fa6ea;
     --family-conv: #4fc9c1;
-    --family-norm: #b28aff;
+    --family-norm: #68b5ff;
     --family-activation: #e8b463;
     --family-attention: #ef85b0;
     --family-embedding: #6fd39a;
@@ -63,23 +63,23 @@
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme=light]) {
         color-scheme: dark;
-        --bg: #242428;
-        --surface: #333337;
-        --line: #48484f;
-        --grid: #414147;
-        --ink: #f0eff3;
-        --muted: #aaa8b1;
-        --primary: #b28aff;
-        --primary-soft: #42364f;
-        --tab-selected: #e7e3ed;
-        --tab-selected-ink: #2a2730;
-    --wire: #77727f;
+        --bg: #191a1c;
+        --surface: #292a2d;
+        --line: #454649;
+        --grid: #36383b;
+        --ink: #f5f5f7;
+        --muted: #b2b4ba;
+        --primary: #68b5ff;
+        --primary-soft: #203e59;
+        --tab-selected: #494b50;
+        --tab-selected-ink: #ffffff;
+    --wire: #959aa1;
         --green: #72d6a1;
         --orange: #e5b85c;
         --red: #ff8585;
         --family-linear: #7fa6ea;
         --family-conv: #4fc9c1;
-        --family-norm: #b28aff;
+        --family-norm: #68b5ff;
         --family-activation: #e8b463;
         --family-attention: #ef85b0;
         --family-embedding: #6fd39a;
@@ -719,3 +719,10 @@ html, body, #canvas, .canvas { overscroll-behavior-x: none; }
 .drop-caption { display: block; color: var(--muted); margin: 6px 12px; }
 .node .reset-ports { flex: none; font-size: 11px; color: var(--muted); padding: 4px 8px; border: 1px solid var(--line); }
 .node .reset-ports:hover:not(:disabled) { color: var(--red); }
+
+.settings-body fieldset { margin:0; border:0; padding:0; min-width:0; }
+.settings-body legend { font-weight:600; padding:0 0 6px; }
+.settings-body label { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); }
+.settings-body input, .settings-body select { margin-left:auto; accent-color:var(--primary); }
+.settings-body select { background:var(--bg); padding:4px 8px; border:1px solid var(--line); border-radius:6px; }
+.settings-body button { margin-top:8px; }
