@@ -850,6 +850,11 @@ async function openSnapshotPreview(n, snapshot) {
         const output = el('div', 'node-result');
         renderOutputs(output, previewNode, true);
         body.append(snapshotComparison(result));
+        if (result.attachment) {
+            const file = result.attachment;
+            body.append(button('Download '+file.name+' · '+file.bytes+' bytes', () =>
+                download('step-file/'+n.id+'/'+result.id,file.name).catch(e=>toast(e.message,true))));
+        }
         for (const item of result.outputs || []) {
             const data = item['application/json'];
             if (data !== undefined) body.append(button('Download JSON', () =>
@@ -1953,7 +1958,7 @@ function renderLibrary() {
                     const duration = Number.isFinite(snapshot.seconds) ? ` · ${snapshot.seconds.toFixed(2)}s` : '';
                     const count = (snapshot.ports || []).length;
                     const outputs = snapshot.step != null ? ' · Step ' + snapshot.step : ` · ${count} output${count === 1 ? '' : 's'}`;
-                    const restore = snapshot.restorable ? '' : ' · preview only';
+                    const restore = snapshot.attachment ? ' · '+snapshot.attachment.name : snapshot.restorable ? '' : ' · preview only';
                     const run = snapshot.run_id
                         ? `Run ${runLabel(snapshot.run_id)} · `
                         : snapshot.id ? `Snapshot ${snapshot.id.slice(0, 8)} · ` : '';

@@ -570,6 +570,14 @@ class Project(EditHistory):
                       at=now, seconds=now-ctx['started'], restorable=False,
                       output_artifact=ref.artifact_id, artifact=None, ports=[])
         values = buffer.items[0].get('application/json')
+        if 'file' in marker and isinstance(values, dict):
+            key, name = marker['file'], values.get('attachment')
+            if not re.fullmatch('[a-f0-9]{32}', str(key)) or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}', str(name)):
+                raise GraphError('Invalid attachment name')
+            path = ctx['filename'].parent/key
+            attachment = self.store.put_file(path, kind='step-file')
+            record['attachment'] = dict(id=attachment.artifact_id, name=name, bytes=attachment.manifest['size'])
+            path.unlink()
         if isinstance(values, dict):
             record['metrics'] = {key: v for key, v in list(values.items())[:68]
                                  if len(key) <= 80 and type(v) in (int, float)}
@@ -1041,6 +1049,7 @@ class Project(EditHistory):
                 'run_id': rec.get('run_id'),
                 'comparison': comparison,
                 'step': rec.get('step'),
+                'attachment': rec.get('attachment'),
                 'at': rec.get('at'),
                 'seconds': rec.get('seconds'),
                 'restorable': bool(rec.get('restorable')),

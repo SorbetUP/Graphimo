@@ -21,9 +21,12 @@ import sys
 
 
 @contextmanager
-def observe_call(options, args):
+def observe_call(options, args, snapshot_path=None):
     from .addons import provider
     with ExitStack() as stack:
+        if snapshot_path:
+            token = _attachment_dir.set(Path(snapshot_path).parent)
+            stack.callback(_attachment_dir.reset, token)
         for name, config in options.items():
             try:
                 addon = provider(name)
@@ -234,7 +237,7 @@ def _run_call(ns, results, ident, function, bindings, output_count, snapshot_pat
             _purge_nested_results(ident)
             owner_token=_runtime_owner.set(ident)
         try:
-            with observe_call(observers or {}, args):
+            with observe_call(observers or {}, args, snapshot_path):
                 value=fn(**args)
         except BaseException:
             if is_group:
@@ -311,6 +314,22 @@ def restore(results, variable, filename):
 
 # Runtime-only instrumentation. The on-disk group functions remain standard Python.
 from contextvars import ContextVar
+_attachment_dir = ContextVar('graphimo_attachment_dir', default=None)
+
+
+def publish_file(step, name, write):
+    """Hand a closed file to the server through the current job's temporary directory."""
+    import uuid
+    directory = _attachment_dir.get()
+    if directory is None:
+        raise RuntimeError('No active observed call')
+    key = uuid.uuid4().hex
+    with (directory/key).open('xb') as stream:
+        write(stream)
+    display({'application/json':{'attachment':name}}, raw=True,
+            metadata={'graphimo':{'step':step, 'file':key}})
+
+
 _group_path=ContextVar('graphimo_group_path', default=())
 _runtime_owner=ContextVar('graphimo_runtime_owner', default=None)
 _NESTED_RESULT_PREFIX='__graphimo_nested__:'

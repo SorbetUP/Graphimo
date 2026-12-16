@@ -222,3 +222,80 @@ def test_observer_failure_cannot_mask_user_error(monkeypatch):
     with pytest.raises(RuntimeError, match='original'):
         with observe_call({'x':{}}, {}):
             raise RuntimeError('original')
+
+
+def test_native_training_attachment_after_interruption(tmp_path, monkeypatch):
+    import io
+    torch = pytest.importorskip('torch')
+    from fastapi.testclient import TestClient
+    from graphimo_web.server import create_app
+    monkeypatch.delenv('GRAPHIMO_DISABLE_ADDONS', raising=False)
+    path = tmp_path/'resume.py'
+    path.write_text("""# graphimo:node
+def build():
+    import torch
+    torch.manual_seed(133)
+    return torch.nn.Linear(2, 1)
+
+
+# graphimo:node
+def train(model):
+    import torch, time
+    opt = torch.optim.Adam(model.parameters(), lr=.01)
+    for _ in range(2):
+        opt.zero_grad()
+        model(torch.rand(5,2)).sum().backward()
+        opt.step()
+    time.sleep(60)
+    return 2
+
+if __name__ == "__main__":
+    # graphimo:run
+    # graphimo:instance 11111111
+    g_build_11111111 = build()
+    # graphimo:instance 22222222
+    g_train_22222222 = train(model=g_build_11111111)
+    pass
+    # graphimo:end
+""")
+    p = Project(path)
+    try:
+        p.persist('observers.json', {'train':{'byhand.pytorch':{'checkpoint_every':2}}})
+        run = p.run()
+        deadline = time.monotonic()+45
+        while p.busy and not p.steps.get('22222222') and time.monotonic()<deadline:
+            time.sleep(.1)
+        p.interrupt()
+        p.worker.join(15)
+        assert read(p,run)['status']=='interrupted', p.logs
+    finally:
+        p.close()
+    p = Project(path)
+    try:
+        row, = p.steps['22222222']
+        assert not row['restorable']
+        with TestClient(create_app(p)) as client:
+            token = client.get('/api/bootstrap').json()['token']
+            url = '/api/step-file/22222222/'+row['id']
+            assert client.get(url).status_code == 401
+            response = client.get(url, headers={'X-Graphimo-Token':token})
+            assert response.status_code == 200
+            checkpoint = torch.load(io.BytesIO(response.content), weights_only=True)
+        assert checkpoint['step']==2
+        def train(count, resume=None):
+            torch.manual_seed(133)
+            model = torch.nn.Linear(2,1)
+            opt = torch.optim.Adam(model.parameters(),lr=.01)
+            if resume:
+                model.load_state_dict(resume['model'])
+                opt.load_state_dict(resume['optimizer'])
+                torch.set_rng_state(resume['rng'])
+            for _ in range(count):
+                opt.zero_grad()
+                model(torch.rand(5,2)).sum().backward()
+                opt.step()
+            return model.state_dict()
+        expected, actual = train(3), train(1,checkpoint)
+        assert all(torch.equal(expected[key],actual[key]) for key in expected)
+    finally:
+        p.close()

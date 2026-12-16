@@ -48,9 +48,11 @@ def _memory(device):
 
 
 @contextmanager
-def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None):
+def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None, checkpoint_every=None):
     """Sample up to 16 leaf modules on optimizer steps. Use architecture module paths."""
-    if every < 1:
+    if checkpoint_every is not None and (type(checkpoint_every) is not int or checkpoint_every < 1):
+        raise ValueError('checkpoint_every must be a positive integer')
+    if type(every) is not int or every < 1:
         raise ValueError('every must be positive')
     if os.getenv('GRAPHIMO_DISABLE_ADDONS') == '1':
         yield
@@ -75,9 +77,24 @@ def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None):
                 rows[name]['host_ms'] = (perf_counter()-clocks.pop(name))*1000
                 rows[name]['activation'] = _sample(output)
 
-    def report(*args):
+    def report(opt, *args):
         nonlocal step
         step += 1
+        if checkpoint_every and step % checkpoint_every == 0:
+            try:
+                import torch
+                from ...kernel_support import publish_file
+                state = dict(step=step, model=model.state_dict(), optimizer=opt.state_dict(),
+                             rng=torch.get_rng_state())
+                if torch.cuda.is_initialized():
+                    state['cuda_rng'] = torch.cuda.get_rng_state_all()
+                if any(p.device.type == 'mps' for p in model.parameters()):
+                    with suppress(Exception):
+                        state['mps_rng'] = torch.mps.get_rng_state()
+                publish_file(step, f'training-{step}.pt', lambda stream: torch.save(state, stream))
+            except Exception as exc:
+                import sys
+                print(f'Checkpoint unavailable: {exc}', file=sys.stderr)
         if step % every:
             return
         try:
@@ -115,7 +132,7 @@ def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None):
                 def local_report(opt, *args):
                     with suppress(Exception):
                         if any(id(p) in parameters for group in opt.param_groups for p in group['params']):
-                            report()
+                            report(opt)
                 handles.append(register_optimizer_step_post_hook(local_report))
             else:
                 handles.append(optimizer.register_step_post_hook(report))
