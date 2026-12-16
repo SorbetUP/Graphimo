@@ -484,7 +484,52 @@ function renderOutputs(container, n, expanded = false) {
     if (n.runtime.reason)
         container.append(el('div', 'notice', n.runtime.reason));
 }
+// Save references, never a copy of runtime values or widget state.
+function savedViews() {
+    try {
+        const entries = JSON.parse(localStorage.getItem(viewportKey + ':views') || '[]');
+        return entries.filter(v => typeof v.name === 'string' && Array.isArray(v.ids));
+    } catch { return []; }
+}
+function writeViews(entries) {
+    try { localStorage.setItem(viewportKey + ':views', JSON.stringify(entries)); }
+    catch { toast('Browser storage unavailable', true); return false; }
+    return true;
+}
+$('save-view').onclick = async () => {
+    const ids = resultId;
+    const name = (await ask({title:'Save view on this device', value:'', confirmLabel:'Save'}))?.trim();
+    if (!name || ids !== resultId) return;
+    const views = savedViews();
+    if (views.some(v => v.name === name)) {
+        if (!await ask({title:'Replace ' + name + '?', confirmLabel:'Replace'})) return;
+    }
+    if (writeViews([{name, ids}, ...views.filter(v => v.name !== name)]))
+        $('result-title').textContent = name;
+};
+$('saved-views').onclick = () => {
+    resultId = null;
+    $('result-title').textContent = 'Saved views';
+    const list = el('div', 'settings-body');
+    for (const {name, ids} of savedViews()) {
+        const row = el('div', 'dialog-head');
+        const available = ids.filter(id => state.instances.some(n => n.id === id));
+        row.append(button(name + ' · ' + available.length + '/' + ids.length, () => {
+            resultId = ids;
+            renderResultDialog();
+        }, !available.length), button('Remove', async () => {
+            if (await ask({title:'Remove ' + name + '?', confirmLabel:'Remove'})) {
+                if (writeViews(savedViews().filter(v => v.name !== name))) row.remove();
+                if (!list.childElementCount) $('result-dialog').close();
+            }
+        }));
+        list.append(row);
+    }
+    $('result-body').replaceChildren(list);
+    $('result-dialog').showModal();
+};
 function renderResultDialog() {
+    $('save-view').hidden = !Array.isArray(resultId);
     if (Array.isArray(resultId)) {
         const body = $('result-body');
         const grid = el('div', 'selected-outputs');
@@ -564,6 +609,7 @@ async function openSnapshotPreview(n, snapshot) {
 $('result-close').onclick = () => $('result-dialog').close();
 $('result-dialog').onclose = () => {
     resultId = null;
+    $('save-view').hidden = true;
 };
 function inlineInput(n, p) {
     const linked = state.edges.find(e => e.target === n.id && e.input === p.name);
@@ -2388,6 +2434,7 @@ $('add-tool').onclick = () => { if (inModel()) activeEditor?.addLayer(); else to
 $('close-inspector').onclick = () => showDrawer(null);
 document.querySelectorAll('[data-category]').forEach(b => b.onclick = () => setCategory(b.dataset.category));
 function showMenu(open) {
+    if (open) $('saved-views').hidden = !savedViews().length;
     $('more-menu').classList.toggle('hidden', !open || inModel());
     $('model-menu').classList.toggle('hidden', !open || !inModel());
     $('more-btn').setAttribute('aria-expanded', String(open));
