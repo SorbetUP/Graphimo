@@ -1,6 +1,7 @@
 """Helpers executed inside the actual IPython kernel, never in the web server."""
 from __future__ import annotations
 import json
+import re
 from pathlib import Path
 import cloudpickle
 from IPython.display import display
@@ -265,7 +266,9 @@ def _run_call(ns, results, ident, function, bindings, output_count, snapshot_pat
     if value is not None and shell is not None:
         try:
             rich_bundle, rich_metadata=shell.display_formatter.format(value)
-            rich_bundle={k: v for k, v in rich_bundle.items() if k != 'text/plain'}
+            rich_html=rich_bundle.get('text/html')
+            scripted_html=isinstance(rich_html, str) and re.search(r'<script\b', rich_html, re.IGNORECASE)
+            rich_bundle={k: v for k, v in rich_bundle.items() if k != 'text/plain' or scripted_html}
             missing_bundle={}
             missing_metadata={}
             for mime, data in rich_bundle.items():

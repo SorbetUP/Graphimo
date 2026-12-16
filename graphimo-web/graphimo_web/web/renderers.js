@@ -430,10 +430,30 @@ export function renderMime(o, ctx = {}) {
         return box;
     }
     if (o['text/html']) {
+        if (/<script\b/i.test(o['text/html'])) {
+            box.classList.add('notebook-html-scripted');
+            if (o['text/plain'] !== undefined)
+                box.append(make('pre', 'mime-fallback', String(o['text/plain'])));
+            else
+                box.append(make('small', 'interactive-html-hint', 'Interactive HTML output · expand to inspect'));
+            const details = make('details', 'interactive-html');
+            details.append(make('summary', '', 'Interactive HTML'));
+            let mounted = false;
+            details.addEventListener('toggle', () => {
+                if (!details.open || mounted)
+                    return;
+                mounted = true;
+                const content = make('div', 'interactive-html-content');
+                const preview = make('div', 'notebook-html');
+                preview.append(cleanHtml(o['text/html']));
+                content.append(preview, customOutput({ code: o['text/html'], ctx, mode: 'html' }));
+                details.append(content);
+            });
+            box.append(details);
+            return box;
+        }
         box.classList.add('notebook-html');
         box.append(cleanHtml(o['text/html']));
-        if (/<script\b/i.test(o['text/html']))
-            box.append(customOutput({ code: o['text/html'], ctx, mode: 'html' }));
         return box;
     }
     if (o['text/latex']) {
