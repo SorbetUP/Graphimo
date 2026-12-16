@@ -324,7 +324,7 @@ def create_app(project: Project, token=None):
     @app.post("/api/experiments/checkout")
     def checkout_run(data: dict):
         from .experiments import checkout
-        return checkout(project, data["run_id"], data["revision"])
+        return checkout(project, data["run_id"], data["revision"], data.get("restore_results") is True)
 
     @app.post("/api/experiments/compare")
     def compare_runs(data: dict):

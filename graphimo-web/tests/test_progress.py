@@ -276,7 +276,14 @@ def test_run_branch(tmp_path):
         p.edit('source', {'source': path.read_text().replace('start=1', 'start=4')})
         c = execute()
         assert c['parent'] == b['id']
-        experiments.checkout(p, a['id'], p.revision)
+        p.controls = {'x': 7}
+        p.persist('controls.json', p.controls)
+        result = experiments.checkout(p, a['id'], p.revision, True)
+        assert result['restored'] == [NODE], result
+        p.edit('undo', {})
+        assert p.controls == {'x': 7} and p.read_json('run-head.json', None) == c['id']
+        p.edit('redo', {})
+        assert p.controls == {} and p.read_json('run-head.json', None) == a['id']
         assert not p.layout and path.read_text() == a['files']['train.py']
         d = execute()
         assert d['parent'] == a['id'] == b['parent']
@@ -306,3 +313,26 @@ def test_archived_addon_is_independent_of_current_state(tmp_path):
             assert not any('bbbbbbbbbbbb' in name for name in z.namelist())
     finally:
         p.kernel.close()
+
+
+def test_branch_recovery_and_addon(tmp_path):
+    from graphimo_web import experiments
+    path = tmp_path / 'train.py'
+    path.write_text(SOURCE)
+    p = Project(path)
+    side = 'metablocks/aaaaaaaaaaaa.json'
+    module = tmp_path/'graphimo_models'/'build_model.py'
+    module.parent.mkdir()
+    module.write_text('def build_model(): return 1')
+    p.persist(side, {'function':'build_model', 'state':1})
+    original = SOURCE + '\nfrom graphimo_models.build_model import build_model\n'
+    experiments.begin(p, '12345678', None, False, False, False, {'train.py':original})
+    p.persist(side, {'function':'build_model', 'state':2})
+    module.write_text('def build_model(): return 2')
+    experiments.checkout(p, '12345678', p.revision)
+    assert p.read_json(side, {})['state'] == 1 and module.read_text().endswith('1')
+    p.edit('undo', {})
+    assert p.read_json(side, {})['state'] == 2 and module.read_text().endswith('2')
+    p.persist('checkout.pending', {'train.py':SOURCE})
+    path.write_text('invalid syntax!')
+    assert Project(path).model.source == SOURCE

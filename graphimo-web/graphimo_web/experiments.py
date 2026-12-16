@@ -1,4 +1,5 @@
 """Small run manifests refer to existing immutable artifacts and result versions."""
+import ast
 import json
 import re
 import time
@@ -25,12 +26,14 @@ def begin(project, run_id, target, force, parallel, cascade, files):
     canvas = {k: snapshot[k] for k in ('layout', 'groups')}
     canvas['managed'] = sorted(snapshot['files'])
     canvas['addons'] = {}
+    imports = {node.module for text in files.values() for node in ast.walk(ast.parse(text))
+               if isinstance(node, ast.ImportFrom)}
     for sidecar in (project.meta / 'metablocks').glob('*.json'):
         if not re.fullmatch(r'[a-f0-9]{12}\.json', sidecar.name):
             continue
         raw = sidecar.read_bytes()
         function = json.loads(raw).get('function', '')
-        if not function.isidentifier() or not any(f'graphimo_models.{function}' in text for text in files.values()):
+        if not function.isidentifier() or f'graphimo_models.{function}' not in imports:
             continue
         canvas['addons'][sidecar.name] = store(raw, 'run-addon')
         module = f'graphimo_models/{function}.py'
@@ -135,8 +138,8 @@ def archive(project, run_id, *, workspace=False):
     return buffer.getvalue()
 
 
-def checkout(project, run_id, revision):
-    # Only managed Python files belong to the edit journal. Never overwrite imports.
+def checkout(project, run_id, revision, restore_results=False):
+    # Only managed files and captured addon modules participate in checkout.
     with project.lock, project.writer:
         project.check_idle()
         project.check_disk()
@@ -148,27 +151,40 @@ def checkout(project, run_id, revision):
         files = run['files']
         source = files.pop(run['entry'])
         managed = {name: files.pop(name) for name in view['managed']}
+        extra = {}
+        for name, key in view['addons'].items():
+            if not re.fullmatch(r'[a-f0-9]{12}\.json', name):
+                raise GraphError('Invalid addon path')
+            raw = project.store.read_bytes(project.store.get(key)).decode()
+            function = json.loads(raw)['function']
+            if not function.isidentifier():
+                raise GraphError('Invalid addon function')
+            module = f'graphimo_models/{function}.py'
+            if module in files:
+                extra[module] = files.pop(module)
+            elif module not in managed:
+                raise GraphError('Missing addon module')
+            extra[str((project.meta/'metablocks'/name).relative_to(project.root))] = raw
         for name, text in files.items():
             path = (project.root / name).resolve()
             if not path.is_relative_to(project.root) or not path.is_file() or path.read_text() != text:
                 raise GraphError(f'Imported source differs: {name}')
-        for name, key in view['addons'].items():
-            path = project.meta / 'metablocks' / name
-            if not path.is_file() or path.read_bytes() != project.store.read_bytes(project.store.get(key)):
-                raise GraphError('Addon state differs. Open the recorded Python archive separately.')
         before = project.graph_snapshot()
-        previous = project.controls
-        try:
-            project.restore_graph_snapshot(dict(source=source, files=managed,
-                                                layout=view['layout'], groups=view['groups']))
-            project.controls = run['controls']
-            project.persist('controls.json', project.controls)
-            project.invalidate(project.state)
+        before['branch'] = project.branch_state(extra)
+        target = dict(source=source, files=managed, layout=view['layout'], groups=view['groups'],
+                      branch=dict(controls=run['controls'], parent=run_id, extra=extra))
+        with project.checkout_transaction(target):
             project.record_edit(before)
-            project.persist('run-head.json', run_id)
-        except Exception:
-            project.controls = previous
-            project.persist('controls.json', previous)
-            project.restore_graph_snapshot(before)
-            raise
-        return {'parent': run_id}
+        restored, skipped = [], {}
+        if restore_results:
+            for ident in project.model.order():
+                result = run.get('results', {}).get(ident, {})
+                if result.get('status') != 'valid' or not result.get('restorable') or result.get('historical'):
+                    skipped[ident] = 'No current saved value'
+                    continue
+                try:
+                    project.restore(ident, result['version'])
+                    restored.append(ident)
+                except Exception as exc:
+                    skipped[ident] = str(exc)
+        return dict(parent=run_id, restored=restored, skipped=skipped)
