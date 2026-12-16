@@ -113,6 +113,11 @@ def test_canvas_marquee_creates_group_and_explains_nested_scope(tmp_path):
                 expect(page.locator("#scope-back")).to_be_visible()
                 group_port = page.locator("#nodes .port-name[title='value']").first
                 expect(group_port).to_have_attribute("aria-label", "Input value")
+                page.locator("#more-btn").click()
+                page.locator("#artifacts-action").click()
+                expect(page.locator("#library")).to_be_visible(timeout=3000)
+                expect(page.locator("#components")).to_contain_text("Run snapshots")
+                page.locator("#collapse-library").click()
                 page.locator("#scope-back").click()
                 expect(page.locator("#scope-back")).to_be_hidden()
 

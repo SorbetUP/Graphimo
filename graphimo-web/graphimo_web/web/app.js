@@ -1613,9 +1613,10 @@ function renderLibrary() {
         let matches = 0;
         for (const n of state?.instances || []) {
             const byName = `${n.function} ${displayFunctionName(n.function)}`.toLowerCase().includes(q);
-            const previous = olderSnapshots.get(n.id);
-            const records = previous?.anchor === n.history_before ? [...previous.items, ...n.history] : n.history;
-            const before = previous?.anchor === n.history_before ? previous?.before : n.history_before;
+            const previous = n.history_before && olderSnapshots.get(n.id);
+            const current = previous && previous.anchor === n.history_before;
+            const records = current ? [...previous.items, ...n.history] : n.history;
+            const before = current ? previous.before : n.history_before;
             const history = byName ? records : records.filter(record =>
                 [record.run_id, record.id].some(id => id?.toLowerCase().includes(q)));
             if (!history.length && !before) continue;
@@ -1652,7 +1653,7 @@ function renderLibrary() {
                         const page = await request('history', { id: n.id, before });
                         if (!target.isConnected) return;
                         olderSnapshots.set(n.id, { anchor: n.history_before, before: page.before,
-                            items: [...page.items, ...(previous?.anchor === n.history_before ? previous.items : [])] });
+                            items: [...page.items, ...(current ? previous.items : [])] });
                         renderLibrary();
                     } catch (error) {
                         target.disabled = false;
