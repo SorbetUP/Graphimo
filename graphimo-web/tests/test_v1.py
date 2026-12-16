@@ -284,6 +284,18 @@ def test_logit_lab_reruns_only_its_training_branch(project):
     unrelated = project.edit('add', {'function':'example'})['id']
     result = install_preset(project, "logit_lab")
     data, epochs, rate, training, loss, predictions, model = result["ids"]
+    # Run the identical file with library dependencies but no editable install or site hooks.
+    import sysconfig
+    script = """import sys, runpy, importlib.util
+sys.path.extend(sys.argv[1:])
+assert importlib.util.find_spec("graphimo_web") is None
+runpy.run_path("experiment.py", run_name="__main__")
+"""
+    standalone = subprocess.run([sys.executable, "-IS", "-c", script, str(project.root),
+                                 sysconfig.get_path("purelib")], cwd=project.root,
+                                capture_output=True, text=True, timeout=90)
+    assert standalone.returncode == 0, standalone.stderr
+    assert "40 epochs" in standalone.stdout
     run(project, data)
     assert all(project.state[i]["status"] == "valid" for i in result["ids"])
     assert project.model.definitions[result["functions"][-1]].kind == "meta"
