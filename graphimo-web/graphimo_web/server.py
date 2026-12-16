@@ -404,6 +404,15 @@ def create_app(project: Project, token=None):
         with project.lock:
             return read(project, data["run_id"], data.get("source", False))
 
+    @app.get("/api/step-file/{ident}/{version}")
+    def step_file(ident: str, version: str):
+        attachment = project.snapshot_preview(ident, version).get('attachment')
+        if not attachment:
+            raise GraphError('No file for this step')
+        ref = project.store.get(attachment['id'])
+        path = project.store._verified_blob(ref.manifest['blob'])
+        return FileResponse(path, filename=attachment['name'], media_type='application/octet-stream')
+
     @app.post("/api/progress")
     def progress(data: dict):
         return project.progress(data["id"], data["run_id"], data.get("offset"))

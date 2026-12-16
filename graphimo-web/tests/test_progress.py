@@ -232,7 +232,7 @@ def test_live_canvas_and_client(tmp_path):
     from graphimo_web.addons.pytorch.diagnostics import observe
     model = torch.nn.Linear(2, 1)
     opt = torch.optim.SGD(model.parameters(), lr=.1)
-    with observe(model, opt, every=1):
+    with observe(model, opt, every=1, checkpoint_every=1):
         model(torch.ones(8,2)).sum().backward()
         opt.step()
     return 1
@@ -248,6 +248,13 @@ def test_live_canvas_and_client(tmp_path):
                     expect(frame.locator('summary')).to_contain_text('8 × 2 → 8 × 1')
                     expect(frame.locator('g.node[data-kind="Linear"]')).to_be_visible()
                     expect(frame.locator('details')).to_contain_text('gradient · sampled RMS')
+                    page.locator('#result-close').click()
+                    page.locator('.artifact-snapshot').filter(has_text='training-1.pt').first.click()
+                    with page.expect_download() as attachment:
+                        page.get_by_role('button',name='Download training-1.pt').click()
+                    import torch
+                    saved_state = torch.load(attachment.value.path(),weights_only=True)
+                    assert saved_state['step']==1 and saved_state['model']['weight'].shape==(1,2)
             assert not errors
             browser.close()
     finally:
