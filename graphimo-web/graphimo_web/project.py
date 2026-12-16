@@ -362,10 +362,15 @@ class Project(EditHistory):
             atomic_text(path, previous)
             raise
         return path
+    def check_edit_revision(self, op, data):
+        if op in ('source', 'undo', 'redo', 'delete_many') and data.get('revision', self.revision) != self.revision:
+            raise GraphError('Canvas changed. Review the latest version before retrying.')
+
     def edit(self, op, data):
         with self.lock, self.writer:
             self.check_idle()
             self.check_disk()
+            self.check_edit_revision(op, data)
             if op in ('undo', 'redo'):
                 return self.move_edit_history(op)
             before=self.graph_snapshot()
