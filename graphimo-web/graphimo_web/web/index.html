@@ -43,7 +43,7 @@
 <nav class="utility-pill panel" aria-label="Project tools"><button id="logs-btn" aria-controls="terminal" aria-expanded="false">Terminal</button></nav>
 <div id="minimap" class="minimap panel" aria-label="Canvas mini-map"><svg id="minimap-svg" class="minimap-svg" aria-hidden="true"></svg></div>
 <div id="more-menu" class="panel popup-menu hidden">
-    <small id="project-menu-label">Project</small><button id="stop" disabled>Interrupt kernel</button><button id="artifacts-action">Artifacts</button><div class="menu-divider"></div><small>Project</small><button id="source-btn">Python source</button><button id="export-python">Export Python project</button><button id="export-graph-json">Export graph JSON</button><button id="reload">Reload source</button><button id="settings">Settings</button>
+    <small id="project-menu-label">Project</small><button id="stop" disabled>Interrupt kernel</button><button id="artifacts-action">Artifacts</button><button id="saved-views" hidden>Saved views</button><div class="menu-divider"></div><small>Project</small><button id="source-btn">Python source</button><button id="export-python">Export Python project</button><button id="export-graph-json">Export graph JSON</button><button id="reload">Reload source</button><button id="settings">Settings</button>
     <div class="menu-divider"></div><small>Canvas</small><button id="fit-menu">Fit graph</button><button id="zoom-reset">Zoom 100%</button><button id="grid-toggle" aria-pressed="true">Hide grid</button><button id="theme-toggle">Theme: system</button>
 </div>
 
@@ -55,7 +55,7 @@
 <label>Show images in logs<input type="checkbox" id="pref-images"></label>
 <label>Follow new logs<input type="checkbox" id="pref-follow"></label>
 </fieldset><fieldset><legend>Python runtime · IPykernel</legend><p>Reset releases all live objects. Disk checkpoints remain available.</p><label><input id="parallel" type="checkbox"> Allow parallel branches (experimental; only independent, thread-safe functions)</label><button id="reset">Reset kernel</button><button id="run-force">Run all from scratch</button></fieldset></div></dialog>
-<dialog id="result-dialog" class="result-dialog"><div class="dialog-head"><strong id="result-title">Notebook output</strong><button id="result-close">×</button></div><div id="result-body"></div></dialog>
+<dialog id="result-dialog" class="result-dialog"><div class="dialog-head"><strong id="result-title">Notebook output</strong><button id="save-view" hidden>Save view</button><button id="result-close">×</button></div><div id="result-body"></div></dialog>
 <div class="panel hidden" id="context-menu" aria-label="Canvas actions">
     <small id="context-title"></small>
     <button id="context-run">Run block</button><button id="context-open">Open block</button>
