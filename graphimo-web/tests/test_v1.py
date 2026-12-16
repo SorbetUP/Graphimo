@@ -43,9 +43,11 @@ def test_group_execution_and_edit(project):
     inner=next(x for x in view['instances'] if x['function'] == 'identity')
     assert inner['runtime']['status'] == 'valid'
     assert inner['runtime']['ports'][0]['text'] == '8'
+    manager=p.kernel.manager
     sm.edit(scope, 'binding', {'id': inner['id'], 'input': 'value', 'expression': '12'})
     run(p, ident)
     assert p.state[ident]['ports'][0]['text'] == '12'
+    assert p.kernel.manager is manager
     # The group stays an importable Python function without Graphimo.
     out=subprocess.run([sys.executable, '-c', 'from '+scope[: -3].replace('/', '.')+' import preprocess; print(preprocess(1))'], cwd=p.root, capture_output=True, text=True, check=True)
     assert out.stdout.strip() == '12'
