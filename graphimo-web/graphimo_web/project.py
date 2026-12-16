@@ -720,7 +720,7 @@ class Project(EditHistory):
             selected=set(m.instances)
         return [i for i in m.order() if i in selected and i not in blocked
                 and (force or i in requested or self.state[i]['status'] != 'valid')]
-    def run(self, target=None, force=False, parallel=False, cascade=True, *, control_changed=False):
+    def run(self, target=None, force=False, parallel=False, cascade=True, *, control_changed=False, group=None):
         with self.lock:
             self.check_idle()
             self.check_disk()
@@ -736,7 +736,7 @@ class Project(EditHistory):
             self.notice=''
             run_id=uuid.uuid4().hex
             try:
-                self.run_manifest = experiments.begin(self, run_id, target, force, parallel, cascade, files)
+                self.run_manifest = experiments.begin(self, run_id, target, force, parallel, cascade, files, group=group)
             except Exception as exc:
                 self.run_manifest = None
                 self.log('system', f'Run metadata unavailable: {exc}', kind='stderr', run_id=run_id)

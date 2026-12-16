@@ -178,9 +178,11 @@ def test_live_canvas_and_client(tmp_path):
             assert client.experiment(last)['id'] == last
             def advance(previous):
                 return {'start': list(client.steps(NODE, previous['id']))[-1]['step']}
-            batch = list(client.variants(NODE, [{'start': 3}, advance], group='trial'))
-            assert len(batch) == 2 and batch[1]['parent'] == batch[0]['id']
+            batch = list(client.variants(NODE, [{'start': 3}, advance, {}], group='trial'))
+            assert len(batch) == 3 and batch[1]['parent'] == batch[0]['id']
             assert list(client.steps(NODE, batch[1]['id']))[-1]['step'] == 7
+            assert list(client.steps(NODE, batch[2]['id']))[-1]['step'] == 4
+            assert all(row['group'] == 'trial' for row in batch)
             client.annotate(batch[0]['id'], note='Baseline')
             assert [r['id'] for r in client.query('baseline', group='trial')] == [batch[0]['id']]
             assert not errors

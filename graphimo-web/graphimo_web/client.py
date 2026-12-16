@@ -64,20 +64,22 @@ class GraphimoClient:
                 yield self.experiment(row['id'], source=source)
 
     def variants(self, ident, cases, *, group=None):
-        """Each case replaces the specified inputs. Callables receive the previous manifest.
+        """Each case starts from the original bindings. Callables receive the previous manifest.
         The final variant remains on the canvas. Undo steps back through edits.
         """
         import uuid
         group = group or uuid.uuid4().hex
         previous = None
-        revision = self.state()['revision']
+        state = self.state()
+        revision = state['revision']
+        original = next(row['bindings'] for row in state['instances'] if row['id'] == ident)
         for case in cases:
             inputs = case(previous) if callable(case) else case
-            reply = self._request('experiments/variant', dict(id=ident, inputs=inputs, revision=revision))
+            reply = self._request('experiments/variant', dict(
+                id=ident, inputs=inputs, revision=revision, bindings=original, group=group))
             revision = reply['revision']
             self.wait()
             key = reply['run_id']
-            self.annotate(key, group=group)
             previous = self.experiment(key)
             yield previous
             if previous['status'] != 'completed':
