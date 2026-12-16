@@ -90,6 +90,8 @@ class Project(EditHistory):
         # Shared imported modules can belong to several entrypoints in one directory.
         # Always acquire the in-process lock first, including on nested API calls.
         self.writer = FileLock(self.meta.parent / "write.lock")
+        with self.writer:
+            self.recover_checkout()
         self.busy=False
         self.cancelled=False
         self.queued=[]
@@ -267,12 +269,12 @@ class Project(EditHistory):
         return {'name': str(name), 'value': number}
     def push_controls(self):
         """Give the kernel the values saved beside the notebook."""
-        if not self.controls or not self.kernel.client:
+        if not self.kernel.client:
             return
         payload=json.dumps(self.controls)
         code=(
             'import graphimo_web.controls as __gc\n'
-            f'__gc._VALUES.update({payload})\n'
+            f'__gc._VALUES.clear(); __gc._VALUES.update({payload})\n'
         )
         try:
             self.kernel.execute_batch([('__controls__', code, lambda e: None)])

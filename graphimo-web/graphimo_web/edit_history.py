@@ -1,4 +1,5 @@
 """Project-local undo history. Python and the current layout always win on reopen."""
+from contextlib import contextmanager
 import copy
 import json
 
@@ -90,6 +91,62 @@ class EditHistory:
         self.layout=copy.deepcopy(snapshot['layout'])
         self.persist('layout.json', self.layout)
 
+    def branch_state(self, paths):
+        return dict(parent=self.read_json('run-head.json', None), controls=self.controls.copy(),
+                    extra={name: (self.root/name).read_text() if (self.root/name).is_file() else None
+                           for name in paths})
+
+    def recover_checkout(self):
+        from .project import atomic_text
+        pending = self.meta/'checkout.pending'
+        if not pending.exists():
+            return
+        for name, value in json.loads(pending.read_text()).items():
+            path = (self.root/name).resolve()
+            if not path.is_relative_to(self.root):
+                raise GraphError('Invalid recovery path')
+            if value is None:
+                path.unlink(missing_ok=True)
+            else:
+                atomic_text(path, value)
+        pending.unlink()
+
+    @contextmanager
+    def checkout_transaction(self, target):
+        from .project import atomic_text
+        extra = target['branch']['extra']
+        names = {self.path.name, *extra, *target['files'], *self.graph_snapshot()['files']}
+        for key in ('controls', 'layout', 'group_layout', 'run-head', 'edits'):
+            names.add(str((self.meta/(key+'.json')).relative_to(self.root)))
+        if any(not (self.root/name).resolve().is_relative_to(self.root) for name in names):
+            raise GraphError('Invalid checkout path')
+        self.persist('checkout.pending', self.branch_state(names)['extra'])
+        revision = self.revision
+        try:
+            for name, text in extra.items():
+                if text is None:
+                    (self.root/name).unlink(missing_ok=True)
+                else:
+                    atomic_text(self.root/name, text)
+            self.restore_graph_snapshot(target)
+            self.controls = target['branch']['controls'].copy()
+            self.persist('controls.json', self.controls)
+            self.persist('run-head.json', target['branch']['parent'])
+            self.refresh_modules([n for n in extra if n.endswith('.py')])
+            yield
+            (self.meta/'checkout.pending').unlink()
+        except BaseException:
+            self.recover_checkout()
+            self.model = self.parse(self.path.read_text())
+            self.disk_hash = self.hash(self.model.source)
+            self.controls = self.read_json('controls.json', {})
+            self.layout = self.read_json('layout.json', {})
+            self.revision = revision
+            self.state = {i: dict(status='stale', ports=[], outputs=[]) for i in self.model.instances}
+            self.loaded_hash = None
+            self.load_edits()
+            raise
+
     def move_edit_history(self, direction):
         source=self.edit_undo if direction == 'undo' else self.edit_redo
         destination=self.edit_redo if direction == 'undo' else self.edit_undo
@@ -99,7 +156,14 @@ class EditHistory:
         if journal and journal["head"] != self.edit_digest():
             raise GraphError("Canvas changed outside Graphimo. Reload from disk first.")
         current=self.graph_snapshot()
+        if 'branch' in source[-1]:
+            current['branch'] = self.branch_state(source[-1]['branch']['extra'])
+            with self.checkout_transaction(source[-1]):
+                return self.finish_move(source, destination, current)
         self.restore_graph_snapshot(source[-1])
+        return self.finish_move(source, destination, current)
+
+    def finish_move(self, source, destination, current):
         source.pop()
         destination.append(current)
         del destination[:-self.edit_history_limit]
