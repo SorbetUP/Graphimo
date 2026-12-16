@@ -67,7 +67,10 @@ def test_visual_browser(tmp_path):
     def route_request(route):
         path = route.request.url.split('graphimo.invalid', 1)[-1].split('?', 1)[0]
         if path == '/api/snapshot':
-            route.fulfill(json={'id': 'snapshot-1', 'run_id': 'run-1234', 'at': 1796000000, 'seconds': 1.25, 'restorable': True, 'ports': source['runtime']['ports'], 'outputs': [{'application/json': {'snapshot': True}}]})
+            route.fulfill(json={'id': 'snapshot-12345678', 'run_id': 'run-12345678',
+                                'comparison': {'latest_run_id': 'new12345', 'same_source': False,
+                                               'same_inputs': True, 'changed': True, 'delta_seconds': -0.5},
+                                'at': 1796000000, 'seconds': 1.25, 'restorable': True, 'ports': source['runtime']['ports'], 'outputs': [{'application/json': {'snapshot': True}}]})
         elif path in ('/api/edit/source', '/api/edit/add'):
             edit_actions.append((path, json.loads(route.request.post_data)))
             route.fulfill(json={'id': 'placed-control'} if path.endswith('/add') else {'ok': True})
@@ -309,6 +312,12 @@ def test_visual_browser(tmp_path):
             page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
             expect(page.locator('#result-title')).to_contain_text('Snapshot', timeout=1000)
             expect(page.locator('#result-body')).to_contain_text('snapshot')
+            summary = page.locator('#result-body .snapshot-comparison')
+            expect(summary).to_contain_text('new12345', timeout=1000)
+            expect(summary).to_contain_text('Code or settings changed')
+            expect(summary).to_contain_text('Same upstream versions')
+            expect(summary).to_contain_text('Displayed results changed')
+            expect(summary).to_contain_text('-0.50 s')
             snapshot_geometry = page.locator('#result-dialog').evaluate("el => ({height: el.getBoundingClientRect().height, body: el.querySelector('#result-body').getBoundingClientRect().height})")
             assert snapshot_geometry['height'] < 500 and snapshot_geometry['body'] > 0, snapshot_geometry
             expect(page.locator('.artifact-snapshot')).to_contain_text('Run run-1234')

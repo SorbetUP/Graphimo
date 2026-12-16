@@ -775,8 +775,21 @@ class Project(EditHistory):
             outputs = json.loads(self.store.read_bytes(ref))
             if not isinstance(outputs, list):
                 raise GraphError('Snapshot output is malformed')
+            latest = records[-1]
+            comparison = None
+            if rec is not latest and all(
+                r.get('digest') and r.get('signature') and isinstance(r.get('parents'), dict)
+                for r in (rec, latest)
+            ):
+                delta = iteration.diff([rec, latest])
+                comparison = {key: delta[key] for key in
+                              ('same_source', 'same_inputs', 'changed', 'delta_seconds')}
+                comparison['latest_run_id'] = latest.get('run_id')
+                comparison['latest_id'] = latest['id']
             return {
                 'id': rec['id'],
+                'run_id': rec.get('run_id'),
+                'comparison': comparison,
                 'at': rec.get('at'),
                 'seconds': rec.get('seconds'),
                 'restorable': bool(rec.get('restorable')),

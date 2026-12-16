@@ -288,6 +288,8 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .artifact-record { display: grid; gap: 3px; margin: 3px 0; padding: 8px; border-radius: 7px; background: var(--bg); }
 .artifact-id { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; user-select: text; color: var(--ink); font: 10px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .artifact-record small { color: var(--muted); font-size: 10px; }
+.snapshot-comparison { padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.snapshot-comparison strong { color: var(--ink); }
 .artifact-snapshot { width: calc(100% - 22px); margin-left: 22px; min-height: 30px; justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; font-size: 11px; color: var(--muted); }
 .component span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .component .icon { color: var(--muted); }
