@@ -2116,7 +2116,7 @@ function renderLogRows(rows, empty) {
         fragment.append(row);
     }
     list.replaceChildren(fragment);
-    list.scrollTop = list.scrollHeight;
+    if ($('pref-follow').checked) list.scrollTop = list.scrollHeight;
 }
 function renderLogs() {
     const allLogs = state?.logs || [];
@@ -2441,6 +2441,7 @@ canvas.addEventListener('contextmenu', e => {
 $('grid-toggle').prepend(icon('grid'));
 $('grid-toggle').onclick = () => {
     grid = !grid;
+    savePreference('grid', grid);
     canvas.classList.toggle('no-grid', !grid);
     $('grid-toggle').replaceChildren(icon('grid'), grid ? 'Hide grid' : 'Show grid');
     $('grid-toggle').setAttribute('aria-pressed', String(grid));
@@ -2578,7 +2579,33 @@ function openSource(newFn = false, template = null) {
     $('source-editor').focus();
 }
 $('new-function').onclick = () => openSource(true);
-$('settings').onclick = () => $('settings-dialog').showModal();
+function savePreference(name, value) {
+    try { localStorage.setItem('graphimo-' + name, String(value)); } catch { /* session only */ }
+}
+for (const name of ['grid', 'images', 'follow']) {
+    const field = $('pref-' + name);
+    field.checked = true;
+    try { field.checked = localStorage.getItem('graphimo-' + name) !== 'false'; } catch { /* defaults */ }
+    field.onchange = () => {
+        savePreference(name, field.checked);
+        lastLogView = null;
+        renderLogs();
+    };
+}
+if (!$('pref-grid').checked) $('grid-toggle').onclick();
+$('pref-grid').onchange = () => $('grid-toggle').onclick();
+$('pref-map').onchange = () => mapToggle.onclick();
+$('pref-theme').onchange = e => {
+    theme = e.target.value;
+    savePreference('theme', theme);
+    applyTheme();
+};
+$('settings').onclick = () => {
+    $('pref-theme').value = theme;
+    $('pref-grid').checked = grid;
+    $('pref-map').checked = !minimap.hidden;
+    $('settings-dialog').showModal();
+};
 $('close-settings').onclick = () => $('settings-dialog').close();
 $('parallel').onchange = e => {
     parallel = e.target.checked;

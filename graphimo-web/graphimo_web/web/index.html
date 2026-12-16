@@ -48,7 +48,13 @@
 </div>
 
 <dialog id="source-dialog"><div class="dialog-head"><div><strong>Code</strong><small>Python source</small></div><button id="close-source" aria-label="Close source">×</button></div><textarea id="source-editor" spellcheck="false" aria-label="Python source"></textarea><div class="dialog-footer"><span id="source-error"></span><button id="save-source" class="primary">Save & rebuild graph</button></div></dialog>
-<dialog id="settings-dialog"><div class="dialog-head"><strong>Runtime</strong><button id="close-settings">×</button></div><div class="settings-body"><p>Python runtime · IPykernel</p><p>Reset releases all live objects. Disk checkpoints remain available.</p><label><input id="parallel" type="checkbox"> Allow parallel branches (experimental; only independent, thread-safe functions)</label><button id="reset">Reset kernel</button><button id="run-force">Run all from scratch</button></div></dialog>
+<dialog id="settings-dialog"><div class="dialog-head"><strong>Settings</strong><button id="close-settings">×</button></div><div class="settings-body"><fieldset><legend>Canvas</legend>
+<label>Appearance<select id="pref-theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label>Grid and snapping<input type="checkbox" id="pref-grid"></label>
+<label>Minimap<input type="checkbox" id="pref-map"></label>
+<label>Show images in logs<input type="checkbox" id="pref-images"></label>
+<label>Follow new logs<input type="checkbox" id="pref-follow"></label>
+</fieldset><fieldset><legend>Python runtime · IPykernel</legend><p>Reset releases all live objects. Disk checkpoints remain available.</p><label><input id="parallel" type="checkbox"> Allow parallel branches (experimental; only independent, thread-safe functions)</label><button id="reset">Reset kernel</button><button id="run-force">Run all from scratch</button></fieldset></div></dialog>
 <dialog id="result-dialog" class="result-dialog"><div class="dialog-head"><strong id="result-title">Notebook output</strong><button id="result-close">×</button></div><div id="result-body"></div></dialog>
 <div class="panel hidden" id="context-menu" aria-label="Canvas actions">
     <small id="context-title"></small>

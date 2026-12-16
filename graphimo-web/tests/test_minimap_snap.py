@@ -189,6 +189,15 @@ def test_minimap_and_grid_snap(tmp_path):
             expect(minimap).to_be_hidden()
             expect(toggle).to_be_hidden()
 
+            page.set_viewport_size({'width': 896, 'height': 822})
+            page.locator('#more-btn').click()
+            page.locator('#settings').click()
+            page.locator('#pref-theme').select_option('dark')
+            page.locator('#pref-follow').uncheck()
+            page.reload()
+            expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
+            expect(page.locator('#pref-follow')).not_to_be_checked()
+            expect(page.locator('#canvas')).to_have_class('no-grid')
             assert errors == [], errors
             browser.close()
     finally:
