@@ -17,7 +17,7 @@ from .source import ProjectSource, GraphError
 from filelock import FileLock
 from .kernel import Kernel
 from .edit_history import EditHistory
-from . import iteration
+from . import iteration, experiments
 from .artifact_store import LocalArtifactStore
 from .outputs import OutputBuffer, Widgets, clean_json, decode_buffers, encode_buffers, with_buffers, MAX_WIDGET_BYTES
 
@@ -703,6 +703,11 @@ class Project(EditHistory):
             self.cancelled=False
             self.notice=''
             run_id=uuid.uuid4().hex[:8]
+            try:
+                self.run_manifest = experiments.begin(self, run_id, target, force, parallel, cascade)
+            except Exception as exc:
+                self.run_manifest = None
+                self.log('system', f'Run metadata unavailable: {exc}', kind='stderr', run_id=run_id)
             self.active_run = run_id
             label=self.model.instances[target].function if target else 'graph'
             self.log('system', f'Run started · {label}', run_id=run_id, kind='run_start')
@@ -743,16 +748,22 @@ class Project(EditHistory):
         finally:
             with self.lock:
                 if self.cancelled:
-                    self.log('system', 'Run interrupted', run_id=run_id, kind='run_end')
+                    outcome = 'interrupted'
                 elif run_error or any(self.state[i]['status'] == 'error' for i in self.queued):
-                    self.log('system', 'Run failed', run_id=run_id, kind='run_end')
+                    outcome = 'failed'
                 else:
-                    self.log('system', 'Run completed', run_id=run_id, kind='run_end')
+                    outcome = 'completed'
+                self.log('system', 'Run ' + outcome, run_id=run_id, kind='run_end')
                 # Preserve Python aliasing within this run. Never reuse mutated inputs on the next one.
                 if self.mutated:
                     self.invalidate(i for i in self.model.descendants(self.mutated)
                                     if self.state[i]['status'] == 'valid')
                 self.busy=False
+                if self.run_manifest:
+                    try:
+                        experiments.finish(self, self.run_manifest, outcome)
+                    except Exception as exc:
+                        self.log('system', f'Run metadata unavailable: {exc}', kind='stderr', run_id=run_id)
                 self.active_run = None
                 self.queued=[]
                 self.phase=''
