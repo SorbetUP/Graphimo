@@ -85,3 +85,24 @@ def test_cascade_stops_at_failed_block_and_reports_failure(project):
     assert project.state[IDS[1]]['status'] == 'error'
     assert [l['node'] for l in project.logs if l['kind'] == 'node_start'] == IDS[:2]
     assert project.logs[-1]['text'] == 'Run failed'
+
+
+def test_kernel_samples_are_optional_bounded_and_saved(project, monkeypatch):
+    from graphimo_web import experiments
+    kernel = project.kernel
+    monkeypatch.setattr(kernel, 'resources', lambda: {'cpu_seconds': 2, 'rss': 1048576})
+    kernel.start_sampling()
+    for _ in range(1200):
+        kernel.sample(final=True)
+    assert len(kernel.finish_sampling()) <= 512
+    key = project.run(IDS[0], cascade=False)
+    project.worker.join(30)
+    assert project.state[IDS[0]]['status'] == 'valid'
+    assert experiments.series(project, key)['Kernel · RSS (MiB)'][-1][1] == 1
+    def missing():
+        raise OSError('unsupported device')
+    monkeypatch.setattr(kernel, 'resources', missing)
+    key = project.run(IDS[0], cascade=False)
+    project.worker.join(30)
+    assert experiments.read(project, key)['status'] == 'completed'
+    assert 'resources' not in experiments.read(project, key)

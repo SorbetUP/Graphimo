@@ -220,6 +220,11 @@ def series(project, run_id):
     import math
     record = read(project, run_id)
     curves = {}
+    samples = record.get('resources', [])
+    if samples:
+        start = samples[0]['cpu_seconds']
+        curves['Kernel · RSS (MiB)'] = {r['elapsed']:r['rss']/1048576 for r in samples}
+        curves['Kernel · CPU time (s)'] = {r['elapsed']:r['cpu_seconds']-start for r in samples}
     for ident, rows in project.steps.items():
         for row in rows:
             if row['run_id'] == run_id:

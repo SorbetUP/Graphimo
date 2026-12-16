@@ -753,6 +753,7 @@ class Project(EditHistory):
     def _run(self, target, force, parallel, run_id):
         run_error=None
         self.mutated=set()
+        self.kernel.start_sampling()
         try:
             try:
                 self.ensure_loaded()
@@ -795,7 +796,10 @@ class Project(EditHistory):
                     self.invalidate(i for i in self.model.descendants(self.mutated)
                                     if self.state[i]['status'] == 'valid')
                 self.busy=False
+                samples = self.kernel.finish_sampling()
                 if self.run_manifest:
+                    if samples:
+                        self.run_manifest['resources'] = samples
                     try:
                         experiments.finish(self, self.run_manifest, outcome)
                     except Exception as exc:
