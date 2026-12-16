@@ -50,6 +50,10 @@ class GraphimoClient:
     def experiments(self):
         return self._request('experiments')
 
+    def checkout(self, run_id, revision):
+        """Branch from a recorded graph. Restore individual outputs separately."""
+        return self._request('experiments/checkout', dict(run_id=run_id, revision=revision))
+
     def compare_runs(self, earlier, later):
         return self._request('experiments/compare', dict(earlier=earlier, later=later))
 

@@ -24,8 +24,19 @@ def begin(project, run_id, target, force, parallel, cascade, files):
     index = {name: store(text.encode(), 'run-file') for name, text in files.items()}
     canvas = {k: snapshot[k] for k in ('layout', 'groups')}
     canvas['managed'] = sorted(snapshot['files'])
-    canvas['addons'] = {path.name: store(path.read_bytes(), 'run-addon')
-                        for path in (project.meta / 'metablocks').glob('*.json')}
+    canvas['addons'] = {}
+    for sidecar in (project.meta / 'metablocks').glob('*.json'):
+        if not re.fullmatch(r'[a-f0-9]{12}\.json', sidecar.name):
+            continue
+        raw = sidecar.read_bytes()
+        function = json.loads(raw).get('function', '')
+        if not function.isidentifier() or not any(f'graphimo_models.{function}' in text for text in files.values()):
+            continue
+        canvas['addons'][sidecar.name] = store(raw, 'run-addon')
+        module = f'graphimo_models/{function}.py'
+        path = project.root / module
+        if module not in index and path.is_file() and path.resolve().is_relative_to(project.root):
+            index[module] = store(path.read_bytes(), 'run-file')
     canvas_id = store(json.dumps(canvas, sort_keys=True).encode(), 'run-canvas')
     source_id = store(json.dumps(index, sort_keys=True).encode(), 'run-index')
     data = dict(id=run_id, started=time.time(), entry=project.path.name, source=source_id,
@@ -94,7 +105,7 @@ def compare(project, earlier, later):
                         for k in sorted(left.keys() | right.keys())})
 
 
-def archive(project, run_id):
+def archive(project, run_id, *, workspace=False):
     """Export recorded Python only, without modifying or executing the open canvas."""
     from io import BytesIO
     from pathlib import Path
@@ -106,7 +117,19 @@ def archive(project, run_id):
             if Path(name).is_absolute() or '..' in Path(name).parts or '\\' in name or ':' in name:
                 raise GraphError('Invalid source path')
             out.writestr(name, source)
-        if any('graphimo_web.controls' in text for text in record['files'].values()):
+        if workspace:
+            if 'view' not in record or record['entry'] != project.path.name:
+                raise GraphError('Missing canvas snapshot')
+            base = f'.graphimo/{project.path.stem}/'
+            view = record['view']
+            for name, value in [('layout', view['layout']), ('group_layout', view['groups']),
+                                ('controls', record['controls'])]:
+                out.writestr(base + name + '.json', json.dumps(value))
+            for name, key in view['addons'].items():
+                if not re.fullmatch(r'[a-f0-9]{12}\.json', name):
+                    raise GraphError('Invalid addon path')
+                out.writestr(base + 'metablocks/' + name, project.store.read_bytes(project.store.get(key)))
+        elif any('graphimo_web.controls' in text for text in record['files'].values()):
             controls = Path(__file__).with_name('controls.py').read_text()
             out.writestr('graphimo_web/controls.py', controls + f"\n_VALUES.update({record['controls']!r})\n")
     return buffer.getvalue()
