@@ -493,13 +493,13 @@ async function compareSeries(host, earlier, later, extra) {
         if (!host.isConnected) return;
         const curves = await request('experiments/series', {run_id});
         for (const [key, points] of Object.entries(curves)) {
-            if (!series.has(key)) series.set(key, keys.map(() => new Map()));
-            series.get(key)[index] = new Map(points);
+            if (!series.has(key)) series.set(key, new Map());
+            series.get(key).set(index, new Map(points));
         }
     }
     const select = el('select');
     select.setAttribute('aria-label', 'Metric by step');
-    for (const [key, pair] of [...series].sort(([a],[b]) => Number(a.startsWith('Kernel · '))-Number(b.startsWith('Kernel · ')))) if (pair[0].size && pair.slice(1).some(m => m.size)) select.add(new Option(key,key));
+    for (const [key, pair] of [...series].sort(([a],[b]) => Number(a.startsWith('Kernel · '))-Number(b.startsWith('Kernel · ')))) if (pair.get(0)?.size && [...pair].some(([i,m]) => i && m.size)) select.add(new Option(key,key));
     if (!select.length) return;
     const plot = el('canvas');
     plot.width = 900;
@@ -511,7 +511,7 @@ async function compareSeries(host, earlier, later, extra) {
     const label = el('label', '', 'Difference at shared steps');
     label.append(delta);
     function draw() {
-        const [first, ...others] = series.get(select.value);
+        const [first, ...others] = keys.map((_,i) => series.get(select.value).get(i) || new Map());
         const lines = delta.checked ? others.map(line => new Map([...line]
             .filter(([x]) => first.has(x)).map(([x,y]) => [x,y-first.get(x)]))) : [first,...others];
         for (const [i,tag] of [...legend.children].entries()) {
@@ -553,7 +553,15 @@ async function compareSeries(host, earlier, later, extra) {
         legend.append(tag);
     }
     select.onchange = delta.onchange = draw;
-    host.append(select, legend, plot, caption, label);
+    const save = button('Download series JSON', () => {
+        const metric = select.value;
+        const runs = keys.map((run_id,i) => {
+            const points = series.get(metric).get(i);
+            return {run_id, points:points ? [...points] : null};
+        });
+        download(new Blob([JSON.stringify({metric,runs})], {type:'application/json'}), 'series.json');
+    });
+    host.append(select, legend, plot, caption, label, save);
     draw();
 }
 
@@ -844,6 +852,8 @@ async function openSnapshotPreview(n, snapshot) {
         body.append(snapshotComparison(result));
         for (const item of result.outputs || []) {
             const data = item['application/json'];
+            if (data !== undefined) body.append(button('Download JSON', () =>
+                download(new Blob([JSON.stringify(data)], {type:'application/json'}), result.id+'.json')));
             const plugin = addons.find(a => a.id === data?.viewer && a.snapshot_url);
             if (!plugin) continue;
             const frame = el('iframe');
