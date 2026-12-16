@@ -87,10 +87,26 @@ def read(project, run_id, include_source=False):
 
 
 def recent(project):
-    paths = sorted((project.meta / 'runs').glob('*.json'), key=lambda p: p.stat().st_mtime_ns, reverse=True)
-    return [{k: data.get(k) for k in ('id', 'started', 'status', 'parent', 'canvas')}
+    paths = (project.meta / 'runs').glob('*.json')
+    rows = [{k: data.get(k) for k in ('id', 'started', 'status', 'parent', 'canvas', 'name', 'note', 'group')}
             for path in paths if re.fullmatch('[a-f0-9]{8,32}', path.stem)
             for data in [read(project, path.stem)]]
+    return sorted(rows, key=lambda row: row['started'], reverse=True)
+
+
+def annotate(project, run_id, fields, expected):
+    with project.lock, project.writer:
+        record = read(project, run_id)
+        if record['status'] in ('running', 'unfinished'):
+            raise GraphError('Run has not finished')
+        for key, value in fields.items():
+            if key not in ('name', 'note', 'group') or not isinstance(value, str) or len(value) > 4096:
+                raise GraphError('Invalid run annotation')
+            if record.get(key) != expected.get(key):
+                raise GraphError('Annotation changed. Reload the run.')
+            record[key] = value.strip()
+        project.persist(f'runs/{run_id}.json', record)
+        return {k: record[k] for k in fields}
 
 
 def compare(project, earlier, later):

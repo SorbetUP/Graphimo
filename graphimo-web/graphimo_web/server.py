@@ -321,6 +321,33 @@ def create_app(project: Project, token=None):
         from .experiments import recent
         return recent(project)
 
+    @app.post("/api/experiments/annotate")
+    def annotate_run(data: dict):
+        from .experiments import annotate
+        return annotate(project, data["run_id"], data["fields"], data.get("expected", {}))
+
+    @app.post("/api/experiments/variant")
+    def variant(data: dict):
+        import json
+        with project.lock, project.writer:
+            project.check_idle()
+            project.check_disk()
+            project.check_edit_revision('source', {'revision': data['revision']})
+            model = project.parse(project.model.source)
+            ident = data['id']
+            if ident not in model.instances:
+                raise GraphError('Unknown node')
+            for port, value in data['inputs'].items():
+                json.dumps(value, allow_nan=False)
+                model.set_binding(ident, port, repr(value))
+            model = project.parse(model.render())
+            if ident in model.blocked():
+                raise GraphError('Variant has missing inputs')
+            before = project.graph_snapshot()
+            project.commit(model)
+            project.record_edit(before)
+            return dict(run_id=project.run(ident, force=True), revision=project.revision)
+
     @app.post("/api/experiments/checkout")
     def checkout_run(data: dict):
         from .experiments import checkout

@@ -50,9 +50,42 @@ class GraphimoClient:
     def experiments(self):
         return self._request('experiments')
 
-    def checkout(self, run_id, revision):
+    def annotate(self, run_id, **fields):
+        record = self.experiment(run_id)
+        return self._request('experiments/annotate', dict(run_id=run_id, fields=fields,
+                             expected={k:record.get(k) for k in fields}))
+
+    def query(self, text='', *, group=None, status=None, source=False):
+        """Filter summaries locally and fetch full manifests only for matches."""
+        for row in self.experiments():
+            if group is not None and row['group'] != group or status and row['status'] != status:
+                continue
+            if text.casefold() in ' '.join(str(v or '') for v in row.values()).casefold():
+                yield self.experiment(row['id'], source=source)
+
+    def variants(self, ident, cases, *, group=None):
+        """Each case replaces the specified inputs. Callables receive the previous manifest.
+        The final variant remains on the canvas. Undo steps back through edits.
+        """
+        import uuid
+        group = group or uuid.uuid4().hex
+        previous = None
+        revision = self.state()['revision']
+        for case in cases:
+            inputs = case(previous) if callable(case) else case
+            reply = self._request('experiments/variant', dict(id=ident, inputs=inputs, revision=revision))
+            revision = reply['revision']
+            self.wait()
+            key = reply['run_id']
+            self.annotate(key, group=group)
+            previous = self.experiment(key)
+            yield previous
+            if previous['status'] != 'completed':
+                return
+
+    def checkout(self, run_id, revision, *, restore_results=False):
         """Branch from a recorded graph. Restore individual outputs separately."""
-        return self._request('experiments/checkout', dict(run_id=run_id, revision=revision))
+        return self._request('experiments/checkout', dict(run_id=run_id, revision=revision, restore_results=restore_results))
 
     def compare_runs(self, earlier, later):
         return self._request('experiments/compare', dict(earlier=earlier, later=later))
