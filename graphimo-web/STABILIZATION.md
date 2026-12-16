@@ -73,3 +73,9 @@ Référence Chromium 1280 × 720 — canvas, bibliothèque et logs avant modific
 - byhand.pytorch sur modèle passé en entrée, every pour les échantillons, checkpoint_every pour les .pt. Adam CPU interrompu à 2, reprise manuelle après réouverture, paramètres identiques au pas 3. Poids, optimiseur, RNG torch, sans scheduler ni chargeur de données. CUDA/ROCm non vérifiés. Deux scripts identiques exécutés avec et sans Graphimo (-IS), 3 tests Core sans addons.
 - 3 000 manifestes synthétiques, 120 000 étapes, chargement 203 ms, liste 99 ms, lecture des 3 000 séries 122 ms hors HTTP. Index en mémoire, historique non paginé.
 - Suite complète 471a111 avec DVC, 207 réussis en 374,04 s, aucun ignoré, avertissement de dépréciation Starlette TestClient.
+
+## Dépendances facultatives · 2026-12-16
+
+- Capture utilisateur : `load_lfw` échouait car le kernel partage l'interpréteur Graphimo et `scikit-learn` n'était pas installé. Le paquet n'était pas inclus dans les extras `science`/`full`. Ajouté à ces deux extras, sans l'ajouter aux dépendances Core.
+- Test ciblé : 2 réussis en 12,23 s avec scikit-learn 1.10.0. Le même programme PCA + régression logistique s'exécute dans Graphimo sans addons puis en Python isolé avec un importeur qui refuse `graphimo_web`. Données synthétiques ; le téléchargement LFW n'a pas été lancé.
+- Le serveur actif utilise cette `.venv`; le bloc doit être relancé pour reprendre après l'installation du paquet. Les autres dépendances externes des projets restent à installer dans l'environnement Python sélectionné.
