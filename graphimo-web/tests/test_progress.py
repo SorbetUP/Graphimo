@@ -92,6 +92,7 @@ def test_live_canvas_and_client(tmp_path):
             page.goto(url)
             expect(page.locator(".node")).to_have_count(1)
             run = client.run(NODE)["run_id"]
+            assert len(run) == 32
             expect(page.locator(".node[data-status=running]")).to_contain_text("loss", timeout=15000)
             page.locator('#logs-btn').click()
             expect(page.locator('#log-text')).to_contain_text('Step 2')
