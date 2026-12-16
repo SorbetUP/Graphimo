@@ -316,6 +316,10 @@ def create_app(project: Project, token=None):
         with project.lock:
             return {"src": project.log_images.get(key)}
 
+    @app.post("/api/progress")
+    def progress(data: dict):
+        return project.progress(data["id"], data["run_id"], data.get("offset"))
+
     @app.post("/api/history")
     def history(data: dict):
         return project.snapshot_history(data["id"], data.get("before"), data.get("run_id"))

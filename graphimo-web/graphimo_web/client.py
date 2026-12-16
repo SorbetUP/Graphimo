@@ -44,6 +44,24 @@ class GraphimoClient:
             if not before:
                 return
 
+    def steps(self, ident, run_id, *, follow=False, poll=.25):
+        """Yield compact step records in order. Follow stops on completion or interruption."""
+        offset = None
+        while True:
+            page = self._request('progress', dict(id=ident, run_id=run_id, offset=offset))
+            yield from page['items']
+            offset = page['offset']
+            if page['more']:
+                continue
+            if not follow or not page['running']:
+                return
+            time.sleep(max(.05, poll))
+
+    def values(self, ident, version):
+        """Read JSON displays from any step or successful result, without executing Python."""
+        return [o['application/json'] for o in self.snapshot(ident, version)['outputs']
+                if 'application/json' in o]
+
     def snapshot(self, ident, version):
         return self._request('snapshot', dict(id=ident, version=version))
 

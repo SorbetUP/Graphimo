@@ -94,6 +94,7 @@ class Project(EditHistory):
         self.cancelled=False
         self.queued=[]
         self.phase=''
+        self.active_run = None
         self.worker=None
         self.loaded_hash=None
         self.snapshot_limit=snapshot_limit
@@ -560,6 +561,23 @@ class Project(EditHistory):
             self.step_offset += len(line)
             self.steps.setdefault(ident, []).append(record)
 
+    def progress(self, ident, run_id, offset=None):
+        """Tail the existing append-only step list without sorting or copying its past."""
+        with self.lock:
+            rows = self.steps.get(ident, [])
+            if offset is None:
+                offset = len(rows)
+                while offset and rows[offset-1]['run_id'] == run_id:
+                    offset -= 1
+                if offset == len(rows) and run_id != self.active_run:
+                    offset = next((i for i, r in enumerate(rows) if r['run_id'] == run_id), offset)
+            if type(offset) is not int or not 0 <= offset <= len(rows):
+                raise GraphError('Invalid step cursor')
+            end = min(offset + 64, len(rows))
+            return dict(offset=end, more=end < len(rows), running=self.active_run == run_id,
+                        items=[{'id': r['id'], 'step': r['step'], 'metrics': r.get('metrics', {})}
+                               for r in rows[offset:end] if r['run_id'] == run_id])
+
     def snapshot_history(self, ident, before=None, run_id=None, limit=20):
         with self.lock:
             records = self.history.get(ident, [])
@@ -685,6 +703,7 @@ class Project(EditHistory):
             self.cancelled=False
             self.notice=''
             run_id=uuid.uuid4().hex[:8]
+            self.active_run = run_id
             label=self.model.instances[target].function if target else 'graph'
             self.log('system', f'Run started · {label}', run_id=run_id, kind='run_start')
             self.worker=threading.Thread(target=self._run, args=(target, force, parallel, run_id), daemon=True)
@@ -734,6 +753,7 @@ class Project(EditHistory):
                     self.invalidate(i for i in self.model.descendants(self.mutated)
                                     if self.state[i]['status'] == 'valid')
                 self.busy=False
+                self.active_run = None
                 self.queued=[]
                 self.phase=''
     def execute_nodes(self, ids, *, run_id=None):
@@ -889,7 +909,7 @@ class Project(EditHistory):
             records = self.history.get(i, [])
             rec = next((h for h in records if h.get('id') == version), None)
             if not rec:
-                rec = next((h for h in self.steps.get(i, []) if h['id'] == version), None)
+                rec = next((h for h in reversed(self.steps.get(i, [])) if h['id'] == version), None)
             if not rec or not rec.get('output_artifact'):
                 raise GraphError('Snapshot output unavailable')
             ref = self.store.get(rec['output_artifact'])

@@ -99,6 +99,9 @@ def test_live_canvas_and_client(tmp_path):
             page.locator('#logs-btn').click()
             steps = list(client.history(NODE, run))
             assert [r["step"] for r in steps] == [2, 1]
+            live = client.steps(NODE, run, follow=True)
+            assert sum(next(live)['metrics']['loss'] for _ in range(2)) == 1.5
+            assert client.values(NODE, steps[0]['id'])[0]['epoch'] == 2
             latest = client.snapshot(NODE, steps[0]["id"])["outputs"][0]["application/json"]
             assert latest["epoch"] == 2 and client.state()["busy"]
             expect(page.locator(".node .step-trend").first).to_be_visible()
@@ -110,6 +113,7 @@ def test_live_canvas_and_client(tmp_path):
             page.keyboard.press("Escape")
             client.interrupt()
             assert client.wait()["instances"][0]["runtime"]["status"] != "valid"
+            assert list(live) == []
             client.edit("binding", id=NODE, input="start", expression=str(latest["epoch"]))
             for _ in range(8):
                 client.run(NODE)
