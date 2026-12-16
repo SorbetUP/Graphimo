@@ -238,6 +238,13 @@ class Project(EditHistory):
         return {name: bundle['value'] for parent in self.model.deps()[ident]
                 for name, bundle in self.node_controls(parent).items()}
 
+    def sync_control(self, node_id, name, number):
+        for item in self.state[node_id].get('outputs', []) or []:
+            shown = item.get('application/vnd.graphimo.control+json')
+            if isinstance(shown, dict) and shown.get('name') == name:
+                shown['value'] = number
+                item['text/plain'] = f"{shown.get('label', name)} = {number}"
+
     def set_control(self, node_id, name, value):
         """Move a control: the value lives in the kernel, the block does not rerun."""
         with self.lock, self.writer:
@@ -255,11 +262,7 @@ class Project(EditHistory):
             if not math.isfinite(number):
                 raise GraphError('A slider value must be a finite number')
             number=min(float(bundle['max']), max(float(bundle['min']), number))
-            for item in self.state[node_id].get('outputs', []) or []:
-                shown=item.get('application/vnd.graphimo.control+json')
-                if isinstance(shown, dict) and shown.get('name') == str(name):
-                    shown['value']=number
-                    item['text/plain']=f"{shown.get('label', name)} = {number}"
+            self.sync_control(node_id, str(name), number)
             self.controls[str(name)]=number
             self.persist('controls.json', self.controls)
             self.invalidate(self.model.descendants({node_id}) - {node_id})
@@ -946,6 +949,8 @@ class Project(EditHistory):
                 parents_match = parents_match and self.input_controls(i) == rec.get('controls', {})
                 # Explicit restore selects historical output even if parent versions differ.
                 self.state[i]={'status': 'valid', 'ports': rec['ports'], 'outputs': outputs, 'version': version, 'restored': True, 'historical': not parents_match or rec['signature'] != self.signature(i)}
+                for name in self.node_controls(i).keys() & self.controls.keys():
+                    self.sync_control(i, name, self.controls[name])
         finally:
             with self.lock:
                 self.busy=False
