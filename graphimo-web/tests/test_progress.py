@@ -10,6 +10,7 @@ def train(start=0):
     import time
     from IPython.display import display
     from pathlib import Path
+    display({"image/png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}, raw=True)
     for step in (start + 1, start + 2):
         display({"application/json": {"epoch": step, "loss": 1 / step}}, raw=True,
                 metadata={"graphimo": {"step": step}}, display_id="epoch")
@@ -92,6 +93,10 @@ def test_live_canvas_and_client(tmp_path):
             expect(page.locator(".node")).to_have_count(1)
             run = client.run(NODE)["run_id"]
             expect(page.locator(".node[data-status=running]")).to_contain_text("loss", timeout=15000)
+            page.locator('#logs-btn').click()
+            expect(page.locator('#log-text')).to_contain_text('Step 2')
+            expect(page.locator('.log-image')).to_have_js_property('naturalWidth', 1)
+            page.locator('#logs-btn').click()
             steps = list(client.history(NODE, run))
             assert [r["step"] for r in steps] == [2, 1]
             latest = client.snapshot(NODE, steps[0]["id"])["outputs"][0]["application/json"]

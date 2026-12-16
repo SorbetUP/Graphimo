@@ -106,6 +106,7 @@ class Project(EditHistory):
         self.load_steps()
         self.layout=self.read_json('layout.json', {})
         self.controls=self.read_json('controls.json', {})
+        self.log_images = {}
         self.logs=self.read_json('agents.json', [])
         self.notice=''
         self.revision=0
@@ -611,6 +612,26 @@ class Project(EditHistory):
                 instances.append({**asdict(n), 'definition': asdict(d), 'runtime': s,
                                   'position': self.layout.get(i), 'history': page['items'], 'history_before': page['before']})
             return {'name': self.path.name, 'viewport_id': self.viewport_id, 'source': self.model.source, 'definitions': [asdict(d) for d in self.model.definitions.values()], 'instances': instances, 'edges': self.model.edges(), 'busy': self.busy, 'phase': self.phase, 'queued': list(self.queued), 'notice': self.notice, 'logs': self.logs[-300:], 'revision': self.revision, 'widgets': self.widgets.snapshot(), 'can_undo': bool(self.edit_undo), 'can_redo': bool(self.edit_redo)}
+    def log_display(self, ident, run_id, data, metadata):
+        # Keep image bytes out of the state polled by every canvas.
+        marker = metadata.get('graphimo')
+        if isinstance(marker, dict) and type(marker.get('step')) is int:
+            values = data.get('application/json')
+            metrics = {k: v for k, v in values.items() if type(v) in (float, int)} if isinstance(values, dict) else {}
+            self.log(ident, f"Step {marker['step']} · {json.dumps(metrics)}", run_id=run_id, kind='step')
+        for mime in ('image/png', 'image/jpeg', 'image/webp'):
+            encoded = data.get(mime)
+            if not isinstance(encoded, str):
+                continue
+            self.log(ident, mime, run_id=run_id, kind='image')
+            if len(encoded) <= 2 * 1024 * 1024:
+                key = uuid.uuid4().hex
+                self.log_images[key] = f'data:{mime};base64,{encoded}'
+                self.logs[-1]['image'] = key
+                while len(self.log_images) > 8:
+                    del self.log_images[next(iter(self.log_images))]
+            break
+
     def log(self, ident, text, *, run_id=None, kind='output', actor=None):
         with self.lock:
             self.logs.append({'node': ident, 'text': str(text)[-8000:], 'at': time.time(), 'run_id': run_id, 'kind': kind})
@@ -736,7 +757,7 @@ class Project(EditHistory):
                         if self.widgets.event(kind, c, i, e.get('buffers', ())):
                             return
                         if kind == 'stream':
-                            self.log(i, c.get('text', ''), run_id=run_id, kind='stdout')
+                            self.log(i, c.get('text', ''), run_id=run_id, kind='stderr' if c.get('name') == 'stderr' else 'stdout')
                         elif kind == 'error':
                             self.log(i, c.get('ename', '')+': '+c.get('evalue', ''), run_id=run_id, kind='stderr')
                         data=c.get('data', {})
@@ -761,6 +782,7 @@ class Project(EditHistory):
                         else:
                             ctx['buffer'].event(kind, c)
                             if kind in ('display_data', 'update_display_data'):
+                                self.log_display(i, run_id, data, c.get('metadata') or {})
                                 try:
                                     self.record_step(i, run_id, ctx, c)
                                 except Exception as exc:
