@@ -337,6 +337,10 @@ def create_app(project: Project, token=None):
             ident = data['id']
             if ident not in model.instances:
                 raise GraphError('Unknown node')
+            group = data['group']
+            if not isinstance(group, str) or not group.strip() or len(group) > 4096:
+                raise GraphError('Invalid variant group')
+            model.instances[ident].bindings = data['bindings'].copy()
             for port, value in data['inputs'].items():
                 json.dumps(value, allow_nan=False)
                 model.set_binding(ident, port, repr(value))
@@ -346,7 +350,7 @@ def create_app(project: Project, token=None):
             before = project.graph_snapshot()
             project.commit(model)
             project.record_edit(before)
-            return dict(run_id=project.run(ident, force=True), revision=project.revision)
+            return dict(run_id=project.run(ident, force=True, group=group), revision=project.revision)
 
     @app.post("/api/experiments/checkout")
     def checkout_run(data: dict):

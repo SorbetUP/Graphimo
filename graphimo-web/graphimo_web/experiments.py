@@ -17,7 +17,7 @@ def sources(project):
     return files
 
 
-def begin(project, run_id, target, force, parallel, cascade, files):
+def begin(project, run_id, target, force, parallel, cascade, files, *, group=None):
     def store(value, kind):
         return project.store.put_bytes(value, kind=kind).artifact_id
 
@@ -48,6 +48,8 @@ def begin(project, run_id, target, force, parallel, cascade, files):
                 canvas=canvas_id, parent=project.read_json('run-head.json', None),
                 controls=project.controls.copy(), target=target, force=force, parallel=parallel,
                 cascade=cascade, planned=list(project.queued), status='running')
+    if group:
+        data['group'] = group
     project.persist(f'runs/{run_id}.json', data)
     project.persist('run-head.json', run_id)
     return data
