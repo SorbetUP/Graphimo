@@ -137,6 +137,7 @@ def install(project, preset_id: str, *, minimum_y=100):
     project.check_idle()
     project.check_disk()
     before = project.graph_snapshot()
+    before['branch'] = project.branch_state({})
     model = project.parse(project.model.source)
     names = []
     for base in preset.functions:
@@ -174,6 +175,7 @@ def install(project, preset_id: str, *, minimum_y=100):
         x, y = preset.positions[index] if preset.positions else (index * 360, 0)
         project.layout[ident] = {"x": 120.0 + x, "y": top + y}
     project.persist("layout.json", project.layout)
+    before['preset_instances'] = ids
     project.record_edit(before)
     project.clear_kernel()
     project.invalidate(project.state)

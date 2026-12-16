@@ -160,6 +160,8 @@ class EditHistory:
             raise GraphError("Canvas changed outside Graphimo. Reload from disk first.")
         current=self.graph_snapshot()
         if 'branch' in source[-1]:
+            if 'preset_instances' in source[-1]:
+                current['preset_instances'] = source[-1]['preset_instances']
             target = source[-1]['branch']
             current['branch'] = self.branch_state(target['extra'])
             if 'expected' in target and target['expected'] != self.branch_digest(current['branch']):

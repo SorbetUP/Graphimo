@@ -297,6 +297,10 @@ def test_logit_lab_reruns_only_its_training_branch(project):
     assert project.state[unrelated]["status"] != "valid"
     assert project.edit("undo", {})["ok"]
     assert not set(result["ids"]).intersection(project.model.instances)
+    assert 'learning_rate' not in project.controls
+    assert project.edit("redo", {})["ok"]
+    assert project.controls['learning_rate'] == .015
+    assert set(result["ids"]).issubset(project.model.instances)
 
 
 def test_two_canvas_writers_and_model_save(project):
