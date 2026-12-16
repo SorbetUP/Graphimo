@@ -44,6 +44,20 @@ class GraphimoClient:
             if not before:
                 return
 
+    def experiment(self, run_id, *, source=False):
+        return self._request('experiment', dict(run_id=run_id, source=source))
+
+    def compare_runs(self, earlier, later):
+        a, b = [self.experiment(key, source=True) for key in (earlier, later)]
+        def changes(left, right):
+            return {k: [left.get(k), right.get(k)] for k in sorted(left.keys() | right.keys())
+                    if left.get(k) != right.get(k)}
+        left, right = a.get('results', {}), b.get('results', {})
+        return dict(status=[a['status'], b['status']], files=list(changes(a['files'], b['files'])),
+                    controls=changes(a['controls'], b['controls']),
+                    blocks={k: changes(left.get(k, {}), right.get(k, {}))
+                            for k in sorted(left.keys() | right.keys())})
+
     def steps(self, ident, run_id, *, follow=False, poll=.25):
         """Yield compact step records in order. Follow stops on completion or interruption."""
         offset = None

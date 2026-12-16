@@ -114,6 +114,7 @@ def test_live_canvas_and_client(tmp_path):
             client.interrupt()
             assert client.wait()["instances"][0]["runtime"]["status"] != "valid"
             assert list(live) == []
+            assert client.experiment(run)['status'] == 'interrupted'
             client.edit("binding", id=NODE, input="start", expression=str(latest["epoch"]))
             for _ in range(8):
                 client.run(NODE)
@@ -122,6 +123,11 @@ def test_live_canvas_and_client(tmp_path):
             assert len(rows) == 26 and rows[-1]["step"] == 1
             saved = [r for r in rows if r["restorable"]]
             assert client.compare(NODE, saved[-1]["id"], saved[0]["id"])["changed"] is False
+            last = saved[0]['run_id']
+            assert client.experiment(last, source=True)['files']['train.py'] == path.read_text()
+            change = client.compare_runs(run, last)
+            assert change['files'] == ['train.py'] and change['status'] == ['interrupted', 'completed']
+            assert change['blocks'][NODE]['status'] == ['error', 'valid']
             client.restore(NODE, saved[-1]["id"])
             assert client.state()["instances"][0]["runtime"]["restored"]
             page.reload()

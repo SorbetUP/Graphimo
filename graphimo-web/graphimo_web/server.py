@@ -316,6 +316,12 @@ def create_app(project: Project, token=None):
         with project.lock:
             return {"src": project.log_images.get(key)}
 
+    @app.post("/api/experiment")
+    def experiment(data: dict):
+        from .experiments import read
+        with project.lock:
+            return read(project, data["run_id"], data.get("source", False))
+
     @app.post("/api/progress")
     def progress(data: dict):
         return project.progress(data["id"], data["run_id"], data.get("offset"))
