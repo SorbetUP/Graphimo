@@ -95,6 +95,12 @@ def test_terminal_and_byhand_reference(tmp_path):
             frame = page.frame_locator('#addon-frame')
             layer = frame.locator('g.node[data-kind="DeltaLayer"]').first
             expect(layer).to_be_visible(timeout=45000)
+            toggle = frame.get_by_role('button', name='Toggle model code')
+            code = frame.locator('.split > .part').last
+            toggle.click()
+            expect(code).to_be_hidden()
+            toggle.click()
+            expect(code).to_be_visible()
             check_qwen_connections(frame)
             layer.hover()
             plus = layer.locator('[data-edge="DeltaLayer:Engram"]')
