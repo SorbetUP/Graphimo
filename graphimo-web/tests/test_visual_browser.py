@@ -51,6 +51,7 @@ def test_visual_browser(tmp_path):
     blocker = {**source, 'id': 'blocker-node', 'function': 'intermediate', 'variable': 'g_intermediate',
                'position': {'x': 520, 'y': 0, 'width': 260, 'height': 220},
                'runtime': {'status': 'idle', 'ports': [], 'outputs': []}}
+    blocker['history'] = [dict(source['history'][0], id='another-snapshot', run_id='other-run')]
     state['instances'].append(blocker)
     state['logs'] = [
         {'node': 'system', 'text': 'Run started · generate', 'run_id': 'run-1234', 'kind': 'run_start', 'at': 1796000000},
@@ -322,6 +323,12 @@ def test_visual_browser(tmp_path):
             assert snapshot_geometry['height'] < 500 and snapshot_geometry['body'] > 0, snapshot_geometry
             expect(page.locator('.artifact-snapshot')).to_contain_text('Run run-1234')
             page.locator('#result-close').click()
+            expect(page.locator('.artifact-entry')).to_have_count(2)
+            page.locator('#search').fill('RUN-12345678')
+            expect(page.locator('.artifact-entry')).to_have_count(1)
+            expect(page.locator('.artifact-snapshot')).to_contain_text('1.25s')
+            assert page.locator('.artifact-snapshot').evaluate('el => el.scrollWidth <= el.clientWidth')
+            page.locator('#search').fill('')
             page.locator('#collapse-library').click()
             assert page.locator('#zoom-label').inner_text() == zoom_before_drawer
             page.locator('#logs-btn').click()
