@@ -49,11 +49,14 @@ class ByHand:
         torch = sys.modules.get('torch')
         if torch is None:
             return None
+        def stamp(t):
+            grad = t.grad if t.is_leaf or t.retains_grad else None
+            return t._version, t.requires_grad, None if grad is None else (id(grad), grad._version)
         if isinstance(value, torch.Tensor):
-            return value._version
+            return stamp(value)
         if isinstance(value, torch.nn.Module):
             modes = tuple((name, id(m), m.training) for name, m in value.named_modules())
-            tensors = tuple((name, id(t), t._version)
+            tensors = tuple((name, id(t), stamp(t))
                             for entries in (value.named_parameters(), value.named_buffers())
                             for name, t in entries)
             return modes, tensors

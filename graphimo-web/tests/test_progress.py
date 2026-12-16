@@ -163,6 +163,10 @@ def test_addon_detects_in_place_parameter_update():
     before = _input_stamp(model)
     model(torch.ones(1, 2))
     assert _input_stamp(model) == before
+    model(torch.ones(1, 2)).sum().backward()
+    assert _input_stamp(model) != before
+    model.zero_grad(set_to_none=True)
+    assert _input_stamp(model) == before
     with torch.no_grad():
         model.weight.add_(1)
     assert _input_stamp(model) != before
@@ -188,4 +192,41 @@ def test_steps_append_without_rewriting_history(tmp_path):
         assert [r["step"] for r in other.steps[NODE]] == [0, 1, 2]
     finally:
         other.close()
+        p.close()
+
+
+def test_changed_import_invalidates_cached_parent(tmp_path):
+    path = tmp_path / "train.py"
+    module = tmp_path / "model.py"
+    module.write_text("def build(): return 10\n")
+    path.write_text("""# graphimo:node
+from model import build
+
+# graphimo:node
+def infer(value):
+    return value + 1
+
+if __name__ == "__main__":
+    # graphimo:run
+    # graphimo:instance 11111111
+    g_build_11111111 = build()
+    # graphimo:instance 22222222
+    g_infer_22222222 = infer(value=g_build_11111111)
+    pass
+    # graphimo:end
+""")
+    p = Project(path)
+    try:
+        p.run()
+        p.worker.join(30)
+        version = p.state[NODE]['version']
+        manager = p.kernel.manager
+        module.write_text("def build(): return 20\n")
+        p.run('22222222')
+        p.worker.join(30)
+        assert p.state['22222222']['ports'][0]['text'] == '21'
+        assert p.kernel.manager is manager
+        p.restore(NODE, version)
+        assert p.state[NODE]['historical']
+    finally:
         p.close()
