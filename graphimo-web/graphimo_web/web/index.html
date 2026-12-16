@@ -52,9 +52,13 @@
 <label>Appearance<select id="pref-theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
 <label>Grid and snapping<input type="checkbox" id="pref-grid"></label>
 <label>Minimap<input type="checkbox" id="pref-map"></label>
+</fieldset><fieldset><legend>Logs</legend>
 <label>Show images in logs<input type="checkbox" id="pref-images"></label>
 <label>Follow new logs<input type="checkbox" id="pref-follow"></label>
-</fieldset><fieldset><legend>Python runtime · IPykernel</legend><p>Reset releases all live objects. Disk checkpoints remain available.</p><label><input id="parallel" type="checkbox"> Allow parallel branches (experimental; only independent, thread-safe functions)</label><button id="reset">Reset kernel</button><button id="run-force">Run all from scratch</button></fieldset></div></dialog>
+</fieldset><fieldset><legend>Python runtime · IPykernel</legend><label>Parallel branches<input id="parallel" type="checkbox" aria-describedby="parallel-note"></label>
+<p id="parallel-note">Experimental. Use only with independent, thread-safe functions.</p>
+<div class="runtime-actions"><button id="reset">Reset kernel</button><button id="run-force">Run all from scratch</button></div>
+<p>Reset clears live objects and keeps disk checkpoints.</p></fieldset></div></dialog>
 <dialog id="result-dialog" class="result-dialog"><div class="dialog-head"><strong id="result-title">Notebook output</strong><button id="save-view" hidden>Save view</button><button id="result-close">×</button></div><div id="result-body"></div></dialog>
 <div class="panel hidden" id="context-menu" aria-label="Canvas actions">
     <small id="context-title"></small>
