@@ -422,3 +422,41 @@ def test_checkout_write_failure_rolls_back(tmp_path, monkeypatch):
         assert not (p.meta/'checkout.pending').exists()
     finally:
         p.close()
+
+
+def test_series_compatibility_and_annotation_conflict(tmp_path):
+    import pytest
+    from graphimo_web import experiments
+    from graphimo_web.source import GraphError
+    path = tmp_path/'chart.py'
+    path.write_text(SOURCE)
+    p = Project(path)
+    try:
+        keys = []
+        for i, unit in enumerate(('s', 'ms')):
+            run_id = f'{i:08x}'
+            record = experiments.begin(p, run_id, NODE, False, False, False, experiments.sources(p))
+            outputs = [
+                {'application/json': dict(x=[0,1], y=[1,2], x_unit=unit)},
+                {'application/vnd.plotly.v1+json': dict(data=[dict(name='speed', x=[1,2], y=[5,6])])},
+                {'application/json': dict(x=[1,1], y=[1,2])},
+                {'application/vnd.plotly.v1+json': dict(layout={'xaxis':{'type':'log'}},
+                    data=[dict(x=[1,2], y=[3,4])])}
+            ]
+            import json
+            ref = p.store.put_bytes(json.dumps(outputs).encode(), kind='run-output')
+            p.history.setdefault(NODE, []).append(dict(id=run_id, run_id=run_id,
+                output_artifact=ref.artifact_id, ports=[], seconds=1, at=1))
+            p.state[NODE].update(status='valid', version=run_id)
+            experiments.finish(p, record, 'completed')
+            curves = experiments.series(p, run_id)
+            assert len(curves) == 2
+            keys.append(set(curves))
+        shared, = keys[0] & keys[1]
+        assert 'speed' in shared
+        experiments.annotate(p, run_id, {'note':'first'}, {})
+        with pytest.raises(GraphError, match='changed'):
+            experiments.annotate(p, run_id, {'note':'late'}, {})
+        assert experiments.read(p, run_id)['note'] == 'first'
+    finally:
+        p.close()
