@@ -14,6 +14,7 @@ def train(start=0):
     for step in (start + 1, start + 2):
         display({"application/json": {"epoch": step, "loss": 1 / step}}, raw=True,
                 metadata={"graphimo": {"step": step}}, display_id="epoch")
+    display({"application/json":{"name":"curve","x":[0,1],"y":[step,step+1],"x_unit":"s"}}, raw=True)
     if not start:
         for _ in range(300):
             if Path("release").exists():
@@ -152,6 +153,10 @@ def test_live_canvas_and_client(tmp_path):
             page.get_by_text('Overlay up to three additional runs').click()
             page.get_by_label('Additional runs').select_option(saved[2]['run_id'])
             expect(page.locator('.run-comparison section span')).to_have_count(3)
+            xy = next(k for k in client.series(last) if ' · XY ' in k)
+            assert client.series(last)[xy] == [[0,4],[1,5]]
+            page.get_by_label('Metric by step').select_option(xy)
+            expect(page.locator('.run-comparison section')).to_contain_text('X 0–1')
             page.get_by_label('Name', exact=True).fill('Run Alpha')
             page.get_by_role('button', name='Save run details').click()
             expect(page.locator('.settings-body details button').filter(has_text='Run Alpha')).to_have_count(1)

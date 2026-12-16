@@ -353,6 +353,12 @@ def create_app(project: Project, token=None):
         from .experiments import checkout
         return checkout(project, data["run_id"], data["revision"], data.get("restore_results") is True)
 
+    @app.post("/api/experiments/series")
+    def run_series(data: dict):
+        from .experiments import series
+        with project.lock:
+            return series(project, data['run_id'])
+
     @app.post("/api/experiments/compare")
     def compare_runs(data: dict):
         from .experiments import compare
