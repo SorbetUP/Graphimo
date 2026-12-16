@@ -736,6 +736,14 @@ class Project(EditHistory):
             if target and target not in self.model.instances:
                 raise GraphError('Unknown node')
             files = self.check_modules()
+            try:
+                self.observers = self.read_json('observers.json', {})
+                if not isinstance(self.observers, dict):
+                    raise ValueError('Expected block names')
+                json.dumps(self.observers, allow_nan=False)
+            except (OSError, ValueError) as exc:
+                self.observers = {}
+                self.log('system', f'Observers unavailable: {exc}', kind='stderr')
             self.queued=self.plan(target, force, cascade)
             if control_changed and self.state[target]['status'] == 'valid':
                 self.queued.remove(target)
@@ -864,7 +872,10 @@ class Project(EditHistory):
                                 except Exception as exc:
                                     self.log(i, f'Step not saved: {exc}', run_id=run_id, kind='stderr')
                         self.state[i].update(ports=copy.deepcopy(ctx['ports']), outputs=copy.deepcopy(ctx['buffer'].items), inner=copy.deepcopy(ctx['inner']), group_inputs=copy.deepcopy(ctx['group_inputs']))
-                code=f'__g_run(__g_ns, __g_results, {n.variable!r}, {n.function!r}, {n.bindings!r}, {len(d.outputs)}, {str(filename)!r}, {self.snapshot_limit})'
+                observers = self.observers.get(i, self.observers.get(n.function, {}))
+                if not isinstance(observers, dict):
+                    observers = {}
+                code=f'__g_run(__g_ns, __g_results, {n.variable!r}, {n.function!r}, {n.bindings!r}, {len(d.outputs)}, {str(filename)!r}, {self.snapshot_limit}, {observers!r})'
                 jobs.append((i, code, event))
             outcomes=self.kernel.execute_batch(jobs)
             if not self.kernel.client:

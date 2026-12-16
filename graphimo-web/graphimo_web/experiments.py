@@ -49,6 +49,8 @@ def begin(project, run_id, target, force, parallel, cascade, files, *, group=Non
                 canvas=canvas_id, parent=project.read_json('run-head.json', None),
                 controls=project.controls.copy(), target=target, force=force, parallel=parallel,
                 cascade=cascade, planned=list(project.queued), status='running')
+    if getattr(project, "observers", None):
+        data["observers"] = project.observers
     if group:
         data['group'] = group
     project.persist(f'runs/{run_id}.json', data)

@@ -37,6 +37,11 @@ class ByHand:
                                   default_name='Sequential', options={'template':'sequential'})])
 
     @staticmethod
+    def observe_call(args, *, model='model', optimizer=None, **options):
+        from .diagnostics import observe
+        return observe(args[model], args[optimizer] if optimizer else None, **options)
+
+    @staticmethod
     def checkpoint_kind(value):
         import sys
         torch = sys.modules.get('torch')

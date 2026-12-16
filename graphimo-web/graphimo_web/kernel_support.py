@@ -16,6 +16,35 @@ class LimitedWriter:
 
 
 from functools import lru_cache
+from contextlib import contextmanager, ExitStack, suppress
+import sys
+
+
+@contextmanager
+def observe_call(options, args):
+    from .addons import provider
+    with ExitStack() as stack:
+        for name, config in options.items():
+            try:
+                addon = provider(name)
+                if addon is None:
+                    print(f'Observer {name} unavailable', file=sys.stderr)
+                    continue
+                observer = addon.observe_call(dict(args), **config)
+                observer.__enter__()
+                # A probe must never suppress a user exception or fail a completed call.
+                stack.push(lambda *exc, n=name, o=observer: _release(n, o, *exc))
+            except Exception as exc:
+                print(f'Observer {name}: {exc}', file=sys.stderr)
+        yield
+
+
+def _release(name, observer, *exc_info):
+    try:
+        observer.__exit__(*exc_info)
+    except Exception as exc:
+        print(f'Observer {name}: {exc}', file=sys.stderr)
+
 
 
 @lru_cache(maxsize=1)
@@ -26,18 +55,20 @@ def runtime_addons():
 
 def checkpoint_kind(value):
     for addon in runtime_addons():
-        hook = getattr(addon, 'checkpoint_kind', None)
-        if hook and (kind := hook(value)):
-            return kind
+        with suppress(Exception):
+            hook = getattr(addon, 'checkpoint_kind', None)
+            if hook and (kind := hook(value)):
+                return kind
     return 'python-checkpoint'
 
 
 def describe(value):
     info={'type': type(value).__name__}
     for addon in runtime_addons():
-        hook = getattr(addon, 'describe_output', None)
-        if hook and (preview := hook(value)):
-            return {**info, **preview}
+        with suppress(Exception):
+            hook = getattr(addon, 'describe_output', None)
+            if hook and (preview := hook(value)):
+                return {**info, **preview}
     if type(value) in (str, int, float, bool, type(None)):
         info['text']=str(value)[: 4000]
     else:
@@ -143,7 +174,7 @@ def _input_stamp(value, seen=None):
     return key
 
 
-def run_call(ns, results, ident, function, bindings, output_count, snapshot_path, limit):
+def run_call(ns, results, ident, function, bindings, output_count, snapshot_path, limit, observers=None):
     import ast
     names = {node.id for expr in bindings.values() for node in ast.walk(ast.parse(expr, mode="eval"))
              if isinstance(node, ast.Name) and node.id in results}
@@ -156,14 +187,14 @@ def run_call(ns, results, ident, function, bindings, output_count, snapshot_path
 
     before = {name: stamp(name) for name in names}
     try:
-        return _run_call(ns, results, ident, function, bindings, output_count, snapshot_path, limit)
+        return _run_call(ns, results, ident, function, bindings, output_count, snapshot_path, limit, observers)
     finally:
         changed = [name for name, old in before.items() if old is None or old != stamp(name)]
         if changed:
             display({"application/vnd.graphimo.mutated+json": changed}, raw=True)
 
 
-def _run_call(ns, results, ident, function, bindings, output_count, snapshot_path, limit):
+def _run_call(ns, results, ident, function, bindings, output_count, snapshot_path, limit, observers=None):
     import inspect
     from IPython import get_ipython
     # Keep previous successful result until a new result is fully validated.
@@ -203,7 +234,8 @@ def _run_call(ns, results, ident, function, bindings, output_count, snapshot_pat
             _purge_nested_results(ident)
             owner_token=_runtime_owner.set(ident)
         try:
-            value=fn(**args)
+            with observe_call(observers or {}, args):
+                value=fn(**args)
         except BaseException:
             if is_group:
                 _purge_nested_results(ident)
