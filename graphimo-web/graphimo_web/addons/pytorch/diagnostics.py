@@ -72,6 +72,7 @@ def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None):
         try:
             metrics = {}
             for name, row in rows.items():
+                row['kind'] = type(selected[name]).__name__
                 with suppress(Exception):
                     weight = selected[name].weight
                     row['weight'] = _sample(weight)
@@ -83,7 +84,7 @@ def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None):
                     metrics[f'{name}.host_ms'] = row['host_ms']
             with suppress(Exception):
                 metrics.update(_memory(next(model.parameters()).device))
-            emit(step, dict(metrics, layers=rows.copy()))
+            emit(step, dict(metrics, layers=rows.copy(), viewer='byhand.pytorch'))
         except Exception:
             pass  # Telemetry must not interrupt training.
         finally:

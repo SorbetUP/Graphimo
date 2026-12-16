@@ -185,6 +185,29 @@ def test_live_canvas_and_client(tmp_path):
             assert all(row['group'] == 'trial' for row in batch)
             client.annotate(batch[0]['id'], note='Baseline')
             assert [r['id'] for r in client.query('baseline', group='trial')] == [batch[0]['id']]
+            if any(a['id'] == 'byhand.pytorch' for a in client._request('addons')):
+                import importlib.util
+                if importlib.util.find_spec('torch'):
+                    client.edit('source', source=SOURCE[:SOURCE.index('    import time')] + """    import torch
+    from graphimo_web.addons.pytorch.diagnostics import observe
+    model = torch.nn.Linear(2, 1)
+    opt = torch.optim.SGD(model.parameters(), lr=.1)
+    with observe(model, opt, every=1):
+        model(torch.ones(8,2)).sum().backward()
+        opt.step()
+    return 1
+""" + SOURCE[SOURCE.index('if __name__'):])
+                    client.run(NODE)
+                    assert client.wait()['instances'][0]['runtime']['status'] == 'valid'
+                    page.reload()
+                    page.locator('#more-btn').click()
+                    page.locator('#artifacts-action').click()
+                    page.get_by_role('button', name='train · 20 snapshots').click()
+                    page.locator('.artifact-snapshot').filter(has_text='Step 1').first.click()
+                    frame = page.frame_locator('iframe[title="PyTorch snapshot"]')
+                    expect(frame.locator('summary')).to_contain_text('8 × 2 → 8 × 1')
+                    expect(frame.locator('g.node[data-kind="Linear"]')).to_be_visible()
+                    expect(frame.locator('details')).to_contain_text('gradient · sampled RMS')
             assert not errors
             browser.close()
     finally:
