@@ -158,9 +158,11 @@ def test_live_canvas_and_client(tmp_path):
             expect(page.get_by_label('Metric by step')).to_be_visible()
             page.get_by_label('Difference at shared steps').check()
             expect(page.locator('.run-comparison section')).to_contain_text('Later − earlier')
-            page.get_by_text('Overlay up to three additional runs').click()
+            page.get_by_text('Overlay additional runs').click()
             page.get_by_label('Additional runs').select_option(saved[2]['run_id'])
             expect(page.locator('.run-comparison section span')).to_have_count(3)
+            page.get_by_label('Additional runs').select_option([r['run_id'] for r in saved[2:7]])
+            expect(page.locator('.run-comparison section span')).to_have_count(7)
             xy = next(k for k in client.series(last) if ' · XY ' in k)
             assert client.series(last)[xy] == [[0,4],[1,5]]
             page.get_by_label('Metric by step').select_option(xy)
@@ -184,6 +186,20 @@ def test_live_canvas_and_client(tmp_path):
             page.locator('#ask-confirm').click()
             expect(page.locator('#result-dialog')).to_be_hidden()
             assert client.experiment(last)['id'] == last
+            page.reload()
+            page.locator('.node-header').first.click(button='right')
+            page.locator('#context-variants').click()
+            page.locator('#ask-input').fill('[{"start":3},{"start":"$previous.epoch"}]')
+            page.locator('#ask-confirm').click()
+            deadline = time.monotonic()+15
+            while time.monotonic()<deadline:
+                variants = list(client.query(group=client.experiments()[0]['group'])) if client.experiments()[0]['group'] else []
+                if len(variants)==2 and variants[0]['status']=='completed':
+                    break
+                time.sleep(.15)
+            assert client.state()['instances'][0]['runtime']['ports'][0]['text']=='7'
+            assert client.experiments()[0]['group'].startswith('Variants ')
+            client.edit('binding', id=NODE, input='start', expression='2')
             def advance(previous):
                 return {'start': list(client.steps(NODE, previous['id']))[-1]['step']}
             batch = list(client.variants(NODE, [{'start': 3}, advance, {}], group='trial'))
