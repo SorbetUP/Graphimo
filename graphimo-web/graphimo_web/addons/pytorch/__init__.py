@@ -42,6 +42,22 @@ class ByHand:
         if torch and isinstance(value, torch.nn.Module):
             return 'pytorch-checkpoint'
 
+    @staticmethod
+    def mutation_stamp(value):
+        """Read version counters without copying weights or synchronizing devices."""
+        import sys
+        torch = sys.modules.get('torch')
+        if torch is None:
+            return None
+        if isinstance(value, torch.Tensor):
+            return value._version
+        if isinstance(value, torch.nn.Module):
+            modes = tuple((name, id(m), m.training) for name, m in value.named_modules())
+            tensors = tuple((name, id(t), t._version)
+                            for entries in (value.named_parameters(), value.named_buffers())
+                            for name, t in entries)
+            return modes, tensors
+
     def describe_output(self, value):
         if not self.checkpoint_kind(value) or getattr(value, '__graphimo_architecture__', False) is not True:
             return None

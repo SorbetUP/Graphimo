@@ -118,18 +118,29 @@ def describe_port(value):
     return info
 
 
-def _input_stamp(value):
-    """Observe ordinary Python containers without calling user serialization hooks."""
+def _input_stamp(value, seen=None):
+    """Observe input aliases and changes without invoking user serialization."""
     kind = type(value)
-    if kind in (list, tuple, set, frozenset):
-        return hash((kind, tuple(map(_input_stamp, value))))
-    if kind is dict:
-        return hash(tuple((_input_stamp(k), _input_stamp(v)) for k, v in value.items()))
-    if kind is bytearray:
-        return hash(bytes(value))
     if kind in (int, float, str, bytes, complex, bool, type(None)):
-        return hash((kind, value))
-    return id(value)
+        # Equal hashes (notably -1 and -2) need not mean identical values.
+        return hash((id(value), value))
+    if seen is None:
+        seen = set()
+    key = id(value)
+    if key in seen:
+        return key
+    seen.add(key)
+    if kind in (list, tuple, set, frozenset):
+        return hash((key, tuple(_input_stamp(v, seen) for v in value)))
+    if kind is dict:
+        return hash((key, tuple((_input_stamp(k, seen), _input_stamp(v, seen)) for k, v in value.items())))
+    if kind is bytearray:
+        return hash((key, bytes(value)))
+    for addon in runtime_addons():
+        hook = getattr(addon, 'mutation_stamp', None)
+        if hook and (stamp := hook(value)) is not None:
+            return key, stamp
+    return key
 
 
 def run_call(ns, results, ident, function, bindings, output_count, snapshot_path, limit):
@@ -139,7 +150,8 @@ def run_call(ns, results, ident, function, bindings, output_count, snapshot_path
     def stamp(name):
         try:
             return _input_stamp(results[name])
-        except (RecursionError, RuntimeError):
+        except Exception:
+            # Unobservable inputs must not prevent execution or yield a cache hit.
             return None
 
     before = {name: stamp(name) for name in names}

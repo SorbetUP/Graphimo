@@ -127,3 +127,27 @@ def test_live_canvas_and_client(tmp_path):
         (tmp_path / "release").touch()
         proc.terminate()
         proc.wait(timeout=15)
+
+
+def test_mutation_stamps_for_shared_and_cyclic_values():
+    from graphimo_web.kernel_support import _input_stamp
+    shared = [-1]
+    value = [shared, shared]
+    before = _input_stamp(value)
+    shared[0] = -2
+    assert _input_stamp(value) != before
+    shared.append(value)
+    assert _input_stamp(value) == _input_stamp(value)
+
+
+def test_addon_detects_in_place_parameter_update():
+    import pytest
+    torch = pytest.importorskip("torch")
+    from graphimo_web.kernel_support import _input_stamp
+    model = torch.nn.Linear(2, 1)
+    before = _input_stamp(model)
+    model(torch.ones(1, 2))
+    assert _input_stamp(model) == before
+    with torch.no_grad():
+        model.weight.add_(1)
+    assert _input_stamp(model) != before
