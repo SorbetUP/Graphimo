@@ -362,20 +362,26 @@ def test_run_branch(tmp_path):
             p.worker.join(30)
             assert p.state[NODE]['status'] == 'valid'
             return experiments.read(p, key, True)
+        initial = {NODE:{'dvc':{'inputs':[]}}}
+        p.persist('observers.json', initial)
         a = execute()
         p.set_layout(NODE, 100, 200)
         b = execute()
         assert a['source'] == b['source'] and a['canvas'] != b['canvas']
         p.edit('source', {'source': path.read_text().replace('start=1', 'start=4')})
+        p.persist('observers.json', {})
         c = execute()
         assert c['parent'] == b['id']
         p.controls = {'x': 7}
         p.persist('controls.json', p.controls)
         result = experiments.checkout(p, a['id'], p.revision, True)
         assert result['restored'] == [NODE], result
+        assert p.read_json('observers.json',None) == initial
         p.edit('undo', {})
+        assert p.read_json('observers.json',None) == {}
         assert p.controls == {'x': 7} and p.read_json('run-head.json', None) == c['id']
         p.edit('redo', {})
+        assert p.read_json('observers.json',None) == initial
         assert p.controls == {} and p.read_json('run-head.json', None) == a['id']
         assert not p.layout and path.read_text() == a['files']['train.py']
         d = execute()

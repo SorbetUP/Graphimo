@@ -679,7 +679,7 @@ async function openExperiments() {
                 if (run.canvas) output.append(restoreLabel);
                 if (run.canvas) output.append(button('Branch from later graph', async () => {
                     const revision = state.revision;
-                    if (!await ask({title:'Restore graph and start a branch?', message:'Replace managed Python, addon state, layout and controls. Restoring values can execute saved Python. External data and the environment are excluded.', confirmLabel:'Restore graph'})) return;
+                    if (!await ask({title:'Restore graph and start a branch?', message:'Replace managed Python, addon state, layout, controls and recorded observers. Observers can write files on the next run. Restoring values can execute saved Python. External data and the environment are excluded.', confirmLabel:'Restore graph'})) return;
                     try {
                         const report = await request('experiments/checkout', {run_id:later, revision, restore_results:restore.checked});
                         if (restore.checked) toast(report.restored.length+' restored · '+Object.keys(report.skipped).length+' unavailable');
