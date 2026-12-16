@@ -49,8 +49,8 @@ def begin(project, run_id, target, force, parallel, cascade, files, *, group=Non
                 canvas=canvas_id, parent=project.read_json('run-head.json', None),
                 controls=project.controls.copy(), target=target, force=force, parallel=parallel,
                 cascade=cascade, planned=list(project.queued), status='running')
-    if getattr(project, "observers", None):
-        data["observers"] = project.observers
+    if getattr(project, 'observers', None) is not None:
+        data['observers'] = project.observers
     if group:
         data['group'] = group
     project.persist(f'runs/{run_id}.json', data)
@@ -177,6 +177,8 @@ def archive(project, run_id, *, workspace=False):
                 raise GraphError('Missing canvas snapshot')
             base = f'.graphimo/{project.path.stem}/'
             view = record['view']
+            if 'observers' in record:
+                out.writestr(base + 'observers.json', json.dumps(record['observers']))
             for name, value in [('layout', view['layout']), ('group_layout', view['groups']),
                                 ('meta_layout', view.get('meta_layout', {})), ('controls', record['controls'])]:
                 out.writestr(base + name + '.json', json.dumps(value))
@@ -204,6 +206,9 @@ def checkout(project, run_id, revision, restore_results=False):
         source = files.pop(run['entry'])
         managed = {name: files.pop(name) for name in view['managed']}
         extra = {}
+        if 'observers' in run:
+            settings = str((project.meta/'observers.json').relative_to(project.root))
+            extra[settings] = json.dumps(run['observers'], sort_keys=True, allow_nan=False)
         for name, key in view['addons'].items():
             if not re.fullmatch(r'[a-f0-9]{12}\.json', name):
                 raise GraphError('Invalid addon path')
