@@ -137,6 +137,15 @@ def test_live_canvas_and_client(tmp_path):
             page.get_by_role("button", name="train · 20 snapshots").click()
             page.get_by_role("button", name="Older snapshots").click()
             expect(page.locator(".artifact-snapshot")).to_have_count(26)
+            assert client.experiments()[0]['id'] == last
+            page.get_by_role('button', name='Compare runs').click()
+            page.get_by_label('Earlier', exact=True).select_option(run)
+            expect(page.locator('.run-comparison')).to_contain_text('train.py')
+            with page.expect_download() as save:
+                page.get_by_role('button', name='Download later Python').click()
+            from zipfile import ZipFile
+            with ZipFile(save.value.path()) as archive:
+                assert archive.read('train.py').decode() == path.read_text()
             assert not errors
             browser.close()
     finally:

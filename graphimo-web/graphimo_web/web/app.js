@@ -484,6 +484,62 @@ function renderOutputs(container, n, expanded = false) {
     if (n.runtime.reason)
         container.append(el('div', 'notice', n.runtime.reason));
 }
+async function openExperiments() {
+    try {
+        const runs = await request('experiments');
+        if (!runs.length) return toast('Run a block first to record an experiment.');
+        resultId = null;
+        const body = $('result-body');
+        $('result-title').textContent = 'Compare runs';
+        const form = el('div', 'settings-body');
+        const output = el('div', 'run-comparison');
+        const choices = ['Earlier', 'Later'].map((label, index) => {
+            const row = el('label', '', label);
+            const select = el('select');
+            select.setAttribute('aria-label', label);
+            for (const run of runs)
+                select.add(new Option(new Date(run.started * 1000).toLocaleString() + ' · ' + run.status + ' · ' + run.id.slice(0,8), run.id));
+            select.selectedIndex = Math.min(1-index, runs.length-1);
+            row.append(select);
+            form.append(row);
+            return select;
+        });
+        let generation = 0;
+        async function update() {
+            const ticket = ++generation;
+            const [earlier, later] = choices.map(field => field.value);
+            output.textContent = 'Loading…';
+            try {
+                const diff = await request('experiments/compare', {earlier, later});
+                if (ticket !== generation) return;
+                output.replaceChildren();
+                const line = (label, detail) => {
+                    const row = el('div');
+                    row.append(el('strong', '', label), el('span', '', detail));
+                    output.append(row);
+                };
+                line('Python', diff.files.join(', ') || 'Unchanged');
+                for (const [name, values] of Object.entries(diff.controls))
+                    line(name, values.map(v => v ?? 'default').join(' → '));
+                for (const [id, delta] of Object.entries(diff.blocks)) {
+                    const name = state.instances.find(n => n.id === id)?.function || id;
+                    const detail = Object.entries(delta).filter(([k]) => !['version','run_id'].includes(k))
+                        .map(([k, values]) => ['signature','parents','digest'].includes(k)
+                            ? ({signature:'Code changed', parents:'Inputs changed', digest:'Output changed'})[k]
+                            : k + ' ' + values.map(v => v ?? '—').join(' → '));
+                    line(name, detail.join(' · ') || 'Unchanged');
+                }
+                output.append(button('Download later Python', () =>
+                    download('experiments/' + later + '/python', 'graphimo-' + later + '.zip').catch(e => toast(e.message, true))));
+            } catch (e) { if (ticket === generation) output.textContent = e.message; }
+        }
+        for (const field of choices) field.onchange = update;
+        form.append(output);
+        body.replaceChildren(form);
+        $('result-dialog').showModal();
+        await update();
+    } catch (e) { toast(e.message, true); }
+}
 // Save references, never a copy of runtime values or widget state.
 function savedViews() {
     try {
@@ -1637,6 +1693,7 @@ function renderLibrary() {
 
         const refreshArtifacts = button(artifactLoading ? 'Loading…' : 'Refresh artifacts', () => loadArtifactPage(false), artifactLoading, 'artifact-refresh');
         list.append(refreshArtifacts);
+        if (!currentScope()) list.append(button('Compare runs', openExperiments));
         const matchingArtifacts = artifactItems.filter(item => `${item.artifact_id} ${item.kind}`.toLowerCase().includes(q));
         for (const artifact of matchingArtifacts) {
             const card = el('div', 'artifact-record');

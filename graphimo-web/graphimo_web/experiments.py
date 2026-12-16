@@ -52,3 +52,42 @@ def read(project, run_id, include_source=False):
     if include_source:
         data['files'] = json.loads(project.store.read_bytes(project.store.get(data['source'])))
     return data
+
+
+def recent(project):
+    paths = sorted((project.meta / 'runs').glob('*.json'), key=lambda p: p.stat().st_mtime_ns, reverse=True)
+    return [{k: data[k] for k in ('id', 'started', 'status')}
+            for path in paths[:50] if re.fullmatch('[a-f0-9]{8,32}', path.stem)
+            for data in [read(project, path.stem)]]
+
+
+def compare(project, earlier, later):
+    a, b = [read(project, key, True) for key in (earlier, later)]
+
+    def changes(left, right):
+        return {k: [left.get(k), right.get(k)] for k in sorted(left.keys() | right.keys())
+                if left.get(k) != right.get(k)}
+
+    left, right = a.get('results', {}), b.get('results', {})
+    return dict(status=[a['status'], b['status']], files=list(changes(a['files'], b['files'])),
+                controls=changes(a['controls'], b['controls']),
+                blocks={k: changes(left.get(k, {}), right.get(k, {}))
+                        for k in sorted(left.keys() | right.keys())})
+
+
+def archive(project, run_id):
+    """Export recorded Python only, without modifying or executing the open canvas."""
+    from io import BytesIO
+    from pathlib import Path
+    from zipfile import ZipFile, ZIP_DEFLATED
+    record = read(project, run_id, True)
+    buffer = BytesIO()
+    with ZipFile(buffer, 'w', ZIP_DEFLATED) as out:
+        for name, source in record['files'].items():
+            if Path(name).is_absolute() or '..' in Path(name).parts or '\\' in name or ':' in name:
+                raise GraphError('Invalid source path')
+            out.writestr(name, source)
+        if any('graphimo_web.controls' in text for text in record['files'].values()):
+            controls = Path(__file__).with_name('controls.py').read_text()
+            out.writestr('graphimo_web/controls.py', controls + f"\n_VALUES.update({record['controls']!r})\n")
+    return buffer.getvalue()
