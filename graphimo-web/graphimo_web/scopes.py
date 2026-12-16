@@ -304,8 +304,7 @@ class ScopeManager:
         atomic_text(path, source)
         try:
             self.p.commit(self.p.parse(self.p.path.read_text()), save=False)
-            self.p.clear_kernel()
-            self.p.invalidate(self.p.state)
+            self.p.refresh_modules()
         except Exception:
             atomic_text(path, previous)
             self.p.commit(self.p.parse(self.p.path.read_text()), save=False)

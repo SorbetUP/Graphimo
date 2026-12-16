@@ -147,6 +147,14 @@ class Project(EditHistory):
     def unsolicited(self, event):
         with self.lock:
             self.widgets.event(event['kind'], event['content'], buffers=event.get('buffers', ()))
+    def refresh_modules(self, paths=()):
+        """Evict edited modules and groups that captured them via from-imports."""
+        files = set(paths) | self.graph_snapshot()['files'].keys()
+        self.kernel.changed_modules.update('.'.join(Path(p).with_suffix('').parts) for p in files)
+        self.loaded_hash = None
+        self.widgets.clear()
+        self.invalidate(self.state)
+
     def clear_kernel(self):
         self.kernel.close()
         self.widgets.clear()
@@ -402,9 +410,7 @@ class Project(EditHistory):
                         self.restore_graph_snapshot(before)
                     raise
                 if definition and definition.imported:
-                    # The persistent kernel caches imported modules in sys.modules.
-                    # Re-execute in a fresh process so the edited local copy is used.
-                    self.clear_kernel()
+                    self.refresh_modules()
                 self.record_edit(before)
                 return {'name': name}
             if op == 'fork':
@@ -414,8 +420,7 @@ class Project(EditHistory):
                 except Exception:
                     (self.root/source_path).unlink(missing_ok=True)
                     raise
-                self.clear_kernel()
-                self.invalidate(self.state)
+                self.refresh_modules()
                 self.record_edit(before)
                 return {'id': data['id'], 'function': name, 'source_path': source_path}
             if op == 'add':

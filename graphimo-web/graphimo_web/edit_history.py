@@ -84,8 +84,7 @@ class EditHistory:
         if snapshot['source'] != self.model.source or files_changed:
             self.commit(self.parse(snapshot['source']))
             if files_changed:
-                # Imported Python modules stay in sys.modules until the kernel exits.
-                self.clear_kernel()
+                self.refresh_modules(current_files)
         if 'groups' in snapshot:
             self.persist('group_layout.json', snapshot['groups'])
         self.layout=copy.deepcopy(snapshot['layout'])
