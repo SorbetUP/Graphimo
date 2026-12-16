@@ -95,6 +95,7 @@ def test_live_canvas_and_client(tmp_path):
             expect(page.locator(".node[data-status=running]")).to_contain_text("loss", timeout=15000)
             page.locator('#logs-btn').click()
             expect(page.locator('#log-text')).to_contain_text('Step 2')
+            expect(page.locator('#kernel-usage')).to_contain_text('MiB RSS')
             expect(page.locator('.log-image')).to_have_js_property('naturalWidth', 1)
             page.locator('#logs-btn').click()
             steps = list(client.history(NODE, run))
