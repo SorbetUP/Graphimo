@@ -152,6 +152,13 @@ def test_execution_cache_mime_and_history(project):
     )
     preview=p.snapshot_preview('2a2b3c4d', old)
     assert preview['id'] == old and preview['ports']
+    assert preview['run_id'] == run_id
+    comparison = preview['comparison']
+    assert comparison['latest_run_id'] == downstream_run_id
+    assert comparison['same_source'] and comparison['same_inputs']
+    assert comparison['changed'] is False
+    latest = p.history['2a2b3c4d'][-1]
+    assert p.snapshot_preview('2a2b3c4d', latest['id'])['comparison'] is None
     assert isinstance(preview['outputs'], list)
     record = p.history['2a2b3c4d'][-1]
     assert p.store.describe(record['artifact'])['kind'] == 'python-checkpoint'

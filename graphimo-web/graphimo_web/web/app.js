@@ -473,6 +473,24 @@ function openResult(n) {
     renderResultDialog();
     $('result-dialog').showModal();
 }
+function snapshotComparison(snapshot) {
+    const diff = snapshot.comparison;
+    const label = snapshot.run_id ? 'Run ' + snapshot.run_id : 'Snapshot ' + snapshot.id.slice(0, 8);
+    const summary = el('div', 'snapshot-comparison');
+    const latest = diff?.latest_run_id || diff?.latest_id?.slice(0, 8);
+    summary.append(el('strong', '', latest ? label + ' → latest saved result ' + latest : label));
+    if (diff) {
+        const details = [
+            diff.same_source ? 'Same code and settings' : 'Code or settings changed',
+            diff.same_inputs ? 'Same upstream versions' : 'Upstream versions changed',
+            diff.changed ? 'Displayed results changed' : 'Same displayed results',
+        ];
+        if (Number.isFinite(diff.delta_seconds))
+            details.push((diff.delta_seconds > 0 ? '+' : '') + diff.delta_seconds.toFixed(2) + ' s');
+        summary.append(el('div', '', details.join(' · ')));
+    }
+    return summary;
+}
 async function openSnapshotPreview(n, snapshot) {
     try {
         const result = await request('snapshot', { id: n.id, version: snapshot.id });
@@ -483,7 +501,7 @@ async function openSnapshotPreview(n, snapshot) {
         const previewNode = { ...n, runtime: { ...n.runtime, ports: result.ports || [], outputs: result.outputs || [], reason: '' } };
         const output = el('div', 'node-result');
         renderOutputs(output, previewNode, true);
-        body.append(output);
+        body.append(snapshotComparison(result), output);
         const time = result.at ? new Date(result.at * 1000).toLocaleString() : 'unknown time';
         const duration = Number.isFinite(result.seconds) ? ` · ${result.seconds.toFixed(2)}s` : '';
         const count = (result.ports || []).length;
