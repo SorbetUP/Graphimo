@@ -476,7 +476,8 @@ function openResult(n) {
 async function openSnapshotPreview(n, snapshot) {
     try {
         const result = await request('snapshot', { id: n.id, version: snapshot.id });
-        resultId = n.id;
+        // Only live results follow canvas refreshes.
+        resultId = null;
         const body = $('result-body');
         body.replaceChildren();
         const previewNode = { ...n, runtime: { ...n.runtime, ports: result.ports || [], outputs: result.outputs || [], reason: '' } };
@@ -2013,6 +2014,10 @@ function renderLogRows(rows, empty) {
     for (const {item, actor, detail} of rows) {
         const row = el('span', 'log-row');
         row.dataset.kind = item.kind || '';
+        if (item.kind === 'run_end') {
+            row.dataset.outcome = item.text === 'Run completed' ? 'success'
+                : item.text === 'Run failed' ? 'failure' : 'other';
+        }
         const time = item.at ? new Date(item.at * 1000).toLocaleTimeString([], { hour12: false }) : '';
         row.append(el('time', '', time), el('strong', '', '[' + actor + ']'), ' ', el('span', 'log-detail', String(detail ?? '')));
         fragment.append(row);
@@ -2026,7 +2031,7 @@ function renderLogs() {
     const visibleLogs = logMode === 'runs' ? allLogs.filter(l => runKinds.has(l.kind)) : allLogs;
     if (logMode === 'events') {
         const eventLabels = {
-            run_start: 'Run started', run_end: 'Run completed', run_error: 'Run failed',
+            run_start: 'Run started', run_error: 'Run failed',
             node_start: 'Block started', node_end: 'Block completed', node_error: 'Block failed',
             stdout: 'stdout', stderr: 'stderr', 'application.action.completed': 'Action completed',
         };
@@ -2034,13 +2039,13 @@ function renderLogs() {
             const actorName = state.instances.find(n => n.id === item.node)?.function;
             const actor = actorName ? displayFunctionName(actorName) : item.node === 'system' ? 'Graphimo' : item.node || 'Runtime';
             const kind = String(item.kind || item.type || 'event');
-            const label = eventLabels[kind] || kind.replace(/[._-]+/g, ' ');
+            const label = kind === 'run_end' ? item.text || 'Run ended' : eventLabels[kind] || kind.replace(/[._-]+/g, ' ');
             let detail = item.action || item.text || item.message || item.error || '';
             if (typeof detail === 'string' && detail.toLowerCase().startsWith(label.toLowerCase()))
                 detail = detail.slice(label.length).replace(/^[\s·:—-]+/, '');
             if (kind === 'node_start' && String(detail).trim().toLowerCase() === 'started')
                 detail = '';
-            const run = item.run_id && ['run_start', 'run_end', 'run_error'].includes(kind) ? ` · ${String(item.run_id).slice(0, 8)}` : '';
+            const run = item.run_id && ['run_start', 'run_end', 'run_error', 'agent'].includes(kind) ? ` · ${String(item.run_id).slice(0, 8)}` : '';
             return { item, actor, detail: label + (detail ? ' · ' + detail : '') + run };
         });
         renderLogRows(rows, 'No events recorded yet.');
