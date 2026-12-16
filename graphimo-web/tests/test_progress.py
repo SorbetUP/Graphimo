@@ -154,6 +154,14 @@ def test_live_canvas_and_client(tmp_path):
             from zipfile import ZipFile
             with ZipFile(save.value.path()) as archive:
                 assert archive.read('train.py').decode() == path.read_text()
+            with page.expect_download() as canvas:
+                page.get_by_role('button', name='Download graph + addon state').click()
+            with ZipFile(canvas.value.path()) as archive:
+                assert '.graphimo/train/layout.json' in archive.namelist()
+            page.get_by_role('button', name='Branch from later graph').click()
+            page.locator('#ask-confirm').click()
+            expect(page.locator('#result-dialog')).to_be_hidden()
+            assert client.experiment(last)['id'] == last
             assert not errors
             browser.close()
     finally:
@@ -274,5 +282,27 @@ def test_run_branch(tmp_path):
         assert d['parent'] == a['id'] == b['parent']
         assert d['source'] == a['source'] and d['canvas'] == a['canvas']
         assert experiments.compare(p, c['id'], d['id'])['files'] == ['train.py']
+    finally:
+        p.kernel.close()
+
+
+def test_archived_addon_is_independent_of_current_state(tmp_path):
+    import io
+    import json
+    from zipfile import ZipFile
+    from graphimo_web import experiments
+    path = tmp_path / 'train.py'
+    path.write_text(SOURCE)
+    p = Project(path)
+    try:
+        p.persist('metablocks/aaaaaaaaaaaa.json', {'function':'build_model', 'state':1})
+        p.persist('metablocks/bbbbbbbbbbbb.json', {'function':'other'})
+        files = {'train.py':'from graphimo_models.build_model import build_model',
+                 'graphimo_models/build_model.py':'def build_model(): return 1'}
+        experiments.begin(p, '12345678', None, False, False, False, files)
+        p.persist('metablocks/aaaaaaaaaaaa.json', {'function':'build_model', 'state':2})
+        with ZipFile(io.BytesIO(experiments.archive(p, '12345678', workspace=True))) as z:
+            assert json.loads(z.read('.graphimo/train/metablocks/aaaaaaaaaaaa.json'))['state'] == 1
+            assert not any('bbbbbbbbbbbb' in name for name in z.namelist())
     finally:
         p.kernel.close()

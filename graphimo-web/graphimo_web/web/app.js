@@ -615,6 +615,8 @@ async function openExperiments() {
                         fit();
                     } catch (e) { toast(e.message, true); }
                 }, state.busy));
+                if (run.canvas) output.append(button('Download graph + addon state', () =>
+                    download('experiments/' + later + '/python?workspace=true', 'canvas-' + later + '.zip').catch(e => toast(e.message, true))));
                 output.append(button('Download later Python', () =>
                     download('experiments/' + later + '/python', 'graphimo-' + later + '.zip').catch(e => toast(e.message, true))));
             } catch (e) { if (ticket === generation) output.textContent = e.message; }

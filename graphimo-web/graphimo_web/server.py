@@ -332,9 +332,9 @@ def create_app(project: Project, token=None):
         return compare(project, data["earlier"], data["later"])
 
     @app.get("/api/experiments/{run_id}/python")
-    def run_python(run_id: str):
+    def run_python(run_id: str, workspace: bool = False):
         from .experiments import archive
-        return Response(archive(project, run_id), media_type="application/zip")
+        return Response(archive(project, run_id, workspace=workspace), media_type="application/zip")
 
     @app.post("/api/experiment")
     def experiment(data: dict):
