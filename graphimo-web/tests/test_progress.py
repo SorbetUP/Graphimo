@@ -241,3 +241,31 @@ if __name__ == "__main__":
         assert p.state[NODE]['historical']
     finally:
         p.close()
+
+
+def test_run_branch(tmp_path):
+    from graphimo_web import experiments
+    path = tmp_path / 'train.py'
+    path.write_text(SOURCE.replace('start=0', 'start=1'))
+    p = Project(path)
+    try:
+        def execute():
+            key = p.run(NODE)
+            p.worker.join(30)
+            assert p.state[NODE]['status'] == 'valid'
+            return experiments.read(p, key, True)
+        a = execute()
+        p.set_layout(NODE, 100, 200)
+        b = execute()
+        assert a['source'] == b['source'] and a['canvas'] != b['canvas']
+        p.edit('source', {'source': path.read_text().replace('start=1', 'start=4')})
+        c = execute()
+        assert c['parent'] == b['id']
+        experiments.checkout(p, a['id'], p.revision)
+        assert not p.layout and path.read_text() == a['files']['train.py']
+        d = execute()
+        assert d['parent'] == a['id'] == b['parent']
+        assert d['source'] == a['source'] and d['canvas'] == a['canvas']
+        assert experiments.compare(p, c['id'], d['id'])['files'] == ['train.py']
+    finally:
+        p.kernel.close()
