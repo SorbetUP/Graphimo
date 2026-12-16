@@ -286,10 +286,10 @@ def create_app(project: Project, token=None):
 
     @app.post("/api/run")
     def run(data: dict):
-        project.run(
+        run_id = project.run(
             data.get("id"), bool(data.get("force", False)), bool(data.get("parallel", False)), cascade=data.get("cascade", True)
         )
-        return {"ok": True}
+        return {"ok": True, "run_id": run_id}
 
     @app.post("/api/control")
     def control(data: dict):
@@ -384,7 +384,12 @@ def create_app(project: Project, token=None):
                 result = handlers[action](payload)
             else:
                 raise GraphError("Unknown canvas action")
-            project.log("system", f"{actor} · {action} · revision {project.revision}", kind="agent")
+            is_run = action == "run"
+            project.log(
+                (payload.get("id") or "system") if is_run else "system",
+                f"{actor} · {action} · revision {project.revision}",
+                kind="agent", actor=actor, run_id=result["run_id"] if is_run else None,
+            )
             return dict(result=result, revision=project.revision)
 
     return app

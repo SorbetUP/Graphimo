@@ -315,3 +315,20 @@ def test_two_canvas_writers_and_model_save(project):
         assert saved.json()['result']['source'] == source
         assert 'trainer' in project.logs[-1]['text']
         assert apply('builder', 'edit/delete', id=made['result']['instance']).status_code == 409
+
+
+def test_canvas_agent_run_receipt(project):
+    ident = project.edit('add', {'function': 'example'})['id']
+    with TestClient(create_app(project, token='test')) as client:
+        client.headers.update({'X-Graphimo-Token': 'test'})
+        view = client.get('/api/canvas').json()
+        response = client.post('/api/canvas', json=dict(
+            session=view['session'], revision=view['graph']['revision'],
+            actor='trainer', action='run', payload={'id': ident}))
+        project.worker.join(30)
+        run_id = response.json()['result']['run_id']
+        assert run_id == project.history[ident][-1]['run_id']
+        event = project.read_json('agents.json', [])[-1]
+        assert event['actor'] == 'trainer'
+        assert event['run_id'] == run_id
+        assert event['node'] == ident
