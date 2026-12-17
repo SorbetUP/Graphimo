@@ -16,7 +16,7 @@ def _run(root, *args):
     subprocess.run(['dvc', *args], cwd=root, check=True, capture_output=True)
 
 
-def track(path, *, step=None):
+def track(path, *, step=None, remote=None):
     """Update a local .dvc pointer, leaving the workspace data in place."""
     if step is not None and type(step) is not int:
         raise ValueError('Expected integer step')
@@ -25,14 +25,17 @@ def track(path, *, step=None):
     _run(path.parent, 'add', '--no-relink', '--', path.name)
     output, = yaml.safe_load(Path(str(path)+'.dvc').read_text())['outs']
     pointer = {'dvc': output['md5'], 'name': path.name, 'bytes': output.get('size')}
+    if remote:
+        _run(path.parent, 'push', '-r', remote, '--', path.name + '.dvc')
+        pointer['remote'] = remote
     if step is not None:
         from IPython.display import display
         display({'application/json': pointer}, raw=True, metadata={'graphimo':{'step':step}})
     return pointer
 
 
-def materialize(pointer, destination):
-    """Check out a cached version to a new path in the same DVC repository."""
+def materialize(pointer, destination, *, remote=None):
+    """Restore to a new path. Only contact a remote explicitly selected by the caller."""
     digest = pointer['dvc']
     if not re.fullmatch(r'[0-9a-f]{32}(?:\.dir)?', digest):
         raise ValueError('Invalid DVC pointer')
@@ -42,13 +45,15 @@ def materialize(pointer, destination):
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         stage = Path(tmp)/'value.dvc'
         stage.write_text(f'outs:\n- md5: {digest}\n  hash: md5\n  path: value\n')
+        if remote:
+            _run(tmp, 'fetch', '-r', remote, 'value.dvc')
         _run(tmp, 'checkout', 'value.dvc')
         (Path(tmp)/'value').rename(dest)
     return dest
 
 
 @contextmanager
-def observe_call(args, *, inputs=(), outputs=()):
+def observe_call(args, *, inputs=(), outputs=(), remote=None):
     """Track only explicitly configured workspace paths. Never replace a live file."""
     root = Path.cwd().resolve()
     def capture(paths, phase):
@@ -60,7 +65,7 @@ def observe_call(args, *, inputs=(), outputs=()):
                 relative = path.relative_to(root)
                 if not relative.parts or any(part.startswith('.') for part in relative.parts):
                     raise ValueError('Expected a project data path')
-                pointer = track(path)
+                pointer = track(path, remote=remote)
                 pointer.update(path=relative.as_posix(), phase=phase)
                 display({'application/json':pointer}, raw=True,
                         metadata={'graphimo':{'step':index if phase=='output' else -index-1}})
@@ -73,7 +78,7 @@ def observe_call(args, *, inputs=(), outputs=()):
     capture(outputs, 'output')
 
 
-def cache_key(root, *, inputs=(), outputs=()):
+def cache_key(root, *, inputs=(), outputs=(), remote=None):
     """Cheap local file identity. A directory cannot be verified from its own mtime."""
     stamps = {}
     for name in inputs:
