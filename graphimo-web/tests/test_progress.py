@@ -103,6 +103,8 @@ def test_live_canvas_and_client(tmp_path):
             page.locator('#logs-btn').click()
             expect(page.locator('#log-text')).to_contain_text('Step 2')
             expect(page.locator('#kernel-usage')).to_contain_text('MiB RSS')
+            if 'threads' in (client.state().get('resources') or {}):
+                expect(page.locator('#kernel-usage')).to_contain_text('threads')
             expect(page.locator('.log-image')).to_have_js_property('naturalWidth', 1)
             page.locator('#logs-btn').click()
             steps = list(client.history(NODE, run))
@@ -545,7 +547,7 @@ def test_partial_manifest_does_not_hide_step_history(tmp_path):
     try:
         run = 'abcdef01'
         rec = experiments.begin(p,run,NODE,False,False,False,experiments.sources(p))
-        rec['resources'] = [dict(elapsed=1, cpu_seconds=1, rss=100, cpu_pct=120, ram_available=400)]
+        rec['resources'] = [dict(elapsed=1, cpu_seconds=1, rss=100, cpu_pct=120, ram_available=400, threads=6)]
         experiments.finish(p,rec,'interrupted')
         (p.meta/'runs'/'99999999.json').write_text('{"id":')
         p.persist('steps.json', {NODE:[dict(step=1,run_id=run,metrics={'loss':3})]})
@@ -555,6 +557,7 @@ def test_partial_manifest_does_not_hide_step_history(tmp_path):
         assert [x['id'] for x in experiments.recent(p)] == [run]
         curves = experiments.series(p,run)
         assert curves[NODE+' · loss'] == [(1,3),(2,2)]
+        assert curves['Kernel · Threads'] == [(1,6)]
         assert curves['Kernel · CPU (%)'] == [(1,120)]
     finally:
         p.close()
@@ -578,3 +581,16 @@ def test_variant_interrupt_stops_sequence(tmp_path):
         assert 'start=8' not in path.read_text()
     finally:
         p.close()
+
+
+def test_monitor_without_process_metrics(tmp_path, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from graphimo_web.kernel import Kernel
+    kernel = Kernel(tmp_path)
+    kernel.manager = SimpleNamespace(provisioner=SimpleNamespace(pid=1))
+    monkeypatch.setitem(sys.modules, 'psutil', None)
+    kernel.start_sampling()
+    kernel.sample()
+    assert kernel.live_resources() is None
+    assert kernel.finish_sampling() == []

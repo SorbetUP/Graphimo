@@ -93,6 +93,10 @@ class Kernel:
         rows, self.samples = self.samples, None
         return rows
 
+    def live_resources(self):
+        samples = self.samples
+        return samples[-1].copy() if samples else self.resources()
+
     def resources(self):
         """Inspect the kernel process without sending work to a busy interpreter."""
         pid = getattr(getattr(self.manager, 'provisioner', None), 'pid', None)
@@ -106,7 +110,12 @@ class Kernel:
             process = psutil.Process(pid)
             with process.oneshot():
                 times = process.cpu_times()
-                return dict(rss=process.memory_info().rss, cpu_seconds=round(times.user + times.system, 2))
+                values = dict(rss=process.memory_info().rss, cpu_seconds=round(times.user + times.system, 2))
+                try:
+                    values['threads'] = process.num_threads()
+                except Exception:
+                    pass
+                return values
         except Exception:
             return None
 
