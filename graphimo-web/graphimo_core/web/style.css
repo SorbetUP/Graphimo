@@ -337,7 +337,7 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
    preview stretches to the bottom, keeps a wider 16 px lane. */
 .node { padding-bottom: 8px; }
 .node.resized { display: flex; flex-direction: column; padding-bottom: 16px; }
-.node.selected { border-color: var(--primary); outline: 1px solid var(--primary); }
+
 .node.resizing { border-color: var(--primary); outline: 1px solid var(--primary); }
 .selection-marquee { position: fixed; z-index: 20; pointer-events: none; border: 1px solid var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); border-radius: 3px; }
 /* The state is read on the block itself: no badge, no dot, no label. */
@@ -600,7 +600,7 @@ button.node-iteration.on { text-decoration: underline; color: var(--primary); }
 .node { border-radius: 14px; box-shadow: 0 3px 10px #0001, inset 3px 0 var(--role-color); }
 .node-header { background: color-mix(in srgb,var(--role-color) 6%,transparent); border-radius: 13px 13px 0 0; box-shadow: inset 0 -1px color-mix(in srgb,var(--line) 75%,transparent); }
 .node-header strong { font-size: 14px; letter-spacing: -.25px; }
-.node.selected { outline: 2px solid var(--primary); outline-offset: 3px; }
+.node.selected { outline: 2px solid var(--primary); outline-offset: -1px; }
 .node.selected .node-header { background: color-mix(in srgb,var(--primary) 13%,transparent); }
 .node-quick button:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary); }
 #minimap[hidden] { display: none; }

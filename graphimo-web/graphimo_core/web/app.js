@@ -330,41 +330,56 @@ function layoutDefaults(instances, inputs) {
         }
     }
 }
-function connectTo(n, port) {
-    if (!pending) {
-        const unlink = $(`in-${n.id}-${port}`).parentElement.querySelector('.unlink');
-        if (unlink) {
-            unlink.focus({ preventScroll: true });
-            return;
-        }
-        select(n.id);
-        toast('Select an output port first.');
-        return;
-    }
-    const p = pending;
-    pending = null;
-    safeAction('edit/connect', { source: p.id, target: n.id, input: port, output: p.index });
+function joinPorts(a, b) {
+    const [out, input] = a.kind === 'out' ? [a, b] : [b, a];
+    pending = wirePoint = null;
     renderNodes();
+    if (out.kind !== input.kind)
+        safeAction('edit/connect', {source:out.id, output:out.index, target:input.id, input:input.name});
 }
+
 function makeHandle(n, kind, name, index) {
     const h = el('button', `handle ${kind}`);
     h.id = kind === 'in' ? `in-${n.id}-${name}` : `out-${n.id}-${index}`;
     h.setAttribute('aria-label', kind === 'in' ? `Connect input ${name}` : `Connect output ${index + 1}`);
     h.title = h.getAttribute('aria-label');
     if (kind === 'in' && n.bindings[name] != null && n.bindings[name] !== '') h.classList.add('bound');
-    h.addEventListener('pointerdown', e => e.stopPropagation());
-    h.addEventListener('click', e => {
+    const port = {id:n.id, kind, name, index, handle:h.id};
+    h.port = port;
+    h.onpointerdown = e => {
         e.stopPropagation();
-        if (kind === 'out') {
-            pending = pending?.id === n.id && pending?.index === index ? null : { id: n.id, index };
-            renderNodes();
-            toast(pending ? 'Select an input port to connect.' : 'Connection cancelled.');
+        if (e.button !== 0 || state.busy) return;
+        h.setPointerCapture(e.pointerId);
+        let moved = false;
+        h.onpointermove = move => {
+            if (Math.hypot(move.clientX-e.clientX, move.clientY-e.clientY) < 4) return;
+            moved = true;
+            pending = port;
+            h.classList.add('pending');
+        };
+        h.onlostpointercapture = end => {
+            h.onpointermove = h.onlostpointercapture = null;
+            if (!moved) return;
+            h.onclick = click => { click.stopPropagation(); click.preventDefault(); };
+            setTimeout(() => { h.onclick = choose; }, 0);
+            const target = document.elementFromPoint(end.clientX, end.clientY)?.closest('.handle');
+            h.classList.remove('pending');
+            joinPorts(port, end.buttons === 0 && target?.port || port);
+        };
+    };
+    function choose(e) {
+        e.stopPropagation();
+        if (pending && pending.kind !== kind) return joinPorts(pending, port);
+        if (!pending && kind === 'in') {
+            const unlink = h.parentElement.querySelector('.unlink');
+            if (unlink) return unlink.focus({preventScroll:true});
         }
-        else
-            connectTo(n, name);
-    });
-    if (kind === 'out' && pending?.id === n.id && pending.index === index)
-        h.classList.add('pending');
+        pending = pending?.handle === h.id ? null : port;
+        wirePoint = null;
+        renderNodes();
+    }
+    h.onclick = choose;
+    if (pending?.handle === h.id) h.classList.add('pending');
     return h;
 }
 function addWireControl(group, curve, input, unlink) {
@@ -430,11 +445,12 @@ function drawEdges() {
         if (unlink && !pending && !state.busy) addWireControl(group, curve, b, unlink);
     }
     if (pending && wirePoint) {
-        const from = $(`out-${pending.id}-${pending.index}`);
+        const from = $(pending.handle);
         if (!from) return;
         const rect = from.getBoundingClientRect();
-        const a = local(rect.x + rect.width / 2, rect.y + rect.height / 2);
-        const b = local(wirePoint.x, wirePoint.y);
+        let a = local(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        let b = local(wirePoint.x, wirePoint.y);
+        if (pending.kind === 'in') [a,b] = [b,a];
         const bend = Math.max(52, Math.abs(b.x - a.x) * .42);
         const path = document.createElementNS(svg.namespaceURI, 'path');
         path.setAttribute('d', `M ${a.x} ${a.y} C ${a.x+bend} ${a.y}, ${b.x-bend} ${b.y}, ${b.x} ${b.y}`);
@@ -1586,7 +1602,7 @@ function renderNodes() {
         card.append(body);
         if (n.id === 'group_outputs') {
             card.append(button('+ Group output', () => {
-                if (!pending) return addGroupOutput();
+                if (pending?.kind !== 'out') return addGroupOutput();
                 const port = pending;
                 pending = wirePoint = null;
                 safeAction('edit/connect', {source:port.id, output:port.index, target:n.id, append_output:true, input:'new_output'});
