@@ -88,9 +88,18 @@ def test_navigate_and_present(tmp_path):
             page.locator('#more-btn').click()
             page.get_by_role('button', name='Canvases').click()
             page.get_by_role('button', name='New canvas').click()
+            lib = tmp_path / 'Lab/.components'
+            lib.mkdir(parents=True)
+            (lib / 'normalize.py').write_text('def normalize():\n    return 17\n')
             page.locator('#ask-input').fill('Lab/Automation')
             with page.expect_navigation():
                 page.locator('#ask-confirm').click()
+            page.locator('#add-tool').click()
+            page.locator('#search').fill('normalize')
+            expect(page.locator('.palette-card').filter(has_text='Independent copy')).to_be_visible()
+            page.locator('.palette-card').filter(has_text='Shared import').click()
+            expect(page.locator('.node')).to_have_count(1)
+            assert 'from shared_normalize import normalize' in (tmp_path / 'Lab/Automation/main.py').read_text()
             page.locator('#more-btn').click()
             page.get_by_role('button', name='Canvases').click()
             expect(page.locator('#result-title')).to_have_text('Lab/Automation')

@@ -285,9 +285,33 @@ def create_app(project: Project, token=None, *, collection=None):
         library = library_folder(data)
         if name not in extensions.components.functions(library):
             raise GraphError("Unknown library block")
-        source = (library / (name + ".py")).read_text(encoding="utf-8")
+        file = library / (name + ".py")
         with project.lock, project.writer:
-            return dict(id=scopes.add_definition(name, source, x=data.get("x", 80), y=data.get("y", 80)))
+            source = file.read_text(encoding="utf-8")
+            created = None
+            if data.get("linked"):
+                import os
+                from .groups import shared_module
+                if collection is None or library.parent not in project.root.parents or library.name != ".components":
+                    raise GraphError("Only ancestor project libraries can be linked")
+                link = project.root / ("shared_" + name + ".py")
+                if not link.is_symlink():
+                    try:
+                        link.symlink_to(os.path.relpath(file, project.root))
+                        created = link
+                    except OSError as exc:
+                        raise GraphError("Cannot create shared module. Use an independent copy instead.") from exc
+                if not shared_module(project.root, link) or link.resolve() != file:
+                    if created:
+                        created.unlink()
+                    raise GraphError("Conflicting shared module")
+                source = f"from {link.stem} import {name}"
+            try:
+                return dict(id=scopes.add_definition(name, source, x=data.get("x", 80), y=data.get("y", 80)))
+            except Exception:
+                if created and created.is_symlink() and created.resolve() == file:
+                    created.unlink()
+                raise
 
     @app.get("/api/presets")
     def presets_catalog():

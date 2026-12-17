@@ -164,6 +164,10 @@ class Canvases:
             if op == 'move':
                 if self.active and self.active.root == src:
                     raise GraphError('Open another canvas before moving this one')
+                from .groups import shared_module
+                for link in src.glob("shared_*.py"):
+                    if shared_module(src, link) and (dest / os.readlink(link)).resolve() != link.resolve():
+                        raise GraphError("Moving would break a shared import. Duplicate for an independent copy.")
                 src.rename(dest)
                 return dest
             with tempfile.TemporaryDirectory(dir=dest.parent, prefix='.new-') as tmp:
@@ -173,7 +177,9 @@ class Canvases:
                         def ignore(directory, names):
                             excluded = shutil.ignore_patterns('__pycache__', 'pycache-runtime',
                                                               '.venv', '.git', 'write.lock')(directory, names)
-                            if any((Path(directory)/n).is_symlink() for n in names if n not in excluded):
+                            from .groups import shared_module
+                            if any((Path(directory)/n).is_symlink() and not shared_module(src, Path(directory)/n)
+                                   for n in names if n not in excluded):
                                 raise GraphError('Cannot duplicate symbolic links')
                             return excluded
                         shutil.copytree(src, stage, copy_function=self.copy,
@@ -189,6 +195,9 @@ class Canvases:
     def copy(source, destination):
         p = Path(source)
         if p.is_symlink():
+            from .groups import shared_module
+            if shared_module(p.parent, p):
+                return shutil.copy2(p.resolve(), destination)
             raise GraphError('Cannot duplicate linked files')
         if len(p.parts) >= 6 and p.parts[-6] == '.graphimo' and p.parts[-4:-2] == ('artifacts', 'objects'):
             try:

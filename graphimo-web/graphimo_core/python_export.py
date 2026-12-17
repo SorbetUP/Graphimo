@@ -16,11 +16,12 @@ def python_project_archive(project) -> bytes:
     """Return a bounded ZIP containing the workspace's portable source files."""
     root = Path(project.root).resolve()
     from .experiments import frozen_files
+    from .groups import shared_module
     frozen = set(frozen_files(root, project.path.read_text()))
     files = []
     total_bytes = 0
     for path in root.rglob("*"):
-        if not path.is_file() or path.is_symlink():
+        if not path.is_file() or (path.is_symlink() and not shared_module(root, path)):
             continue
         relative = path.relative_to(root)
         if any(part in _EXCLUDED or part.startswith(".") for part in relative.parts):

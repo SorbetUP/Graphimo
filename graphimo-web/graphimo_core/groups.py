@@ -68,6 +68,21 @@ def group_function(source, name=None):
             return node
     return None
 
+def shared_module(root, path):
+    """Only direct links to the same component in an ancestor library."""
+    if path.parent != root or not path.name.startswith('shared_') or not path.is_symlink():
+        return False
+    name = path.name.removeprefix('shared_')
+    if not name.endswith('.py') or not name[:-3].isidentifier():
+        return False
+    import os
+    target = path.resolve()
+    return (os.readlink(path) == os.path.relpath(target, root)
+            and target.name == name and target.parent.name == '.components'
+            and target.parent.parent in root.parents and target.is_file()
+            and (root / '.canvas-id').is_file())
+
+
 def local_imports(source, root):
     """Only explicitly marked local imports become node definitions."""
     imports={}
@@ -75,7 +90,9 @@ def local_imports(source, root):
     for item in ast.parse(source).body:
         if not (isinstance(item, ast.ImportFrom) and item.level == 0 and item.module and item.lineno > 1 and NODE_MARK.match(lines[item.lineno-2])):
             continue
-        file=root.joinpath(*item.module.split('.')).with_suffix('.py').resolve()
+        file=root.joinpath(*item.module.split('.')).with_suffix('.py')
+        if not shared_module(root, file):
+            file = file.resolve()
         if not file.is_relative_to(root.resolve()) or not file.is_file():
             raise GraphError('Marked imports must refer to local Python modules.')
         s=file.read_text()
