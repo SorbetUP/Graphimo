@@ -2,7 +2,7 @@
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 [project]
-name = "graphimo-web"
+name = "graphimo-core"
 version = "1.0.0rc5"
 requires-python = ">=3.10"
 dependencies = ["filelock>=3.12", "ipykernel>=7,<8", "jupyter-client>=8.6,<9", "cloudpickle>=3,<4", "fastapi>=0.110,<1", "uvicorn>=0.27,<1", "websockets>=13,<16"]
@@ -12,6 +12,7 @@ science = ["numpy", "pandas", "matplotlib", "pillow", "plotly", "scikit-learn", 
 full = ["numpy", "pandas", "matplotlib", "pillow", "plotly", "scikit-learn", "ipywidgets>=8,<9", "anywidget>=0.9,<1", "markdown-it-py", "vl-convert-python", "torch>=2.4"]
 test = ["pytest", "httpx", "playwright"]
 [project.scripts]
+graphimo-canvas = "graphimo_web.server:main"
 graphimo-web = "graphimo_web.server:main"
 [tool.setuptools.package-data]
 graphimo_web = ["web/*", "web/xterm/*", "addons/*/web/*", "addons/*/web/assets/*", "addons/*/web/data/*", "web/fonts/*.woff2", "web/fonts/LICENSE.txt", "addons/*/manifest.json", "addons/*/*.txt"]

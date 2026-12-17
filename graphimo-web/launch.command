@@ -15,19 +15,28 @@ fi
 if [ ! -x .venv/bin/python ]; then
   "$PYTHON_BIN" -m venv .venv
 fi
-PROFILE=full
+PROFILE=${GRAPHIMO_PROFILE:-core}
 if [ "${GRAPHIMO_LIGHT:-0}" = "1" ]; then PROFILE=science; fi
 MARKER=".venv/.graphimo-v1-rc5-${PROFILE}-installed"
 if [ ! -f "$MARKER" ]; then
-  echo 'Installing Graphimo and scientific dependencies into the local virtual environment…'
-  .venv/bin/python -m pip install -e ".[${PROFILE}]"
+  echo 'Installing Graphimo into the local virtual environment…'
+  if [ "$PROFILE" = core ]; then
+    .venv/bin/python -m pip install -e .
+  else
+    .venv/bin/python -m pip install -e ".[${PROFILE}]"
+  fi
   touch "$MARKER"
 fi
 if [ "$#" -eq 0 ]; then
   mkdir -p workspace
+  if [ "$PROFILE" = core ]; then
+    if [ ! -f workspace/main.py ]; then .venv/bin/python -m graphimo_web.new workspace/main.py; fi
+    set -- "$ROOT/workspace/main.py"
+  else
   if [ ! -f workspace/showcase.py ]; then
     .venv/bin/python -m graphimo_web.showcase workspace
   fi
   set -- "$ROOT/workspace/showcase.py"
+  fi
 fi
 exec .venv/bin/python -m graphimo_web "$@"
