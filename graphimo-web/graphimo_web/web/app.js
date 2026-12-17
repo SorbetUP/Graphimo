@@ -500,7 +500,23 @@ async function compareSeries(host, earlier, later, extra) {
     const select = el('select');
     select.setAttribute('aria-label', 'Metric by step');
     for (const [key, pair] of [...series].sort(([a],[b]) => Number(a.startsWith('Kernel · '))-Number(b.startsWith('Kernel · ')))) if (pair.get(0)?.size && [...pair].some(([i,m]) => i && m.size)) select.add(new Option(key,key));
-    if (!select.length) return;
+    const history = button('Download experiments JSON', async () => {
+        history.disabled = true;
+        try {
+            const runs = [], sources = Object.create(null);
+            for (const [index, run_id] of keys.entries()) {
+                const {files, view, ...run} = await request('experiment', {run_id, source:true});
+                sources[run.source] = files;
+                run.series = Object.fromEntries([...series].filter(([, pair]) => pair.has(index))
+                    .map(([key, pair]) => [key, [...pair.get(index)]]));
+                runs.push(run);
+            }
+            download(new Blob([JSON.stringify({runs, sources})], {type:'application/json'}), 'experiments.json');
+        } catch (error) { toast(error.message, true); }
+        finally { history.disabled = false; }
+    });
+    history.title = 'Python sources, parameters, result references and numeric series. No binary artifacts.';
+    if (!select.length) { host.append(history); return; }
     const plot = el('canvas');
     plot.width = 900;
     plot.height = 300;
@@ -561,7 +577,7 @@ async function compareSeries(host, earlier, later, extra) {
         });
         download(new Blob([JSON.stringify({metric,runs})], {type:'application/json'}), 'series.json');
     });
-    host.append(select, legend, plot, caption, label, save);
+    host.append(select, legend, plot, caption, label, save, history);
     draw();
 }
 
