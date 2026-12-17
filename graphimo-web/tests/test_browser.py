@@ -254,6 +254,16 @@ def test_browser_workflow(tmp_path):
             expect(output.locator('.unlink')).to_have_count(1)
             page.locator('#scope-back').click()
             expect(group.locator('[aria-label="Input features"]')).to_have_count(1)
+            page.locator('#add-tool').click()
+            page.locator('[data-category="controls"]').click()
+            page.get_by_role('button', name='Place control · Slider').click()
+            standalone = page.locator('.node.selected .widget input[type=range]')
+            expect(standalone).to_be_enabled(timeout=30000)
+            untouched = page.locator('.node:not(.selected)').first.element_handle()
+            with page.expect_response('**/api/widget'):
+                standalone.press('ArrowRight')
+            expect(standalone).to_have_value('0.6')
+            assert untouched.evaluate('node => node.isConnected')
             assert not errors, errors
             assert 'scale=2.0' in p.read_text()
             browser.close()

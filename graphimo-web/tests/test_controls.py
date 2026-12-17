@@ -341,3 +341,13 @@ def test_server_backs_up_before_automatic_migration(tmp_path):
             assert [f.read_text() for f in project.meta.glob('before-rename-*')] == [old]
         finally:
             project.close()
+
+def test_isolated_control_does_not_schedule_run(project):
+    project.edit('delete', {'id':'2a2b3c4d'})
+    run(project)
+    head = project.read_json('run-head.json', None)
+    worker = project.worker
+    project.set_control('1a2b3c4d', 'rate', .55)
+    assert project.worker is worker
+    assert project.read_json('run-head.json', None) == head
+    assert control_of(project)['value'] == .55
