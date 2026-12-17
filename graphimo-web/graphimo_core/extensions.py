@@ -1,6 +1,5 @@
 """Generic addon registry, opaque revisioned sidecars, materialized Python modules."""
 from __future__ import annotations
-from .addons import discover
 import json, re, uuid, copy, os, tempfile
 from hashlib import sha256
 from pathlib import Path
@@ -93,8 +92,8 @@ class ExtensionManager:
         self.project=project
         self.dir=project.meta/'metablocks'
         self.dir.mkdir(exist_ok=True)
-        self.plugins, self.errors = discover(project.disabled_addons)
-        project.kernel._plugins = self.plugins
+        self.plugins = project.kernel.resource_plugins
+        self.errors = project.kernel.addon_errors
         self.history={}
     def catalog(self):
         items = []

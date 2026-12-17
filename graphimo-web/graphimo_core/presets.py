@@ -105,9 +105,11 @@ _PRESETS = {
 }
 
 
-def available(disabled=()):
+def available(plugins=None):
     result = dict(_PRESETS)
-    for plugin in discover(disabled)[0].values():
+    if plugins is None:
+        plugins = discover()[0]
+    for plugin in plugins.values():
         try:
             for key, preset in getattr(plugin, "presets", {}).items():
                 if isinstance(preset, Preset) and key == preset.id:
@@ -117,9 +119,9 @@ def available(disabled=()):
     return result
 
 
-def catalog(disabled=()):
+def catalog(plugins=None):
     pipelines = []
-    for p in available(disabled).values():
+    for p in available(plugins).values():
         # Parallel branches belong to the same stage, independent of canvas positions.
         pending = set(range(len(p.functions)))
         stages = []
@@ -136,7 +138,7 @@ def catalog(disabled=()):
 
 def install(project, preset_id: str, *, minimum_y=100):
     """Install a complete pipeline with one undoable source/layout transaction."""
-    preset = available(project.disabled_addons).get(preset_id)
+    preset = available(project.kernel.resource_plugins).get(preset_id)
     if preset is None:
         raise GraphError("Unknown Graphimo preset")
     project.check_idle()

@@ -207,7 +207,7 @@ assert runpy.run_path("fit.py",run_name="__main__")["g_train_22222222"] == 3""",
 
 
 def test_observer_failure_cannot_mask_user_error(monkeypatch):
-    from graphimo_core import addons
+    from graphimo_core import kernel_support
     from graphimo_core.kernel_support import observe_call
     from contextlib import contextmanager
     class Broken:
@@ -218,7 +218,7 @@ def test_observer_failure_cannot_mask_user_error(monkeypatch):
                 yield
             finally:
                 raise ValueError('cleanup')
-    monkeypatch.setattr(addons, 'provider', lambda name: Broken)
+    monkeypatch.setattr(kernel_support, 'runtime_addons', lambda: {'x': Broken})
     with pytest.raises(RuntimeError, match='original'):
         with observe_call({'x':{}}, {}):
             raise RuntimeError('original')

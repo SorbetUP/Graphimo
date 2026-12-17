@@ -112,8 +112,20 @@ class Kernel:
     def resource_plugins(self):
         if not hasattr(self, '_plugins'):
             from .addons import discover
-            self._plugins = discover(self.disabled_addons)[0]
+            self._plugins, self.addon_errors = discover(self.disabled_addons)
         return self._plugins
+
+    def close_canvas(self):
+        if not hasattr(self, '_plugins') or getattr(self, '_addons_closed', False):
+            return
+        self._addons_closed = True
+        for name, plugin in reversed(self._plugins.items()):
+            try:
+                hook = getattr(plugin, 'close_canvas', None)
+                if hook:
+                    hook(self.cwd)
+            except Exception as exc:
+                self.addon_errors[name] = f'Closing canvas: {exc}'
 
     def resources(self):
         """Inspect the kernel process without sending work to a busy interpreter."""

@@ -89,3 +89,39 @@ def test_local_source_addon(tmp_path, monkeypatch):
     assert addons.discover()[0]['local'].number == 42
     assert 'local' in addons.discover(['monitor'])[1]
     assert 'local' not in addons.discover(['local'])[0]
+
+
+def test_canvas_registry_shared_and_cleanup_once(tmp_path, monkeypatch):
+    from graphimo_core.project import Project
+    from graphimo_core.extensions import ExtensionManager
+    from graphimo_core.new import TEMPLATE
+    from graphimo_core import presets
+    calls = []
+
+    def cleanup(root):
+        calls.append(('child', root))
+        raise RuntimeError('failed cleanup')
+
+    parent = SimpleNamespace(id='parent', close_canvas=lambda root: calls.append(('parent', root)))
+    child = SimpleNamespace(id='child', requires_addons=['parent'], close_canvas=cleanup,
+                            observe_call=lambda: None, observer_example={'interval': 2})
+
+    def resolve(disabled):
+        calls.append('discover')
+        return {'parent': parent, 'child': child}, {}
+
+    monkeypatch.setattr(addons, 'discover', resolve)
+    path = tmp_path / 'main.py'
+    path.write_text(TEMPLATE)
+    project = Project(path)
+    first = ExtensionManager(project)
+    second = ExtensionManager(project)
+    assert first.plugins is second.plugins is project.kernel.resource_plugins
+    assert addons.observer_examples(first.plugins)['child']['interval'] == 2
+    assert presets.catalog(plugins=first.plugins)
+    project.reset()
+    assert calls == ['discover']
+    project.close()
+    project.close()
+    assert calls == ['discover', ('child', tmp_path), ('parent', tmp_path)]
+    assert 'failed cleanup' in first.errors['child']
