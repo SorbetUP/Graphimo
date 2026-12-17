@@ -142,10 +142,12 @@ def create_app(project: Project, token=None, *, collection=None):
                         names=sorted(collection.names()))
 
         @app.get("/api/canvases/preview")
-        def preview_canvas(name: str):
+        def preview_canvas(name: str, block: str = ""):
             try:
+                if block:
+                    return collection.preview_history(name, block)
                 return collection.preview(name)
-            except (OSError, UnicodeError) as exc:
+            except (OSError, ValueError) as exc:
                 raise GraphError(str(exc)) from exc
 
         @app.post("/api/canvases")

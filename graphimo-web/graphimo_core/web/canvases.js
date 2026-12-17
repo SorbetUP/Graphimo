@@ -63,8 +63,54 @@ export async function browse({request, el, button, ask, readOnly}) {
                         const data = await request('canvases/preview?name=' + encodeURIComponent(name));
                         preview.replaceChildren();
                         if (data.error) preview.append(el('small', '', data.error));
-                        else if (data.nodes.length) preview.append(graphPreview(data, el, button));
-                        preview.append(el('pre', '', data.source));
+                        const source = el('pre', '', data.source);
+                        if (data.nodes?.length) {
+                            const history = el('section', 'preview-history');
+                            let selection = 0;
+                            async function select(node) {
+                                const token = ++selection;
+                                const lines = data.source.split('\n');
+                                const line = lines.findIndex(text => text.startsWith('def ' + node.name + '('));
+                                const index = line >= 0 ? line : lines.findIndex(text => text.includes('graphimo:instance ' + node.id));
+                                source.scrollTop = Math.max(0, index - 1) * parseFloat(getComputedStyle(source).lineHeight);
+                                history.textContent = 'Reading history…';
+                                try {
+                                    const records = await request('canvases/preview?' + new URLSearchParams({name, block:node.id}));
+                                    if (selection !== token) return;
+                                    history.textContent = records.length ? 'Historical outputs · ' + node.name : 'No saved outputs';
+                                    if (!records.length) return;
+                                    const picker = el('select');
+                                    picker.setAttribute('aria-label', 'Saved run');
+                                    const output = el('pre');
+                                    for (const record of records) {
+                                        picker.append(el('option', '', new Date(record.at * 1000).toLocaleString() + ' · ' + (record.run || '').slice(0,8)));
+                                    }
+                                    history.append(picker, output);
+                                    picker.onchange = () => {
+                                        output.textContent = records[picker.selectedIndex].values.join('\n') || 'No text preview';
+                                    };
+                                    picker.onchange();
+                                } catch (error) {
+                                    if (selection === token) history.textContent = 'History unavailable · ' + error.message;
+                                }
+                            }
+                            const saved = data.nodes.filter(n => ['x','y'].every(k => Number.isFinite(n.position?.[k]) && Math.abs(n.position[k]) < 1e6));
+                            let original = saved.length > 0;
+                            const flow = el('div');
+                            const draw = () => flow.replaceChildren(graphPreview(data, el, button, select, original ? saved : []));
+                            if (original) {
+                                const toggle = button('Auto layout', () => {
+                                    original = !original;
+                                    toggle.textContent = original ? 'Auto layout' : 'Saved layout';
+                                    draw();
+                                });
+                                preview.append(toggle);
+                            }
+                            if (data.layout_error) preview.append(el('small', '', 'Saved layout unavailable'));
+                            draw();
+                            preview.append(flow, history);
+                        }
+                        preview.append(source);
                         preview.hidden = false;
                     } catch (error) { message.textContent = error.message; }
                 }
@@ -110,27 +156,28 @@ export async function browse({request, el, button, ask, readOnly}) {
     search.focus();
 }
 
-// Use dependency columns instead of shrinking the full workspace into a sidebar.
-function graphPreview({nodes, edges}, el, button) {
+function graphPreview({nodes, edges}, el, button, select, saved) {
     const view = el('div', 'preview-flow');
     const incoming = new Map(nodes.map(n => [n.id, []]));
     for (const edge of edges) incoming.get(edge.target).push(edge);
     const points = new Map(), rows = [];
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     view.append(svg);
+    const left = saved.reduce((v,n) => Math.min(v,n.position.x), Infinity);
+    const top = saved.reduce((v,n) => Math.min(v,n.position.y), Infinity);
+    const fallback = saved.reduce((v,n) => Math.max(v,(n.position.y-top)/2+48), 0);
+    const placed = new Set(saved);
+    let width = 0, height = 0;
     for (const node of nodes) {
         const links = incoming.get(node.id);
         const depth = links.reduce((d, e) => Math.max(d, points.get(e.source).depth + 1), 0);
-        const x = 8 + depth * 150, y = 8 + (rows[depth] || 0) * 48;
+        const x = 8 + (placed.has(node) ? (node.position.x-left)/2 : depth*150);
+        const y = 8 + (placed.has(node) ? (node.position.y-top)/2 : fallback+(rows[depth] || 0)*48);
         rows[depth] = (rows[depth] || 0) + 1;
+        width = Math.max(width, x+126);
+        height = Math.max(height, y+40);
         points.set(node.id, {depth, x, y, name:node.name});
-        const card = button(node.name, () => {
-            const source = view.nextElementSibling;
-            const lines = source.textContent.split('\n');
-            const line = lines.findIndex(text => text.startsWith('def ' + node.name + '('));
-            const index = line >= 0 ? line : lines.findIndex(text => text.includes('graphimo:instance ' + node.id));
-            source.scrollTop = Math.max(0, index - 1) * parseFloat(getComputedStyle(source).lineHeight);
-        });
+        const card = button(node.name, () => select(node));
         card.style.left = x + 'px';
         card.style.top = y + 'px';
         card.title = [node.name, ...links.map(e => e.input + ' ← ' + points.get(e.source).name)].join('\n');
@@ -143,7 +190,7 @@ function graphPreview({nodes, edges}, el, button) {
             svg.append(path);
         }
     }
-    svg.setAttribute('width', rows.length * 150 - 16);
-    svg.setAttribute('height', rows.reduce((a,b) => Math.max(a,b), 0) * 48);
+    svg.setAttribute('width', width);
+    svg.setAttribute('height', height);
     return view;
 }
