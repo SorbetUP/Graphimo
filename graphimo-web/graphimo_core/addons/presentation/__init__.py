@@ -1,4 +1,9 @@
 """Project-local presentation references. Outputs stay in the canvas history."""
+id = "presentation"
+from pathlib import Path
+action = "Presentation"
+web_dir = Path(__file__).parent / "web"
+
 import hashlib
 import json
 from ...project import atomic_text
