@@ -309,3 +309,5 @@
 .canvas-entry button:first-child { flex: 1; text-align: left; overflow-wrap: anywhere; }
 .canvas-entry button:disabled { background: var(--primary-soft); opacity: 1; }
 .canvas-entry button + button { font-size: 11px; color: var(--muted); }
+
+.canvas-preview { flex: 0 0 100%; min-width: 0; overflow: auto; max-height: 55vh; font: 12px/1.5 ui-monospace, monospace; }

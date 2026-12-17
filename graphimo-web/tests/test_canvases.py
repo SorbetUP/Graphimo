@@ -29,6 +29,10 @@ def test_collection(tmp_path, monkeypatch):
         first.edit('add', {'function':'example'})
         first.busy = True
         try:
+            preview = client.get('/api/canvases/preview', params={'name':'Automation/1'})
+            assert preview.json()['source'] == (tmp_path/'Automation/1/main.py').read_text()
+            assert shelf.active is first and first.busy
+            assert client.get('/api/canvases/preview', params={'name':'../outside'}).status_code == 400
             assert client.post('/api/canvases',json=dict(op='open', name='Automation/1')).status_code == 400
         finally:
             first.busy = False

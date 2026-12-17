@@ -3225,11 +3225,11 @@ try {
     if (collectionMode) {
         $('project-menu-label').after(button('Canvases', async () => {
             const editor = $('inspector-content').querySelector('.block-code-editor');
-            if (codeSaveTimer || state.busy || (editor && editor.value !== codeSaved))
+            if (codeSaveTimer || (editor && editor.value !== codeSaved))
                 return toast('Save your changes and wait for execution to finish', true);
             try {
                 const {browse} = await import('./canvases.js');
-                await browse({request, el, button, ask, toast});
+                await browse({request, el, button, ask, readOnly:state.busy});
             } catch (error) { toast(error.message, true); }
         }));
     }
