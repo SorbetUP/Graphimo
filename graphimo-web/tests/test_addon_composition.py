@@ -54,3 +54,14 @@ def test_preferences_survive_reopen_and_reject_stale_writes(tmp_path):
         client.headers['x-graphimo-token'] = client.get('/api/bootstrap').json()['token']
         assert 'monitor' in shelf.active.kernel.disabled_addons
         assert all(item['id'] != 'presentation' for item in client.get('/api/addons').json())
+
+
+def test_gpu_missing_metrics_are_not_zero(monkeypatch):
+    from graphimo_web.addons.monitor import accelerators
+    monkeypatch.setattr('platform.system', lambda:'Windows')
+    monkeypatch.setattr('shutil.which', lambda _: 'nvidia-smi')
+    monkeypatch.setattr('subprocess.check_output', lambda *a, **k:'0, N/A, 120\n1, 23, N/A')
+    metrics = accelerators()
+    assert metrics['NVIDIA 0 VRAM (MiB)'] == 120
+    assert 'NVIDIA 0 GPU (%)' not in metrics
+    assert metrics['NVIDIA 1 GPU (%)'] == 23
