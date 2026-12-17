@@ -11,13 +11,14 @@ from graphimo_web.new import TEMPLATE
 
 
 def test_navigate_and_present(tmp_path):
-    path = tmp_path / 'main.py'
+    from graphimo_web.canvases import Canvases
+    path = Canvases(tmp_path, 1024**2).change('create', 'Example') / 'main.py'
     path.write_text(TEMPLATE.replace('    pass', '    # graphimo:instance 12345678\n    g_example_12345678 = example()\n    pass'))
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
     url = f'http://127.0.0.1:{port}'
-    proc = subprocess.Popen([sys.executable, '-m', 'graphimo_web', str(path), '--port', str(port), '--no-browser'])
+    proc = subprocess.Popen([sys.executable, '-m', 'graphimo_web', str(tmp_path), '--port', str(port), '--no-browser'])
     try:
         for _ in range(100):
             try:
@@ -48,6 +49,19 @@ def test_navigate_and_present(tmp_path):
             page.keyboard.press('ArrowLeft')
             expect(page.get_by_label('View caption')).to_have_value('Automation')
             page.locator('#result-close').click()
+            page.locator('#more-btn').click()
+            page.get_by_role('button', name='Canvases').click()
+            page.get_by_role('button', name='New canvas').click()
+            page.locator('#ask-input').fill('Lab/Automation')
+            with page.expect_navigation():
+                page.locator('#ask-confirm').click()
+            page.locator('#more-btn').click()
+            page.get_by_role('button', name='Canvases').click()
+            expect(page.locator('#result-title')).to_have_text('Lab/Automation')
+            page.get_by_placeholder('Find a canvas or folder').fill('Example')
+            with page.expect_navigation():
+                page.get_by_role('button', name='Example', exact=True).click()
+            expect(page.locator('.node')).to_have_count(1)
             assert not errors
             browser.close()
     finally:

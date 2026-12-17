@@ -1,0 +1,151 @@
+"""One active canvas per collection. A canvas directory moves with its history."""
+from contextlib import asynccontextmanager
+import os
+from pathlib import Path
+import shutil
+import tempfile
+import uuid
+
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from filelock import FileLock
+
+from .new import TEMPLATE
+from .project import Project, atomic_text
+from .source import GraphError
+
+
+class Canvases:
+    def __init__(self, root, limit):
+        self.root = Path(root).resolve(strict=True)
+        self.limit = limit
+        self.writer = FileLock(self.root / '.canvases.lock')
+        self.active = None
+        self.requests = 0
+
+    def path(self, name):
+        if not isinstance(name, str) or not name or '\\' in name:
+            raise GraphError('Invalid canvas name')
+        path = self.root
+        for part in name.split('/'):
+            if not part.strip() or part.startswith('.') or ':' in part or not part.isprintable():
+                raise GraphError('Use a relative folder/name')
+            if (path / '.canvas-id').exists():
+                raise GraphError('Use a folder outside the canvas')
+            path /= part
+            if path.is_symlink():
+                raise GraphError('Canvas links are unsupported')
+        return path
+
+    def names(self):
+        for base, folders, files in os.walk(self.root):
+            folders[:] = [f for f in folders if not f.startswith('.') and f != '__pycache__']
+            if '.canvas-id' in files:
+                folders.clear()
+                if 'main.py' in files:
+                    yield Path(base).relative_to(self.root).as_posix()
+
+    def change(self, op, name, target=None):
+        with self.writer:
+            src = self.path(name)
+            if op != 'create':
+                for file in (src / 'main.py', src / '.canvas-id'):
+                    if file.is_symlink() or not file.is_file():
+                        raise GraphError('Unknown canvas')
+            if op == 'open':
+                return src
+            if op not in ('move', 'duplicate', 'create'):
+                raise GraphError('Unknown canvas action')
+            dest = src if op == 'create' else self.path(target)
+            if dest.exists():
+                raise GraphError('Name already in use')
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if op == 'move':
+                if self.active and self.active.root == src:
+                    raise GraphError('Open another canvas before moving this one')
+                src.rename(dest)
+                return dest
+            with tempfile.TemporaryDirectory(dir=dest.parent, prefix='.new-') as tmp:
+                stage = Path(tmp) / 'canvas'
+                if op == 'duplicate':
+                    with FileLock(src / '.graphimo/write.lock'):
+                        def ignore(directory, names):
+                            excluded = shutil.ignore_patterns('__pycache__', 'pycache-runtime',
+                                                              '.venv', '.git', 'write.lock')(directory, names)
+                            if any((Path(directory)/n).is_symlink() for n in names if n not in excluded):
+                                raise GraphError('Cannot duplicate symbolic links')
+                            return excluded
+                        shutil.copytree(src, stage, copy_function=self.copy,
+                                        ignore=ignore)
+                else:
+                    stage.mkdir()
+                    (stage / 'main.py').write_text(TEMPLATE)
+                (stage / '.canvas-id').write_text(uuid.uuid4().hex)
+                stage.rename(dest)
+            return dest
+
+    @staticmethod
+    def copy(source, destination):
+        p = Path(source)
+        if p.is_symlink():
+            raise GraphError('Cannot duplicate linked files')
+        if p.parts[-6:-2] == ('.graphimo', 'main', 'artifacts', 'objects'):
+            try:
+                os.link(p, destination)
+                return destination
+            except OSError:
+                pass
+        return shutil.copy2(p, destination)
+
+    def activate(self, folder):
+        from .server import create_app
+        if self.active:
+            self.active.check_idle()
+            self.active.check_disk()
+        project = Project(folder / 'main.py', self.limit)
+        project.viewport_id = (folder / '.canvas-id').read_text().strip()
+        app = create_app(project, collection=self)
+        if self.active:
+            self.active.close()
+        self.active, self.app = project, app
+        try:
+            atomic_text(self.root / '.last-canvas', folder.relative_to(self.root).as_posix())
+        except OSError:
+            pass
+
+    def serve(self):
+        names = sorted(self.names())
+        try:
+            last = (self.root / '.last-canvas').read_text()
+        except (OSError, UnicodeError):
+            last = None
+        if names:
+            self.activate(self.change('open', last if last in names else names[0]))
+        else:
+            self.activate(self.change('create', 'Untitled'))
+
+        @asynccontextmanager
+        async def lifespan(app):
+            try:
+                yield
+            finally:
+                self.active.close()
+
+        outer = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+        outer.mount('/', self)
+        return outer
+
+    async def __call__(self, scope, receive, send):
+        # Admission is atomic on the event loop. Never switch beneath a request or shell.
+        exclusive = scope['path'] == '/api/canvases' and scope.get('method') == 'POST'
+        if self.requests < 0 or (exclusive and self.requests):
+            if scope['type'] == 'websocket':
+                await send({'type':'websocket.close', 'code':1013})
+            else:
+                await JSONResponse({'detail':'Canvas in use. Close the terminal or retry.'}, 409)(scope, receive, send)
+            return
+        self.requests += -1 if exclusive else 1
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            self.requests += 1 if exclusive else -1

@@ -3138,7 +3138,18 @@ window.addEventListener('keydown', e => {
 try {
     setTool('select');
     setCategory(category);
-    await initialize();
+    const startup = await initialize();
+    if (startup.collection) {
+        $('project-menu-label').after(button('Canvases', async () => {
+            const editor = $('inspector-content').querySelector('.block-code-editor');
+            if (codeSaveTimer || state.busy || (editor && editor.value !== codeSaved))
+                return toast('Save your changes and wait for execution to finish', true);
+            try {
+                const {browse} = await import('./canvases.js');
+                await browse({request, el, button, ask, toast});
+            } catch (error) { toast(error.message, true); }
+        }));
+    }
     addons = await request('addons').catch(() => []);
     for (const addon of addons) {
         if (!addon.action) continue;

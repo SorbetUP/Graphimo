@@ -1,0 +1,48 @@
+import os
+import time
+import pytest
+from fastapi.testclient import TestClient
+from graphimo_web.canvases import Canvases
+from graphimo_web.source import GraphError
+
+
+def test_collection(tmp_path, monkeypatch):
+    monkeypatch.setenv('GRAPHIMO_DISABLE_ADDONS', '1')
+    shelf = Canvases(tmp_path, 1024**2)
+    for i in range(130):
+        shelf.change('create', f'Automation/{i}')
+    start = time.perf_counter()
+    assert len(list(shelf.names())) == 130
+    print('list ms', (time.perf_counter()-start)*1000)
+    assert not list(tmp_path.rglob('artifact_metadata.sqlite3'))
+    for invalid in ['../bad', '/bad', 'Automation/0/child', '.git', 'a//b']:
+        with pytest.raises(GraphError):
+            shelf.change('create', invalid)
+    with TestClient(shelf.serve()) as client:
+        client.headers['x-graphimo-token'] = client.get('/api/bootstrap').json()['token']
+        assert client.get('/api/addons').json() == []
+        assert client.get('/api/canvases').json()['active'] == 'Automation/0'
+        first = shelf.active
+        assert first.kernel.manager is None
+        ref = first.store.put_bytes(b'abc')
+        first.edit('add', {'function':'example'})
+        first.busy = True
+        try:
+            assert client.post('/api/canvases',json=dict(op='open', name='Automation/1')).status_code == 400
+        finally:
+            first.busy = False
+        clone = shelf.change('duplicate','Automation/0','Archive/copy')
+        blob = next(p for p in first.store.blobs.rglob('*') if p.is_file())
+        assert os.path.samefile(blob, clone/blob.relative_to(first.root))
+        start = time.perf_counter()
+        response = client.post('/api/canvases', json=dict(op='open',name='Archive/copy'))
+        assert response.is_success, response.text
+        print('open ms', (time.perf_counter()-start)*1000)
+        assert client.get('/api/state').status_code == 401
+        assert shelf.active.viewport_id != first.viewport_id
+        assert shelf.active.store.read_bytes(shelf.active.store.get(ref.artifact_id)) == b'abc'
+        shelf.active.edit('undo', {})
+        assert first.path.read_text() != shelf.active.path.read_text()
+        moved = shelf.change('move', 'Automation/0', 'Archive/original')
+        assert (moved/'.canvas-id').read_text() == first.viewport_id
+        assert len(list(tmp_path.rglob('artifact_metadata.sqlite3'))) == 2
