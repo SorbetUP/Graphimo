@@ -580,8 +580,9 @@ class Project(EditHistory):
             record['attachment'] = dict(id=attachment.artifact_id, name=name, bytes=attachment.manifest['size'])
             path.unlink()
         if isinstance(values, dict):
-            record['metrics'] = {key: v for key, v in list(values.items())[:68]
-                                 if len(key) <= 80 and type(v) in (int, float)}
+            # The serialized step already has a byte budget. Preserve full metric paths.
+            record['metrics'] = {key: v for key, v in values.items()
+                                 if isinstance(key, str) and type(v) in (int, float)}
         try:
             usage = self.kernel.resources()
             if usage:

@@ -673,3 +673,23 @@ if __name__ == "__main__":
             assert p.state['22222222']['ports'][0]['text'] == '32'
     finally:
         p.close()
+
+
+def test_deep_metric_names_survive_reopen(tmp_path):
+    path = tmp_path / 'train.py'
+    path.write_text(SOURCE)
+    key = 'encoder.' * 12 + 'gradient_rms'
+    data = {str(i): i for i in range(150)}
+    data[key] = .25
+    p = Project(path)
+    try:
+        p.record_step(NODE, 'test', {'started': time.time()},
+                      {'metadata': {'graphimo': {'step': 1}}, 'data': {'application/json': data}})
+    finally:
+        p.close()
+    reopened = Project(path)
+    try:
+        assert reopened.steps[NODE][-1]['metrics'][key] == .25
+        assert reopened.steps[NODE][-1]['metrics']['149'] == 149
+    finally:
+        reopened.close()
