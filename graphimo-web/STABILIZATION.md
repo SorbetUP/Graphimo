@@ -1,5 +1,10 @@
 # Graphimo · stabilisation
 
+Interactions quotidiennes
+- Chromium : câbles par clic et glisser dans les deux sens, undo, slider autonome interactif sans remplacer un autre bloc, renommage Python local, grille/thème et outils avancés dans Settings, gestion des addons flottante. Pas de renommage automatique dans les modules importés.
+- Settings → Python par canvas, enregistré côté machine. Chromium sans addons : sys.executable Miniconda base avant/après redémarrage (1,60 / 1,03 s affichées). Nécessite ipykernel et cloudpickle. Pas d’activation de scripts Conda.
+- Catalogue Qwen côté serveur, 156 entrées, 838 ms à froid puis 24/23 ms à chaud, hors rendu. Test des connexions par code, reconstruction manuelle complète non validée. Restent cadres sur canvas, chargement des aperçus préexistants, bibliothèque et DVC automatique.
+
 Priorité régressions, optimisations suspendues (~52 ms/petit bloc, précédente mesure).
 - 8770 exécutait encore graphimo_web. Chromium avant relance : 404 iframe byhand.pytorch et deux JS xterm. Après relance graphimo_core, Sequential ouvert, code visible. Anciennes pages encore en 401 à recharger.
 - Huit imports slider dans deux canvas sauvegardés puis migrés. À l’ouverture serveur, sauvegarde source avant migration des imports directs. Chromium sur ancien canvas : Run puis clavier 1 → 2. Python -I -S testé. Autres formes d’import et restauration d’anciennes sources à auditer.
