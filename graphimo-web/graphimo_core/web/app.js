@@ -2760,7 +2760,9 @@ canvas.addEventListener('wheel', e => {
     if (!pinch && (e.shiftKey || now < trackpadUntil)) {
         pan.x -= (e.deltaX || (e.shiftKey ? e.deltaY : 0)) * unit;
         if (!e.shiftKey) pan.y -= e.deltaY * unit;
+        drawerCameraRestore = null;
         transform();
+        saveViewport();
     } else if (delta) {
         setZoom(zoom * Math.exp(-delta * (pinch ? .008 : .0012)), e.clientX, e.clientY);
     }

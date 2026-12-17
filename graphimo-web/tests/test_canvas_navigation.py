@@ -148,11 +148,18 @@ def test_dev_reload_and_restart(tmp_path):
             page.goto(url)
             page.locator('.node-heading').click()
             expect(page.locator('.node.selected')).to_have_count(1)
+            page.mouse.move(70, 70)
+            camera = page.locator('#world')
+            before = camera.evaluate("el => el.style.transform")
+            page.mouse.wheel(27, 8)
+            page.wait_for_function("() => document.querySelector('#world').style.transform !== " + repr(before))
+            moved = camera.evaluate("el => el.style.transform")
             address = page.url
             with (tmp_path/'graphimo_core/web/app.js').open('a') as js:
                 js.write("\ndocument.body.dataset.updated = 'yes';\n")
             page.reload()
             expect(page.locator('body')).to_have_attribute('data-updated', 'yes')
+            assert camera.evaluate("el => el.style.transform") == moved
             expect(page.locator('.node.selected')).to_have_count(1)
             client.run(force=True)
             assert client.wait()['instances'][0]['runtime']['ports'][0]['text'] == pid
