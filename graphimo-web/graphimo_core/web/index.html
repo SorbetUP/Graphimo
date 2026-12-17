@@ -43,8 +43,7 @@
 <nav class="utility-pill panel" aria-label="Project tools"><button id="logs-btn" aria-controls="terminal" aria-expanded="false">Terminal</button></nav>
 <div id="minimap" class="minimap panel" aria-label="Canvas mini-map"><svg id="minimap-svg" class="minimap-svg" aria-hidden="true"></svg></div>
 <div id="more-menu" class="panel popup-menu hidden">
-    <small id="project-menu-label">Project</small><button id="stop" disabled>Interrupt kernel</button><button id="artifacts-action">Artifacts</button><button id="saved-views" hidden>Saved views</button><div class="menu-divider"></div><small>Project</small><button id="source-btn">Python source</button><button id="export-python">Export Python project</button><button id="export-graph-json">Export graph JSON</button><button id="reload">Reload source</button><button id="settings">Settings</button>
-    <div class="menu-divider"></div><small>Canvas</small><button id="fit-menu">Fit graph</button><button id="zoom-reset">Zoom 100%</button><button id="grid-toggle" aria-pressed="true">Hide grid</button><button id="theme-toggle">Theme: system</button>
+    <small id="project-menu-label">Project</small><button id="stop" disabled>Interrupt kernel</button><button id="artifacts-action">Artifacts</button><button id="saved-views" hidden>Saved views</button><div class="menu-divider"></div><button id="export-python">Share Python project</button><button id="settings">Settings</button>
 </div>
 
 <dialog id="source-dialog"><div class="dialog-head"><div><strong>Code</strong><small>Python source</small></div><button id="close-source" aria-label="Close source">×</button></div><textarea id="source-editor" spellcheck="false" aria-label="Python source"></textarea><div class="dialog-footer"><span id="source-error"></span><button id="save-source" class="primary">Save & rebuild graph</button></div></dialog>
@@ -52,6 +51,9 @@
 <label>Appearance<select id="pref-theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
 <label>Grid and snapping<input type="checkbox" id="pref-grid"></label>
 <label>Minimap<input type="checkbox" id="pref-map"></label>
+<div class="runtime-actions"><button id="fit-menu">Fit graph</button><button id="zoom-reset">Zoom 100%</button></div>
+</fieldset><fieldset><legend>Project tools</legend>
+<div class="runtime-actions" id="project-tools"><button id="source-btn">Python source</button><button id="reload">Reload source</button><button id="export-graph-json">Export graph JSON</button></div>
 </fieldset><fieldset><legend>Logs</legend>
 <label>Show images in logs<input type="checkbox" id="pref-images"></label>
 <label>Follow new logs<input type="checkbox" id="pref-follow"></label>

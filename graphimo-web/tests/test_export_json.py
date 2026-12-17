@@ -68,6 +68,7 @@ def test_export_graph_json_from_more_menu(tmp_path):
             expect(page.locator("#more-menu")).to_be_visible()
 
             with page.expect_download() as download_info:
+                page.locator("#settings").click()
                 page.locator("#export-graph-json").click()
 
             expect(page.locator("#more-menu")).to_be_hidden()

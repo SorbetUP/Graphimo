@@ -124,6 +124,7 @@ def test_visual_browser(tmp_path):
                 raise
             expect(page.locator('.node')).to_have_count(len(state['instances']))
             page.locator('#more-btn').click()
+            page.locator('#settings').click()
             page.locator('#fit-menu').click()
             fit_metrics = page.evaluate("""() => {
                 const canvas = document.querySelector('#canvas').getBoundingClientRect();
@@ -160,6 +161,7 @@ def test_visual_browser(tmp_path):
             drawer = page.locator('#library')
             expect(drawer).to_be_visible()
             page.locator('#more-btn').click()
+            page.locator('#settings').click()
             page.locator('#fit-menu').click()
             drawer_fit = page.evaluate("""() => {
                 const canvas = document.querySelector('#canvas').getBoundingClientRect();
@@ -426,9 +428,11 @@ def test_visual_browser(tmp_path):
             if screenshot_dir:
                 page.screenshot(path=str(Path(screenshot_dir) / 'graphimo-rc5-light.png'))
             page.locator('#more-btn').click()
-            page.locator('#theme-toggle').click()  # system -> light
-            page.locator('#more-btn').click()
-            page.locator('#theme-toggle').click()  # light -> dark
+            page.locator('#settings').click()
+            page.locator('#pref-theme').select_option('light')
+            expect(page.locator('html')).to_have_attribute('data-theme', 'light')
+            page.locator('#pref-theme').select_option('dark')
+            page.locator('#close-settings').click()
             expect(page.locator('html')).to_have_attribute('data-theme', 'dark')
             page.locator('#more-btn').click()
             with page.expect_download() as exported:

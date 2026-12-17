@@ -762,3 +762,6 @@ html, body, #canvas, .canvas { overscroll-behavior-x: none; }
 .run-comparison section canvas { display:block; background:var(--bg); margin:8px 0; border-radius:8px; }
 
 #library .palette-card[data-scope] .palette-description { display:block; font-size:11px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+#project-tools { flex-wrap: wrap; }
+#project-tools button { font-size: 12px; }

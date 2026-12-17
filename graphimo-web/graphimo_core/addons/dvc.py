@@ -8,7 +8,8 @@ import tempfile
 
 
 id = "dvc"
-action = "Dvc"
+action = "DVC"
+action_location = "settings"
 web_dir = Path(__file__).parent / "dvc" / "web"
 
 observer_example = {'inputs':['data.csv'], 'outputs':['model.bin']}

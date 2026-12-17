@@ -101,7 +101,7 @@ class ExtensionManager:
             try:
                 item = dict(id=name, title=getattr(plugin, 'title', name),
                             templates=getattr(plugin, 'templates', []))
-                for key in ('palette', 'viewer_url', 'snapshot_url', 'action'):
+                for key in ('palette', 'viewer_url', 'snapshot_url', 'action', 'action_location'):
                     item[key] = getattr(plugin, key, None)
                 json.dumps(item, allow_nan=False)
                 items.append(item)
