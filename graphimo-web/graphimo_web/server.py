@@ -66,6 +66,15 @@ def create_app(project: Project, token=None):
         except Exception as exc:
             extensions.errors[name] = str(exc)
 
+    # Standalone UI actions need no model dialect or kernel provider.
+    from .addons import enabled
+    actions = []
+    for script in (web.parent / "addons").glob("*/web/action.js"):
+        name = script.parent.parent.name
+        if enabled(name) and name not in extensions.plugins:
+            app.mount(f"/addons/{name}", StaticFiles(directory=script.parent))
+            actions.append(dict(id=name, title=name.capitalize(), action=name.capitalize()))
+
     @app.websocket("/terminal")
     async def terminal(socket: WebSocket):
         from .terminal import serve_terminal
@@ -224,7 +233,7 @@ def create_app(project: Project, token=None):
 
     @app.get("/api/addons")
     def addons():
-        return extensions.catalog()
+        return extensions.catalog() + actions
 
     @app.post("/api/observers")
     def observers(data: dict):
