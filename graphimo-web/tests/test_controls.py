@@ -326,3 +326,18 @@ def test_migrated_slider_runs_standalone(tmp_path):
     assert not migrate(path)
     subprocess.run([sys.executable, '-I', '-S', '-c',
                     "import runpy,sys; assert runpy.run_path(sys.argv[1])['example'](3) == 3", str(path)], check=True)
+
+def test_server_backs_up_before_automatic_migration(tmp_path):
+    from graphimo_core.server import create_app
+    from graphimo_core.new import TEMPLATE
+    path = tmp_path / 'old.py'
+    old = TEMPLATE.replace('    return value * 2', '    from graphimo_web.controls import slider\n    return slider("rate", 0, 10, value)')
+    path.write_text(old)
+    for _ in range(2):
+        project = Project(path)
+        try:
+            create_app(project)
+            assert 'graphimo_web' not in path.read_text()
+            assert [f.read_text() for f in project.meta.glob('before-rename-*')] == [old]
+        finally:
+            project.close()
