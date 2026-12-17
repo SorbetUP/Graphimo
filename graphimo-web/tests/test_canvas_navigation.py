@@ -35,6 +35,7 @@ def test_navigate_and_present(tmp_path):
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(url)
             expect(page.locator('.node')).to_have_count(1)
+            page.wait_for_function("Object.keys(localStorage).some(k => k.startsWith('graphimo-viewport:'))")
             page.evaluate("""() => {
                 const key = Object.keys(localStorage).find(k=>k.startsWith('graphimo-viewport:'));
                 if (!key) throw Error('missing viewport');
@@ -73,6 +74,12 @@ def test_navigate_and_present(tmp_path):
             with page.expect_navigation():
                 page.get_by_role('button', name='Example', exact=True).click()
             expect(page.locator('.node')).to_have_count(1)
+            page.locator('#more-btn').click()
+            page.get_by_role('button', name='Addons', exact=True).click()
+            page.get_by_label('presentation', exact=True).uncheck()
+            with page.expect_response('**/api/addon-settings') as response:
+                page.get_by_text('Save preferences').click()
+            assert response.value.ok
             assert not errors
             browser.close()
     finally:

@@ -3177,6 +3177,22 @@ try {
             const settings = await request('addon-settings');
             const form = el('div', 'settings-body');
             const disabled = new Set(settings.disabled);
+            async function changePackage(data) {
+                try {
+                    const approved = await request('addon-package', data);
+                    const message = [approved.environment, approved.package,
+                        (approved.installed || 'absent') + ' → ' + (approved.version || 'removed'),
+                        approved.sha256, 'Applies to all projects in this environment. Addons run with your permissions.'].join('\n');
+                    if (!await ask({title:'Confirm package change', message, confirmLabel:data.operation})) return;
+                    await request('addon-package', {...data, approved});
+                    $('result-dialog').close();
+                    toast('Package changed. Restart Graphimo to reload addons.');
+                } catch (error) { toast(error.message, true); }
+            }
+            form.append(button('Install or update from wheel', async () => {
+                const wheel = await ask({title:'Trusted local addon', message:'Absolute .whl path. Dependencies must already be installed.', value:''});
+                if (wheel) await changePackage({operation:'install', wheel});
+            }));
             for (const item of settings.items) {
                 const label = el('label');
                 const input = el('input');
@@ -3186,6 +3202,8 @@ try {
                 input.onchange = () => input.checked ? disabled.delete(item.id) : disabled.add(item.id);
                 label.append(input, ' ' + item.id);
                 form.append(label);
+                if (item.package) form.append(button('Uninstall ' + item.package.name + ' ' + item.package.version,
+                    () => changePackage({operation:'uninstall', name:item.package.name})));
                 if (item.error || item.locked) form.append(el('small', '', item.error || 'Disabled by server'));
             }
             form.append(el('small', '', 'Applies when you reopen this canvas or restart the server.'),

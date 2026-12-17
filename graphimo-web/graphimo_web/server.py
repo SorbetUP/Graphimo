@@ -282,18 +282,32 @@ def create_app(project: Project, token=None, *, collection=None):
     def addons():
         return extensions.catalog() + actions
 
+    @app.post("/api/addon-package")
+    def addon_package(data: dict):
+        from .addon_packages import manage
+        with project.lock:
+            project.check_idle()
+            try:
+                return manage(data)
+            except Exception as exc:
+                raise GraphError(str(exc)) from exc
+
     @app.get("/api/addon-settings")
     def addon_settings():
         from importlib.metadata import entry_points
         from .addons import BUNDLED_OBSERVERS
+        packages = {}
         names = set(extensions.plugins) | set(extensions.errors) | set(BUNDLED_OBSERVERS)
         names.update(('monitor', 'presentation'))
         names.update(project.disabled_addons)
         for group in ('graphimo.addons', 'graphimo_web.metablocks', 'graphimo_web.observers'):
-            names.update(ep.name for ep in entry_points(group=group))
+            for ep in entry_points(group=group):
+                names.add(ep.name)
+                if ep.dist:
+                    packages[ep.name] = dict(name=ep.dist.name, version=ep.dist.version)
         disabled = project.read_json('disabled-addons.json', [])
         return dict(disabled=disabled, activeDisabled=sorted(project.disabled_addons),
-                    items=[dict(id=name, locked=not enabled(name), error=extensions.errors.get(name))
+                    items=[dict(id=name, package=packages.get(name), locked=not enabled(name), error=extensions.errors.get(name))
                            for name in sorted(names)])
 
     @app.post("/api/addon-settings")

@@ -65,3 +65,15 @@ def test_gpu_missing_metrics_are_not_zero(monkeypatch):
     assert metrics['NVIDIA 0 VRAM (MiB)'] == 120
     assert 'NVIDIA 0 GPU (%)' not in metrics
     assert metrics['NVIDIA 1 GPU (%)'] == 23
+
+
+def test_addon_version_constraints(monkeypatch):
+    def entry(name, **kwargs):
+        return SimpleNamespace(name=name, load=lambda: SimpleNamespace(id=name, **kwargs))
+    entries = [entry('parent', version='1.2'),
+               entry('ok', requires_addons=['parent'], requires_versions={'parent':'>=1'}),
+               entry('old', requires_addons=['parent'], requires_versions={'parent':'<1'})]
+    monkeypatch.setattr(addons.importlib.metadata, 'entry_points',
+                        lambda group: entries if group == 'graphimo.addons' else [])
+    plugins, errors = addons.discover()
+    assert 'ok' in plugins and 'old' not in plugins and 'Incompatible' in errors['old']

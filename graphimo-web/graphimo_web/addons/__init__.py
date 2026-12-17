@@ -64,6 +64,11 @@ def discover(disabled=()):
             del pending[name]
             try:
                 plugin = candidates[name]
+                # Optional version requirements complement the existing id-only contract.
+                for parent, spec in getattr(plugin, 'requires_versions', {}).items():
+                    from packaging.specifiers import SpecifierSet
+                    if parent not in plugin.requires_addons or str(plugins[parent].version) not in SpecifierSet(spec):
+                        raise ValueError(f'Incompatible addon: {parent} {spec}')
                 extend = getattr(plugin, 'extend', None)
                 if extend:
                     plugin = extend({key: plugins[key] for key in plugin.requires_addons})
