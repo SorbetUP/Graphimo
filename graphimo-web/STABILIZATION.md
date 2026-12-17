@@ -14,6 +14,13 @@ Référence Chromium 1280 × 720 — canvas, bibliothèque et logs avant modific
 - [ ] F après B–E · Optimiser vue, transfert, rendu/routage, mutations, sérialisation, historique et déduplication selon A.
 - [ ] G après F · Historique Python, comparaisons, variantes, restauration, DVC, PyTorch, monitoring, présentation et interactions agent/humain. Suite finale sur commit figé, rapport et push.
 
+### Suite depuis bee7682 · M4 Max
+- B · Brouillons MetaBlock en conflit retrouvables après plusieurs rechargements (Chromium, deux conflits simulés sans nouvelle exécution). Reste le parcours simultané humain/agent complet.
+- C · Publication explicite depuis le sélecteur vers les dossiers communs, écriture exclusive atomique Python et addon, contrôle de révision. Chromium et tests de collision. Copies indépendantes uniquement, imports partagés et gestion graphique commune restent ouverts.
+- E · Ajout/retrait de dossiers de confiance dans Addons, préférence utilisateur hors projet. Découverte au redémarrage, sans suppression des sources. 10 tests navigation/extensions. Reste le cycle complet d’un addon bloc/vue/composant.
+- F · bench_canvas.py Chromium sans addons, un passage avant/après routage et sélection, deux dépendances précédentes si disponibles. Pour 100/500/1000 blocs, 197/997/1997 fils vérifiés. Chargement ms 462/6447/24436 → 237/868/2128, sélection totale ms 166/3111/12026 → 31/113/202. Pan sur 60 images ms/image 8,45/10,04/19,24 → 8,41/9,64/18,75. Zoom sur 30 images 8,11/9,98/20,89 → 8,30/11,09/21,08. RSS serveur Mio 71,5/76,4/88 → 69,8/76,5/88. Pas de gain établi sur le zoom. 5 tests interactions et géométrie.
+- A · bench_daily.py, somme de 1M entiers, Python/Core/addons, médianes de 4 exécutions chaudes ms 7,03/51,01/50,67 → 7,02/47,68/47,42. RSS parent Mio 23/53,4/49,4 → 23,2/48,7/49,2. CPU parent s 0,08/0,238/0,219 → 0,08/0,202/0,216. Une série, hors CPU enfant. Restent les autres charges A, D et G.
+
 ### Lot partiel depuis c151725
 - B · Aperçus sauvegardés chargés à la demande sans recréer les objets, brouillon et sélection de texte du modèle. Tests Chromium de reprise et navigation. Restent les conflits répétés et la validation combinée de tous les panneaux et vues.
 - C · Dossiers communs, migration au premier accès des entrées apprises avec sauvegarde .bak, priorité au canvas puis aux ancêtres puis au personnel. Empreinte vérifiée à l’insertion. Restent gestion graphique unifiée, publication, imports et validation BodyPart.
