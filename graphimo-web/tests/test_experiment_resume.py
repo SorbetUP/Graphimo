@@ -324,4 +324,14 @@ def test_explicit_deep_layers_and_checkpoint_state(monkeypatch):
     stream.seek(0)
     saved = torch.load(stream, weights_only=True)
     assert saved['states']['scheduler'] == scheduler.state_dict()
+    assert saved['phase'] == 'after_optimizer_step' and saved['training']
+    import random
+    replay = random.Random()
+    replay.setstate(saved['python_rng'])
+    assert replay.getstate() == random.getstate()
+    if 'numpy_rng' in saved:
+        import numpy as np
+        samples = np.random.RandomState()
+        samples.set_state(saved['numpy_rng'])
+        assert samples.get_state()[1].tolist() == np.random.get_state()[1].tolist()
     assert not any(m._forward_hooks for m in model)
