@@ -102,3 +102,32 @@ def manage(data):
             if result.returncode:
                 raise ValueError(result.stderr[-1200:] or 'Package change failed')
         return plan
+
+
+def change_folder(data):
+    """Registration is per user, never inferred from an opened project."""
+    import json
+    from .addons import local_folders
+    from .project import atomic_text
+
+    path = Path.home() / '.graphimo' / 'addon-folders.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with FileLock(str(path) + '.lock', timeout=1):
+        folders = local_folders()
+        folder = data['folder']
+        if data['operation'] == 'add':
+            candidate = Path(folder).expanduser()
+            if not candidate.is_absolute():
+                raise ValueError('Enter an absolute addon folder')
+            candidate = candidate.resolve(strict=True)
+            info = json.loads((candidate / 'manifest.json').read_text(encoding='utf-8'))
+            if not isinstance(info, dict) or not info.get('id') or not info.get('entrypoint'):
+                raise ValueError('Expected an addon manifest with id and entrypoint')
+            if str(candidate) not in folders:
+                folders.append(str(candidate))
+        elif data['operation'] == 'remove':
+            folders.remove(folder)
+        else:
+            raise ValueError('Unknown folder operation')
+        atomic_text(path, json.dumps(folders))
+        return folders

@@ -18,7 +18,7 @@ def test_navigate_and_present(tmp_path):
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
     url = f'http://127.0.0.1:{port}'
-    proc = subprocess.Popen([sys.executable, '-m', 'graphimo_core', str(tmp_path), '--port', str(port), '--no-browser'])
+    proc = subprocess.Popen([sys.executable, '-m', 'graphimo_core', str(tmp_path), '--port', str(port), '--no-browser'], env=dict(os.environ, HOME=str(tmp_path)))
     try:
         for _ in range(100):
             try:
@@ -112,6 +112,23 @@ def test_navigate_and_present(tmp_path):
             expect(page.locator('.node')).to_have_count(1)
             page.locator('#more-btn').click()
             page.get_by_role('button', name='Addons', exact=True).click()
+            folder = tmp_path / 'local addon'
+            folder.mkdir()
+            (folder / 'manifest.json').write_text('{"id":"local.test","entrypoint":"./addon.py"}')
+            (folder / 'addon.py').write_text("id='local.test'")
+            page.get_by_text('Add local folder', exact=True).click()
+            page.locator('#ask-input').fill(str(folder))
+            page.locator('#ask-confirm').click()
+            expect(page.locator('#ask-confirm')).to_have_text('Trust folder')
+            page.locator('#ask-confirm').click()
+            expect(page.get_by_text(str(folder), exact=True)).to_be_visible()
+            check = [sys.executable, '-c', "from graphimo_core.addons import discover;print('local.test' in discover()[0])"]
+            assert subprocess.check_output(check, env=dict(os.environ, HOME=str(tmp_path))).strip() == b'True'
+            page.get_by_text('Remove folder', exact=True).click()
+            page.locator('#ask-confirm').click()
+            expect(page.get_by_text('Remove folder', exact=True)).to_have_count(0)
+            assert subprocess.check_output(check, env=dict(os.environ, HOME=str(tmp_path))).strip() == b'False'
+            assert (folder / 'addon.py').exists()
             page.get_by_label('presentation', exact=True).uncheck()
             with page.expect_response('**/api/addon-settings') as response:
                 page.get_by_text('Save preferences').click()

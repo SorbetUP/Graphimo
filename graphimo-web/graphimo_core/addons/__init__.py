@@ -6,6 +6,16 @@ import os
 from pathlib import Path
 
 
+def local_folders():
+    path = Path.home() / '.graphimo' / 'addon-folders.json'
+    if not path.exists():
+        return []
+    folders = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(folders, list) or not all(isinstance(f, str) and Path(f).is_absolute() for f in folders):
+        raise ValueError("Invalid local addon folder settings")
+    return folders
+
+
 def enabled(name):
     return os.getenv('GRAPHIMO_DISABLE_ADDONS') != '1' and name not in {
         item.strip() for item in os.getenv('GRAPHIMO_DISABLED', '').split(',')
@@ -27,10 +37,15 @@ def discover(disabled=()):
             errors[ep.name]=str(e)
     # Source checkouts can discover bundled addon manifests too, without domain-specific core code.
     manifests = list(Path(__file__).parent.glob('*/manifest.json'))
-    for folder in os.getenv('GRAPHIMO_ADDON_PATH', '').split(os.pathsep):
+    try:
+        folders = local_folders()
+    except (OSError, ValueError) as exc:
+        errors['local-folders'] = str(exc)
+        folders = []
+    for folder in os.getenv('GRAPHIMO_ADDON_PATH', '').split(os.pathsep) + folders:
         if folder:
             manifests.append(Path(folder) / 'manifest.json')
-    for manifest in manifests:
+    for manifest in dict.fromkeys(manifests):
         try:
             info=json.loads(manifest.read_text())
             if info.get('id') in disabled or not enabled(info.get('id', manifest.parent.name)):
