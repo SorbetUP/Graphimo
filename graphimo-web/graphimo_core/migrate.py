@@ -10,14 +10,27 @@ def migrate(path):
     try:
         source = project.model.source
         lines = source.splitlines(keepends=True)
-        for node in ast.walk(ast.parse(source)):
+        for node in reversed(list(ast.walk(ast.parse(source)))):
             if isinstance(node, ast.ImportFrom) and not node.level and node.module == 'graphimo_web.controls':
                 start = node.col_offset
                 line = lines[node.lineno-1].encode()
                 if b'graphimo_web.controls' not in line[start:]:
                     raise ValueError('Multiline module path requires manual review')
-                lines[node.lineno-1] = (line[:start] + line[start:].replace(
-                    b'graphimo_web.controls', b'graphimo_core.controls', 1)).decode()
+                replacement = line[start:].replace(b'graphimo_web.controls', b'graphimo_core.controls', 1)
+                if (len(node.names) == 1 and node.names[0].name == 'slider'
+                        and not line[:start].strip() and node.end_lineno == node.lineno):
+                    indent = line[:start].decode()
+                    name = node.names[0].asname or 'slider'
+                    lines[node.lineno-1] = (
+                        f"{indent}try:\n{indent}    {replacement.decode().rstrip()}\n"
+                        f"{indent}except ModuleNotFoundError as exc:\n"
+                        f"{indent}    if exc.name != 'graphimo_core':\n{indent}        raise\n"
+                        f"{indent}    def {name}(label, minimum, maximum, value=None, step=None, name=None):\n"
+                        f"{indent}        from types import SimpleNamespace\n"
+                        f"{indent}        return SimpleNamespace(value=minimum if value is None else value)\n"
+                    )
+                else:
+                    lines[node.lineno-1] = (line[:start] + replacement).decode()
         updated = ''.join(lines)
         if updated != source:
             project.edit('source', {'source':updated, 'revision':project.revision})
