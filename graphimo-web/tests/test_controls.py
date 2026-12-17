@@ -289,3 +289,29 @@ def test_control_undo_moves_head_and_clears_kernel_defaults(project):
     project.edit('undo', {})
     run(project)
     assert control_of(project)['value'] == .3
+
+
+def test_previous_slider_import_and_checkpoint(tmp_path):
+    from graphimo_core.kernel_support import restore
+    from graphimo_core.migrate import migrate
+    from graphimo_core.new import TEMPLATE
+    from graphimo_core.controls import Slider
+    path = tmp_path/'old.py'
+    old = TEMPLATE.replace('    return value * 2', '    from graphimo_web.controls import slider\n    return slider("rate", 0, 10, value)')
+    path.write_text(old)
+    assert migrate(path)
+    assert not migrate(path)
+    assert 'from graphimo_core.controls' in path.read_text()
+    project = Project(path)
+    try:
+        project.edit('undo', {})
+        assert path.read_text() == old
+    finally:
+        project.close()
+    import pickle
+    checkpoint = tmp_path/'old.pkl'
+    raw = pickle.dumps(Slider('rate', 0, 10, 4), protocol=2)
+    checkpoint.write_bytes(raw.replace(b'graphimo_core.controls', b'graphimo_web.controls'))
+    result = {}
+    restore(result, 'x', checkpoint)
+    assert result['x'].value == 4

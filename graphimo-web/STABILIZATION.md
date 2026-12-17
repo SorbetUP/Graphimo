@@ -4,6 +4,15 @@ Branche sb/graphimo-spec-v2, départ 14dafba. Tests sur projets temporaires.
 Suite lancée au départ — 157 réussis en 255,46 s. Les serveurs enfants ont pu lire des changements pendant la suite.
 Référence Chromium 1280 × 720 — canvas, bibliothèque et logs avant modification.
 
+## Depuis b6e2287
+
+- Distribution graphimo-core, commande graphimo, imports graphimo_core. Environnement dédié au canvas, le prototype parent possède ses propres modules. Migration explicite des imports directs de contrôles, lecture des anciens Slider. Fichiers et manifestes historiques inchangés.
+- Registre graphimo.addons et manifestes pour actions, observateurs et métriques. --addon-dir charge du code local de confiance. --dev relit le frontend, le Python exige un redémarrage. URL par identifiants de canvas, groupes et modèle. Sélection, panneau, brouillon de fonction et caméra locaux. Lecture du Python d’un autre canvas pendant un run.
+- Composants .components hérités par dossier, copie indépendante à l’insertion. Recherche commune palette et couches. Indexation des entrées au rendu. Polling au repos 1,95 s, onglet masqué 13 s, calcul actif 650 ms.
+- Suite intermédiaire propre en trois lots 86 + 85 + 65 réussis, maximum 159 s, DVC local. Ensuite 7 tests navigateur de recherche et 7 de navigation/mini-carte, lots recouvrants. Migration, restauration, reprise et observateurs PyTorch 12 réussis en 59,89 s. Régression trackpad reproduite et corrigée. Chromium --dev, JS changé avec même PID du kernel, URL et sélection après redémarrage, résultat non valide. Slider intermittent au premier passage, réussi isolément puis en suite.
+- bench_daily.py, somme de 1 million, 5 passages forcés. Python 7 ms à chaud, Core 50–53 ms, addons 49–52 ms. Premier passage Core 2,53 s, addons 2,59 s. RSS processus 53/49 Mio, enfant 145/147 Mio. bench_canvas.py, 1 000 blocs sans liens, 493 ms, 15,4 ms/image sur 60 événements synthétiques, tas JS 11,4 Mio, serveur 79,4 Mio. Mesures ponctuelles avant sauvegarde trackpad.
+- Restent notamment les composants liés sans copie, l’édition de bibliothèque unifiée, le rechargement Python à chaud, les destinations spécifiques des actions et la récupération des brouillons conflictuels. Lecture inactive limitée au source. Pas de mesure de graphe dense ni de migration générale des imports tiers.
+
 ## Corrections et décisions
 
 - a2789a6, bc0deb1 — deux presets PyTorch déplacés dans l’addon. GRAPHIMO_DISABLE_ADDONS=1 coupe la découverte, y compris les ressources du viewer. Aperçus de ports fondés sur le type Python.
