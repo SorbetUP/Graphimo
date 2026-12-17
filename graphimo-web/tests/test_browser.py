@@ -281,3 +281,64 @@ def test_browser_workflow(tmp_path):
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait()
+
+
+
+def test_external_file_change_offers_reload_action(tmp_path):
+    p = tmp_path / 'demo.py'
+    shutil.copy(ROOT / 'examples' / 'demo.py', p)
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+    proc = subprocess.Popen(
+        [sys.executable, '-m', 'graphimo_core', str(p), '--port', str(port), '--no-browser'],
+        cwd=ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    url = f'http://127.0.0.1:{port}'
+    try:
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(url, timeout=0.5).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            pytest.fail('Graphimo server did not start')
+
+        with sync_playwright() as pw:
+            binary = os.environ.get('CHROMIUM_PATH') or shutil.which('chromium')
+            browser = pw.chromium.launch(
+                executable_path=binary,
+                headless=True,
+                args=['--no-sandbox'] if binary else [],
+            )
+            page = browser.new_page(viewport={'width': 1280, 'height': 800})
+            try:
+                page.goto(url)
+            except PlaywrightError as exc:
+                if 'ERR_BLOCKED_BY_ADMINISTRATOR' in str(exc):
+                    pytest.skip('Browser environment policy blocks localhost navigation; run on desktop.')
+                raise
+
+            expect(page.locator('#node-1a2b3c4d')).to_be_visible()
+            # Modify the file on disk outside Graphimo.
+            p.write_text(p.read_text().replace('n=12', 'n=20', 1))
+            # Trigger a mutation that hits check_disk().
+            page.locator('#node-2a2b3c4d .port-input-control').first.fill('4.0')
+            page.locator('#node-2a2b3c4d .port-input-control').first.press('Enter')
+
+            reload_btn = page.locator('#notice .toast-action')
+            expect(reload_btn).to_be_visible()
+            expect(reload_btn).to_have_text('Reload from disk')
+            reload_btn.click()
+            expect(page.locator('#notice')).to_be_hidden()
+            browser.close()
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()

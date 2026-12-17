@@ -414,8 +414,10 @@ small, .hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
 .node-output-tools .icon { width: 13px; height: 13px; }
 .inspector .node-result, .result-dialog .node-result { margin: 0; }
 /* Shared surfaces for code, settings and notebook output. */
-.toast { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%); z-index: 30; max-width: min(650px,70vw); background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); padding: 9px 13px; border-radius: 9px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.toast { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%); z-index: 30; max-width: min(650px,70vw); display: flex; align-items: center; gap: 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow); padding: 9px 13px; border-radius: 9px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .toast.error { color: var(--red); border-color: var(--red); }
+.toast-action { flex: none; padding: 4px 10px; font-size: 12px; font-weight: 600; border-radius: 6px; border: 1px solid var(--line); background: var(--panel, var(--bg)); color: var(--ink); cursor: pointer; }
+.toast-action:hover { border-color: var(--primary); color: var(--primary); }
 dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow); width: min(820px,94vw); padding: 0; }
 dialog::backdrop { background: #10101555; }
 .dialog-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); gap: 8px; }

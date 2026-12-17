@@ -109,10 +109,20 @@ function toast(msg, error = false) {
     if (!msg)
         return;
     const t = $('notice');
-    t.textContent = msg;
+    t.replaceChildren(document.createTextNode(msg));
+    const needsReload = error && String(msg).includes('Reload from disk');
+    if (needsReload) {
+        const btn = el('button', 'toast-action', 'Reload from disk');
+        btn.type = 'button';
+        btn.onclick = async () => {
+            t.classList.add('hidden');
+            await safeAction('reload', {});
+        };
+        t.append(btn);
+    }
     t.className = 'toast' + (error ? ' error' : '');
     clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => t.classList.add('hidden'), 4500);
+    noticeTimer = setTimeout(() => t.classList.add('hidden'), needsReload ? 12000 : 4500);
 }
 async function action(path, data = {}, opts = {}) {
     try {
