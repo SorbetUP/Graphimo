@@ -101,6 +101,7 @@ class Project(EditHistory):
         self.module_hashes = {}
         self.active_run = None
         self.worker=None
+        self.variants = None
         self.loaded_hash=None
         self.snapshot_limit=snapshot_limit
         self.model=self.parse(self.path.read_text())
@@ -667,7 +668,7 @@ class Project(EditHistory):
                 page = self.snapshot_history(i)
                 instances.append({**asdict(n), 'definition': asdict(d), 'runtime': s,
                                   'position': self.layout.get(i), 'history': page['items'], 'history_before': page['before']})
-            return {'resources': self.kernel.resources() if self.active_run else None, 'name': self.path.name, 'viewport_id': self.viewport_id, 'source': self.model.source, 'definitions': [asdict(d) for d in self.model.definitions.values()], 'instances': instances, 'edges': self.model.edges(), 'busy': self.busy, 'phase': self.phase, 'queued': list(self.queued), 'notice': self.notice, 'logs': self.logs[-300:], 'revision': self.revision, 'widgets': self.widgets.snapshot(), 'can_undo': bool(self.edit_undo), 'can_redo': bool(self.edit_redo)}
+            return {'resources': self.kernel.resources() if self.active_run else None, 'name': self.path.name, 'viewport_id': self.viewport_id, 'source': self.model.source, 'definitions': [asdict(d) for d in self.model.definitions.values()], 'instances': instances, 'edges': self.model.edges(), 'busy': self.busy, 'phase': (f"Variant {self.variants['index']} of {len(self.variants['cases'])}" if self.variants else self.phase), 'queued': list(self.queued), 'notice': self.notice, 'logs': self.logs[-300:], 'revision': self.revision, 'widgets': self.widgets.snapshot(), 'can_undo': bool(self.edit_undo), 'can_redo': bool(self.edit_redo)}
     def log_display(self, ident, run_id, data, metadata):
         # Keep image bytes out of the state polled by every canvas.
         marker = metadata.get('graphimo')
@@ -776,6 +777,59 @@ class Project(EditHistory):
             selected=set(m.instances)
         return [i for i in m.order() if i in selected and i not in blocked
                 and (force or i in requested or self.state[i]['status'] != 'valid')]
+    def run_variants(self, data):
+        with self.lock:
+            self.check_idle()
+            ident, group = data['id'], data['group']
+            if ident not in self.model.instances:
+                raise GraphError('Unknown node')
+            if not isinstance(group, str) or not group.strip() or len(group) > 4096:
+                raise GraphError('Invalid variant group')
+            batch = 'cases' in data
+            cases = data['cases'] if batch else [data['inputs']]
+            node = self.model.instances[ident]
+            ports = {p.name for p in self.model.definitions[node.function].inputs}
+            if not isinstance(cases, list) or not cases or any(
+                    not isinstance(case, dict) or case.keys() - ports for case in cases):
+                raise GraphError('Expected a list of input overrides')
+            json.dumps(cases, allow_nan=False)
+            bindings = node.bindings if batch else data['bindings']
+            self.variants = dict(id=ident, group=group, bindings=bindings.copy(), cases=cases,
+                                 revision=data['revision'], index=0, batch=batch)
+            try:
+                return self._next_variant(None)
+            except Exception:
+                self.variants = None
+                raise
+
+    def _next_variant(self, previous):
+        # Called under the project lock, including the handoff between runs.
+        seq = self.variants
+        ident = seq['id']
+        with self.writer:
+            self.check_disk()
+            self.check_edit_revision('source', seq)
+            model = self.parse(self.model.source)
+            model.instances[ident].bindings = seq['bindings'].copy()
+            for port, value in seq['cases'][seq['index']].items():
+                if seq['batch'] and isinstance(value, str) and value.startswith('$previous.'):
+                    name = value[len('$previous.'):]
+                    points = [row for key, row in self.run_steps.get(previous, ())
+                              if key == ident and name in row.get('metrics', {})]
+                    if not points:
+                        raise GraphError('No previous metric for ' + value)
+                    value = points[-1]['metrics'][name]
+                model.set_binding(ident, port, repr(value))
+            model = self.parse(model.render())
+            if ident in model.blocked():
+                raise GraphError('Variant has missing inputs')
+            before = self.graph_snapshot()
+            self.commit(model)
+            self.record_edit(before)
+            seq['index'] += 1
+            seq['revision'] = self.revision
+            return dict(run_id=self.run(ident, group=seq['group']), revision=self.revision)
+
     def run(self, target=None, force=False, parallel=False, cascade=True, *, control_changed=False, group=None):
         with self.lock:
             self.check_idle()
@@ -860,6 +914,17 @@ class Project(EditHistory):
                 self.active_run = None
                 self.queued=[]
                 self.phase=''
+                if self.variants:
+                    if outcome == 'completed' and self.variants['index'] < len(self.variants['cases']):
+                        try:
+                            if experiments.read(self, run_id)['status'] != 'completed':
+                                raise GraphError('Previous run was not saved')
+                            self._next_variant(run_id)
+                        except Exception as exc:
+                            self.notice = f'Variants stopped: {exc}'
+                            self.log('system', self.notice, kind='run_error', run_id=run_id)
+                    if not self.busy:
+                        self.variants = None
     def execute_nodes(self, ids, *, run_id=None):
         with tempfile.TemporaryDirectory(dir=self.meta) as temp:
             jobs=[]

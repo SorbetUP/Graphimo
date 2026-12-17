@@ -11,6 +11,11 @@ def train(start=0):
     from IPython.display import display
     from pathlib import Path
     display({"image/png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="}, raw=True)
+    if start == 3 and Path('hold').exists():
+        for _ in range(100):
+            if not Path('hold').exists():
+                break
+            time.sleep(.1)
     for step in (start + 1, start + 2):
         display({"application/json": {"epoch": step, "loss": 1 / step}}, raw=True,
                 metadata={"graphimo": {"step": step}}, display_id="epoch")
@@ -202,7 +207,16 @@ def test_live_canvas_and_client(tmp_path):
                 page.locator('.node-header').first.click(button='right')
             page.locator('#context-variants').click()
             page.locator('#ask-input').fill('[{"start":3},{"start":"$previous.epoch"}]')
-            page.locator('#ask-confirm').click()
+            (tmp_path/'hold').touch()
+            with page.expect_response('**/api/experiments/variant') as submitted:
+                page.locator('#ask-confirm').click()
+            assert submitted.value.ok
+            page.close()
+            assert client.state()['phase'] == 'Variant 1 of 2'
+            (tmp_path/'hold').unlink()
+            page = browser.new_page(viewport={"width":896, "height":822})
+            page.on("pageerror", lambda exc: errors.append(str(exc)))
+            page.goto(url)
             deadline = time.monotonic()+15
             while time.monotonic()<deadline:
                 variants = list(client.query(group=client.experiments()[0]['group'])) if client.experiments()[0]['group'] else []
@@ -527,5 +541,25 @@ def test_partial_manifest_does_not_hide_step_history(tmp_path):
         curves = experiments.series(p,run)
         assert curves[NODE+' · loss'] == [(1,3),(2,2)]
         assert curves['Kernel · CPU (%)'] == [(1,120)]
+    finally:
+        p.close()
+
+
+def test_variant_interrupt_stops_sequence(tmp_path):
+    path = tmp_path / 'train.py'
+    path.write_text(SOURCE)
+    p = Project(path)
+    try:
+        run = p.run_variants(dict(id=NODE, group='batch', revision=p.revision,
+                                  cases=[{'start':0}, {'start':8}]))['run_id']
+        deadline = time.monotonic() + 15
+        while not p.run_steps.get(run) and time.monotonic() < deadline:
+            time.sleep(.05)
+        assert p.run_steps[run] and p.view()['phase'] == 'Variant 1 of 2'
+        p.interrupt()
+        p.worker.join(10)
+        assert not p.busy and p.variants is None
+        assert len(list((p.meta/'runs').glob('*.json'))) == 1
+        assert 'start=8' not in path.read_text()
     finally:
         p.close()
