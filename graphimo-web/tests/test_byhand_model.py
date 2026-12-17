@@ -217,3 +217,13 @@ def test_restore_sequential_architecture(tmp_path):
         assert 'GELU' in str(project.state[node]['ports'][0]['architecture'])
     finally:
         project.close()
+
+
+def test_layer_picker_rejects_changed_component(monkeypatch):
+    from graphimo_core.addons.pytorch import CPU_MODEL, layers
+    monkeypatch.setattr(layers, 'catalog', lambda: [])
+    saved = {'a': dict(name='ReLU', args='', category='Saved')}
+    choice = layers.prepare(CPU_MODEL, {}, saved)['layers'][0]
+    saved['a']['name'] = 'Sigmoid'
+    with pytest.raises(ValueError, match='changed'):
+        layers.prepare(CPU_MODEL, dict(layer=0, target=0, args='', component=choice.get('component')), saved)

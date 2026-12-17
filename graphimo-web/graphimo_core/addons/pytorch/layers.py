@@ -1,6 +1,7 @@
 """PyTorch layer discovery and source edits. Never execute project code here."""
 import ast
 import functools
+import hashlib
 import json
 import subprocess
 import sys
@@ -206,14 +207,19 @@ def prepare(source, data, saved):
         updated = (source.encode()[:start] + replacement.encode() + source.encode()[end:]).decode()
         ast.parse(updated)
         return {'source': updated}
+    def fingerprint(entry):
+        return hashlib.sha256(json.dumps(entry, sort_keys=True).encode()).hexdigest()
+
     layers = [*saved.values(), *catalog()]
     if 'layer' not in data:
-        return dict(layers=[{k:v for k,v in entry.items() if k != 'code'} for entry in layers],
+        return dict(layers=[dict(component=fingerprint(entry), **{k:v for k,v in entry.items() if k != 'code'}) for entry in layers],
                     targets=[name for name, *_ in places], positions=[place[3] for place in places])
     index, target = data['layer'], data['target']
     if not (0 <= index < len(layers) and 0 <= target < len(places)):
         raise ValueError('Select a layer and an insertion point')
     layer = layers[index]
+    if 'component' in data and data['component'] != fingerprint(layer):
+        raise ValueError('This component changed. Reopen Add layer.')
     name = layer['name']
     args = data['args'].strip()
     if '...' in args:

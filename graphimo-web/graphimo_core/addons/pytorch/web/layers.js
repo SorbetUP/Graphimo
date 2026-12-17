@@ -62,7 +62,7 @@ window.layerPicker = function (editor, prepare, apply, searchComponents) {
         submit.disabled = true;
         const id = generation;
         try {
-            const result = await prepare({source, layer:selected.index, target:Number(target.value),
+            const result = await prepare({source, layer:selected.index, component:selected.component, target:Number(target.value),
                 args:args.value, cursor:editor.selectionStart});
             if (id !== generation) return;
             if (source !== editor.value) throw Error('Source changed. Reopen Add layer.');
