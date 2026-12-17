@@ -484,6 +484,7 @@ function renderOutputs(container, n, expanded = false) {
     if (n.runtime.reason)
         container.append(el('div', 'notice', n.runtime.reason));
 }
+function focusHistoryBlock(id) { select(id); }
 async function compareSeries(host, earlier, later, extra) {
     const keys = [earlier, later, ...extra];
     const colors = ['#358cf0','#e48122','#25a977','#c65d98','#8982eb'];
@@ -516,6 +517,15 @@ async function compareSeries(host, earlier, later, extra) {
         finally { history.disabled = false; }
     });
     history.title = 'Python sources, parameters, result references and numeric series. No binary artifacts.';
+    if (!currentScope()) host.append(button('Add experiments to canvas', async event => {
+        const add = event.currentTarget;
+        add.disabled = true;
+        try {
+            const {id} = await action('experiments/block', {runs:keys, revision:state.revision, ...palettePoint()});
+            $('result-dialog').close();
+            focusHistoryBlock(id);
+        } catch { add.disabled = false; }
+    }));
     if (!select.length) { host.append(history); return; }
     const plot = el('canvas');
     plot.width = 900;

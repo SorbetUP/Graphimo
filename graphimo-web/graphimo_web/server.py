@@ -380,6 +380,34 @@ def create_app(project: Project, token=None):
         from .experiments import archive
         return Response(archive(project, run_id, workspace=workspace), media_type="application/zip")
 
+    @app.post("/api/experiments/block")
+    def history_block(data: dict):
+        import json
+        from .experiments import read, series
+        with project.lock, project.writer:
+            project.check_edit_revision('source', {'revision': data['revision']})
+            ids = data['runs']
+            if not isinstance(ids, list) or not ids:
+                raise GraphError('Select at least one experiment')
+            rows = []
+            for key in dict.fromkeys(ids):
+                run = read(project, key)
+                if run['status'] == 'running':
+                    raise GraphError('Wait for the run to finish')
+                row = {k: run[k] for k in ('id', 'parent', 'started', 'status', 'source',
+                       'canvas', 'name', 'note', 'group', 'controls', 'results', 'variant') if k in run}
+                row['series'] = series(project, key)
+                rows.append(row)
+            # Freeze portable data so the program never reads its own changing history.
+            payload = json.dumps(rows, separators=(',', ':'), allow_nan=False)
+            if len(payload) > 1024 * 1024:
+                raise GraphError('Selection exceeds 1 MiB of inline data. Select fewer runs.')
+            name = 'experiments_' + project.hash(payload)[:12]
+            if name in project.model.definitions:
+                raise GraphError('This selection already exists as ' + name)
+            source = f'def {name}():\n    import json\n    return json.loads({payload!r})'
+            return dict(id=scopes.add_definition(name, source, x=data.get('x', 80), y=data.get('y', 80)))
+
     @app.post("/api/experiment")
     def experiment(data: dict):
         from .experiments import read
