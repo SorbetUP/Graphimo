@@ -602,9 +602,18 @@ async function openExperiments() {
         const output = el('div', 'run-comparison');
         const search = el('input');
         search.type = 'search';
-        search.placeholder = 'Name, group, parent, parameter or YYYY-MM-DD';
+        search.placeholder = 'Name, metric, group, parent, parameter, date';
         search.setAttribute('aria-label', 'Find runs');
         form.append(search);
+        if (!currentScope()) {
+            const query = button('Add local history query', async () => {
+                if (!await ask({title:'Read local run manifests?', message:'Run this block to refresh. Requires the local .graphimo runs folder. For portable data, add a frozen selection instead.'})) return;
+                const {id} = await action('experiments/block', {local:true, revision:state.revision, ...palettePoint()});
+                $('result-dialog').close();
+                focusHistoryBlock(id);
+            });
+            form.append(query);
+        }
         const choices = ['Earlier', 'Later'].map((label, index) => {
             const row = el('label', '', label);
             const select = el('select');
@@ -750,7 +759,7 @@ async function openExperiments() {
             const query = search.value.toLowerCase().trim();
             tree.open = !!query;
             for (const [i,run] of runs.entries()) {
-                const hide = ![run.id,run.name,run.group,run.note,run.status,run.parent,JSON.stringify(run.controls),JSON.stringify(run.variant),new Date(run.started*1000).toISOString().slice(0,10)].join(' ').toLowerCase().includes(query);
+                const hide = ![run.id,run.name,run.group,run.note,run.status,run.parent,run.metrics,JSON.stringify(run.controls),JSON.stringify(run.variant),new Date(run.started*1000).toISOString().slice(0,10)].join(' ').toLowerCase().includes(query);
                 for (const field of [...choices, overlays]) field.options[i].hidden = hide;
                 items.get(run.id)?.classList.toggle('hidden',hide);
             }

@@ -48,3 +48,18 @@ def test_frozen_json_moves_with_project(tmp_path):
     with pytest.raises(ValueError, match='modified'):
         python_project_archive(p)
     p.close()
+
+
+def test_local_history_refresh_excludes_current_run(tmp_path):
+    path = tmp_path / 'workflow.py'
+    path.write_text(TEMPLATE)
+    p = Project(path)
+    with TestClient(create_app(p, 'test'), headers={'x-graphimo-token':'test'}) as c:
+        response = c.post('/api/experiments/block', json=dict(local=True, revision=p.revision))
+        ident = response.json()['id']
+        for count in (1, 2):
+            p.run(ident)
+            p.worker.join(30)
+            assert p.state[ident]['status'] == 'valid', p.notice
+            script = f"import runpy; assert len(runpy.run_path('workflow.py')['local_experiments']()) == {count}"
+            subprocess.run([sys.executable,'-IS','-c',script], cwd=tmp_path, check=True)
