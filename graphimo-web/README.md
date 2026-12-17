@@ -27,7 +27,17 @@ python -m pip install -e '.[full]'
 python -m graphimo_web /chemin/vers/experiment.py
 ```
 
-Pour une installation sans PyTorch : `GRAPHIMO_LIGHT=1 ./launch.command`. Le code est local et exécute tes fonctions avec tes droits utilisateur. Ne lance que des projets et des snapshots fiables.
+## Canvas et extensions
+
+Ouvrir un fichier avec `graphimo-canvas mon_script.py` conserve le fonctionnement historique. Passer un dossier dédié existant pour gérer plusieurs canvas avec un seul serveur, par exemple `graphimo-canvas mes_projets`. Dans **More → Canvases**, saisir `projet/dossier/nom` pour créer ou déplacer un canvas. Chaque canvas contient un `main.py` autonome. Les dossiers existants sans marqueur `.canvas-id` restent hors catalogue. Pour déplacer le canvas actif, en ouvrir un autre. Le changement ferme le kernel inactif et invalide les anciens onglets. Fermer le terminal et terminer les calculs avant de changer.
+
+- **Compare runs → Add experiments to canvas** crée une fonction Python contenant les séries et les références des exécutions sélectionnées (1 Mio de JSON maximum). Les fichiers binaires restent séparés.
+- **Use file in canvas** place une pièce jointe dans `resources/<sha256>/`. Pour un pointeur DVC, utiliser `dvc checkout` depuis son dossier avec un cache disponible ou `dvc pull` avec un dépôt distant configuré.
+- **More → Presentation** parcourt les vues enregistrées dans le navigateur, avec les flèches et une légende par vue. Les sorties Markdown, graphiques et widgets proviennent des blocs.
+- `--no-addons` désactive les extensions. Répéter `--disable-addon ID` pour exclure certains modules (`presentation`, `monitor`, `byhand.pytorch`, `dvc`). Installer et mettre à jour les paquets de confiance avec pip dans le même environnement puis redémarrer le serveur.
+- Les points d’entrée `graphimo.addons` acceptent un objet avec `id`, une liste facultative `requires_addons` et une méthode facultative `extend(parents)` renvoyant l’extension configurée avec le même identifiant. Les groupes historiques `graphimo_web.metablocks` et `graphimo_web.observers` restent reconnus.
+
+Pour installer les bibliothèques scientifiques sans PyTorch : `GRAPHIMO_LIGHT=1 ./launch.command`. Le code est local et exécute tes fonctions avec tes droits utilisateur. Ne lance que des projets et des snapshots fiables.
 
 ## Parcours de test V1
 

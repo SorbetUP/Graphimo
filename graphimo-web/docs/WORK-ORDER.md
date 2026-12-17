@@ -1,4 +1,4 @@
-# Ordre de travail — interface Graphimo Web
+# Ordre de travail — interface Graphimo
 
 Ce fichier est la seule source de vérité pour les agents qui travaillent sur
 l'interface. Une tâche par commit, une vérification par itération, aucune
