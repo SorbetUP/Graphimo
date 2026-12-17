@@ -1851,6 +1851,16 @@ function renderInspector(force = false) {
     functionLabel.title = sourceFunctionName;
     const wrapButton = el('button', 'code-wrap-toggle', 'Wrap');
     wrapButton.setAttribute('aria-pressed', 'true');
+    if (!n.definition.imported && !currentScope()) {
+        functionLabel.append(button('Rename', async () => {
+            const name = await ask({title:'Rename Python function', value:n.function,
+                message:'Updates all blocks using this function.', confirmLabel:'Rename'});
+            if (!name || name === n.function || !editor.isConnected) return;
+            if (!/^[A-Za-z_]\w*$/.test(name)) return toast('Enter a Python identifier.', true);
+            editor.value = editor.value.replace(/^(\s*(?:async\s+)?def\s+)\w+/m, (_, prefix) => prefix + name);
+            editor.dispatchEvent(new Event('input'));
+        }));
+    }
     functionLabel.append(wrapButton);
     const shell = el('div', 'code-editor-shell');
     shell.classList.add('wrapped');

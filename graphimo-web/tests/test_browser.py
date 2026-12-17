@@ -264,6 +264,12 @@ def test_browser_workflow(tmp_path):
                 standalone.press('ArrowRight')
             expect(standalone).to_have_value('0.6')
             assert untouched.evaluate('node => node.isConnected')
+            page.locator('.node.selected .node-heading strong').dblclick(timeout=4000)
+            page.locator('.code-function-label').get_by_text('Rename').click(timeout=5000)
+            page.locator('#ask-input').fill('learning_rate')
+            page.locator('#ask-confirm').click()
+            expect(page.locator('.node-heading strong', has_text='learning_rate')).to_be_visible()
+            assert 'def learning_rate(' in p.read_text()
             assert not errors, errors
             assert 'scale=2.0' in p.read_text()
             browser.close()

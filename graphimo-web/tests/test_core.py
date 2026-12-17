@@ -482,3 +482,12 @@ def test_run_reuses_edges_for_invalidation_and_parent_versions(project, monkeypa
         assert project.history[node][-1]['parents'] == {
             parent: project.state[parent]['version'] for parent in parents
         }
+
+def test_rename_preserves_instances_and_connections():
+    g = graph()
+    original = '# graphimo:node\n' + g.definitions['normalize'].source
+    renamed = g.replace_function('normalize', original.replace('def normalize(', 'def rescale('))
+    assert renamed.instances['2a2b3c4d'].function == 'rescale'
+    assert renamed.edges() == g.edges()
+    with pytest.raises(GraphError):
+        g.replace_function('normalize', original.replace('def normalize(', 'def generate('))

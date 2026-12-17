@@ -243,13 +243,14 @@ class ProjectSource:
             elif any(x in blocked for x in dependencies[i]):
                 blocked[i]='upstream unavailable'
         return blocked
-    def render(self):
+    def render(self, *, rename=None):
         blocked=self.blocked()
         lines=[]
         for i in self.order():
             n=self.instances[i]
             lines.append(f'{self.indent}# graphimo:instance {i}'+(' disabled' if n.disabled else '')+'\n')
-            call=f'{n.variable} = {n.function}('+', '.join(f'{k}={v}' for k, v in n.bindings.items())+')'
+            function = rename.get(n.function, n.function) if rename else n.function
+            call=f'{n.variable} = {function}('+', '.join(f'{k}={v}' for k, v in n.bindings.items())+')'
             lines.append(self.indent+('# ' if i in blocked else '')+call+'\n')
         lines.append(self.indent+'pass\n')
         return ''.join(self.lines[: self.start+1]+lines+self.lines[self.end:])
@@ -300,8 +301,6 @@ class ProjectSource:
         if len(replacement_tree.body) != 1 or not isinstance(replacement_tree.body[0], (ast.FunctionDef, ast.AsyncFunctionDef)):
             raise GraphError('Block code must contain exactly one function')
         replacement_fn = replacement_tree.body[0]
-        if replacement_fn.name != name:
-            raise GraphError(f'Function name must remain {name!r}')
         replacement_lines = source.splitlines(keepends=True)
         first = min([replacement_fn.lineno] + [item.lineno for item in replacement_fn.decorator_list])
         marked = first > 1 and NODE_MARK.match(replacement_lines[first - 2].strip())
@@ -322,8 +321,23 @@ class ProjectSource:
             start -= 1
         end = current.end_lineno
         replacement = source.rstrip('\n') + '\n'
-        lines = self.lines[:start] + replacement.splitlines(keepends=True) + self.lines[end:]
-        return ProjectSource(''.join(lines))
+        lines = self.lines
+        new = replacement_fn.name
+        if new != name:
+            import symtable
+            if new in self.definitions or new in symtable.symtable(self.source, '<canvas>', 'exec').get_identifiers():
+                raise GraphError(f'Name already in use: {new}')
+            # Only managed calls can be rewritten without guessing Python scope.
+            for item in self.tree.body:
+                if item is self.guard:
+                    continue
+                tree = replacement_fn if item is current else item
+                if any(isinstance(n, ast.Name) and n.id == name for n in ast.walk(tree)):
+                    raise GraphError('Update references outside the canvas in Python source first')
+            lines = self.render(rename={name:new}).splitlines(keepends=True)
+        lines = lines[:start] + replacement.splitlines(keepends=True) + lines[end:]
+        imports = {key:d for key,d in self.definitions.items() if d.imported}
+        return ProjectSource(''.join(lines), imports)
 
     def connect(self, source, target, port, index):
         bindings = self.instances[target].bindings
