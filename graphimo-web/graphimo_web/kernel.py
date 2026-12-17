@@ -54,8 +54,10 @@ class Kernel:
         self.unsolicited=None
         self.changed_modules=set()
         self.samples=None
+        self.accelerator_sampler = None
 
     def start_sampling(self):
+        self.accelerator_sampler = None
         self.samples = []
         self.sample_origin = self.next_sample = time.monotonic()
         self.sample_interval = 1
@@ -71,6 +73,13 @@ class Kernel:
             values = self.resources()
             if not values:
                 return
+            if not final and 'threads' in values and now - self.sample_origin >= 1:
+                from .addons.monitor import AcceleratorSampler
+                if self.accelerator_sampler is None:
+                    self.accelerator_sampler = AcceleratorSampler()
+                reading = self.accelerator_sampler.sample()
+                if reading is not None:
+                    values['accelerators'] = reading
             if len(self.samples) >= 512:
                 self.samples = self.samples[::2]
                 self.sample_interval *= 2

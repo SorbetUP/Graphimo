@@ -2512,6 +2512,11 @@ function renderLogs() {
         if (Number.isFinite(sample.cpu_pct)) parts.push(sample.cpu_pct.toFixed(1) + '% CPU');
         if (Number.isFinite(sample.threads)) parts.push(sample.threads + ' threads');
         if (Number.isFinite(sample.ram_available)) parts.push((sample.ram_available/1024).toFixed(1) + ' GiB available');
+        if (sample.accelerators) {
+            const metrics = Object.entries(sample.accelerators);
+            if (!metrics.length) parts.push('GPU unavailable');
+            for (const [label, value] of metrics) parts.push(label + ' ' + value.toFixed(1));
+        }
         usage.textContent = parts.join(' · ');
     }
     const allLogs = state?.logs || [];
