@@ -1,4 +1,4 @@
-export async function browse({request, el, button, ask}) {
+export async function browse({request, el, button, ask, readOnly}) {
     const dialog = document.getElementById('result-dialog');
     const body = document.getElementById('result-body');
     const search = el('input');
@@ -51,9 +51,27 @@ export async function browse({request, el, button, ask}) {
                     parent = path;
                 }
                 const row = el('div', 'canvas-entry');
-                row.append(button(label, () => change('open', name), name === active),
-                    button('Duplicate', () => change('duplicate', name)));
-                if (name !== active) row.append(button('Move / rename', () => change('move', name)));
+                const preview = el('pre', 'canvas-preview');
+                preview.hidden = true;
+                async function inspect() {
+                    if (!preview.hidden) {
+                        preview.hidden = true;
+                        preview.textContent = '';
+                        return;
+                    }
+                    try {
+                        const data = await request('canvases/preview?name=' + encodeURIComponent(name));
+                        preview.textContent = data.source;
+                        preview.hidden = false;
+                    } catch (error) { message.textContent = error.message; }
+                }
+                if (readOnly) row.append(button(label, inspect));
+                else {
+                    row.append(button(label, () => change('open', name), name === active),
+                        button('View code', inspect), button('Duplicate', () => change('duplicate', name)));
+                    if (name !== active) row.append(button('Move / rename', () => change('move', name)));
+                }
+                row.append(preview);
                 folders.get(parent).append(row);
             }
         }
@@ -81,7 +99,8 @@ export async function browse({request, el, button, ask}) {
         finally { busy = false; }
     };
     await refresh();
-    body.replaceChildren(search, button('New canvas', () => change('create')), button('Import project', () => change('import')), button('Import .py', () => file.click()), file, message, list);
+    if (readOnly) body.replaceChildren(search, el('p', 'hint', 'Run in progress · Select a canvas to read its saved Python.'), message, list);
+    else body.replaceChildren(search, button('New canvas', () => change('create')), button('Import project', () => change('import')), button('Import .py', () => file.click()), file, message, list);
     dialog.classList.add('canvas-sidebar');
     dialog.addEventListener('close', () => dialog.classList.remove('canvas-sidebar'), {once:true});
     dialog.showModal();

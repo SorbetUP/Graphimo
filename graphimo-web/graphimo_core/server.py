@@ -141,6 +141,14 @@ def create_app(project: Project, token=None, *, collection=None):
             return dict(active=project.root.relative_to(collection.root).as_posix(),
                         names=sorted(collection.names()))
 
+        @app.get("/api/canvases/preview")
+        def preview_canvas(name: str):
+            try:
+                folder = collection.change("open", name)
+                return dict(source=collection.entry(folder).read_text(encoding="utf-8"))
+            except (OSError, UnicodeError) as exc:
+                raise GraphError(str(exc)) from exc
+
         @app.post("/api/canvases")
         def change_canvas(data: dict):
             try:

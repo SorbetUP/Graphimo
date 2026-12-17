@@ -85,6 +85,10 @@ def test_navigate_and_present(tmp_path):
             page.get_by_role('button', name='Canvases').click()
             expect(page.locator('#result-title')).to_have_text('Lab/Automation')
             assert page.url != original_url
+            page.get_by_placeholder('Find a canvas or folder').fill('Example')
+            page.get_by_role('button', name='View code', exact=True).click()
+            expect(page.locator('.canvas-preview')).to_contain_text('def example')
+            page.get_by_placeholder('Find a canvas or folder').fill('')
             page.locator('.canvas-sidebar input[type=file]').set_input_files(str(path))
             page.locator('#ask-input').fill('Imported/Single')
             page.locator('#ask-confirm').click()
