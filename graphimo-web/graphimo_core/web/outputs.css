@@ -321,3 +321,7 @@
 .preview-history:not(:empty) { display:grid; gap:6px; padding:8px; color:var(--muted); font-size:12px; }
 .preview-history select { min-width:0; width:100%; }
 .preview-history pre { margin:0; color:var(--ink); max-height:12vh; }
+
+.draft-recovery { padding:8px 12px; max-height:32vh; overflow:auto; flex:none; }
+.draft-recovery summary { cursor:pointer; color:var(--primary); }
+.draft-recovery textarea { width:100%; height:16vh; font:12px/1.5 monospace; }

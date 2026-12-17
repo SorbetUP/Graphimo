@@ -44,7 +44,17 @@ def test_navigate_and_present(tmp_path):
             page.reload()
             expect(editor).to_have_value(original + '\ninvalid(')
             assert 'invalid(' not in path.read_text()
-            editor.fill(original)
+            page.evaluate("""() => {
+                const key = document.querySelector('.block-code-editor').dataset.draftKey;
+                const draft = JSON.parse(localStorage.getItem(key));
+                localStorage.setItem(key, JSON.stringify({...draft, base:'previous source'}));
+            }""")
+            page.reload()
+            expect(editor).to_have_value(original)
+            page.locator('.draft-recovery summary').click()
+            expect(page.get_by_label('Previous local draft')).to_have_value(original + '\ninvalid(')
+            page.get_by_text('Select text', exact=True).click()
+            assert page.evaluate('document.activeElement.selectionEnd') == len(original + '\ninvalid(')
             page.keyboard.press('Escape')
             page.wait_for_function("Object.keys(localStorage).some(k => k.startsWith('graphimo-viewport:'))")
             page.evaluate("""() => {
