@@ -165,7 +165,9 @@ def test_minimap_and_grid_snap(tmp_path):
 
             # Disable grid and verify dragging by a non-multiple offset does not snap to 30px.
             page.locator('#more-btn').click()
-            page.locator('#grid-toggle').click()
+            page.locator('#settings').click()
+            page.locator('#pref-grid').uncheck()
+            page.locator('#close-settings').click()
             hdr_box2 = node_header.bounding_box()
             assert hdr_box2 is not None
             sx2 = hdr_box2['x'] + hdr_box2['width'] / 2

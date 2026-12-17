@@ -3046,14 +3046,6 @@ canvas.addEventListener('contextmenu', e => {
     contextMenu.style.left = Math.max(6, Math.min(e.clientX, innerWidth-contextMenu.offsetWidth-6))+'px';
     contextMenu.style.top = Math.max(6, Math.min(e.clientY, innerHeight-contextMenu.offsetHeight-6))+'px';
 });
-$('grid-toggle').prepend(icon('grid'));
-$('grid-toggle').onclick = () => {
-    grid = !grid;
-    savePreference('grid', grid);
-    canvas.classList.toggle('no-grid', !grid);
-    $('grid-toggle').replaceChildren(icon('grid'), grid ? 'Hide grid' : 'Show grid');
-    $('grid-toggle').setAttribute('aria-pressed', String(grid));
-};
 $('zoom-reset').onclick = () => setZoom(1);
 $('undo').onclick = () => inModel() ? architecture()?.previous() : safeAction('edit/undo', {});
 $('redo').onclick = () => inModel() ? architecture()?.next() : safeAction('edit/redo', {});
@@ -3063,14 +3055,8 @@ try { theme = localStorage.getItem('graphimo-theme') || 'system'; } catch { /* b
 if (!themes.includes(theme)) theme = 'system';
 function applyTheme() {
     document.documentElement.dataset.theme = theme;
-    $('theme-toggle').replaceChildren(icon('panel'), 'Theme: ' + theme);
 }
 applyTheme();
-$('theme-toggle').onclick = () => {
-    theme = themes[(themes.indexOf(theme) + 1) % themes.length];
-    try { localStorage.setItem('graphimo-theme', theme); } catch { /* theme still applies for this session */ }
-    applyTheme();
-};
 for (const [id, glyph, label] of [
     ['select-tool','select','Select (V)'], ['pan-tool','hand','Pan (H)'], ['add-tool','plus','Add block (B)'],
     ['refresh-library','reload','Refresh library'], ['more-btn','more','More actions'],
@@ -3200,8 +3186,18 @@ for (const name of ['grid', 'images', 'follow']) {
         renderLogs();
     };
 }
-if (!$('pref-grid').checked) $('grid-toggle').onclick();
-$('pref-grid').onchange = () => $('grid-toggle').onclick();
+function applyGrid() {
+    grid = $('pref-grid').checked;
+    canvas.classList.toggle('no-grid', !grid);
+}
+applyGrid();
+$('pref-grid').onchange = () => {
+    applyGrid();
+    savePreference('grid', grid);
+};
+$('settings-dialog').addEventListener('click', e => {
+    if (e.target.closest('#project-tools button, #fit-menu, #zoom-reset')) $('settings-dialog').close();
+}, true);
 $('pref-map').onchange = () => mapToggle.onclick();
 $('pref-theme').onchange = e => {
     theme = e.target.value;
@@ -3432,7 +3428,8 @@ try {
                 });
             } catch (error) { toast(error.message, true); }
         });
-        $('saved-views').after(item);
+        if (addon.action_location === 'settings') $('project-tools').append(item);
+        else $('saved-views').after(item);
     }
     libraries = await request('library').catch(() => ({}));
     await refresh(true);
