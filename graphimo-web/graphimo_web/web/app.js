@@ -809,25 +809,29 @@ $('saved-views').onclick = () => {
 function runLabel(id) {
     return /^[a-f0-9]{32}$/.test(id) ? id.slice(0, 8) : id;
 }
+function outputGrid(ids) {
+    const grid = el('div', 'selected-outputs');
+    for (const id of ids) {
+        const n = state.instances.find(item => item.id === id);
+        if (!n) continue;
+        const section = el('section', 'selected-output');
+        const title = displayFunctionName(n.function) + ' · ' + (n.runtime.historical ? 'historical' : n.runtime.status);
+        const output = el('div', 'node-result');
+        renderOutputs(output, n, true);
+        for (const port of n.runtime.ports || []) {
+            if (!port.table && !port.shape && port.text != null)
+                output.append(el('pre', '', String(port.text)));
+        }
+        section.append(el('strong', '', title), output);
+        grid.append(section);
+    }
+    return grid;
+}
 function renderResultDialog() {
     $('save-view').hidden = !Array.isArray(resultId);
     if (Array.isArray(resultId)) {
         const body = $('result-body');
-        const grid = el('div', 'selected-outputs');
-        for (const id of resultId) {
-            const n = state.instances.find(item => item.id === id);
-            if (!n) continue;
-            const section = el('section', 'selected-output');
-            const title = displayFunctionName(n.function) + ' · ' + (n.runtime.historical ? 'historical' : n.runtime.status);
-            const output = el('div', 'node-result');
-            renderOutputs(output, n, true);
-            for (const port of n.runtime.ports || []) {
-                if (!port.table && !port.shape && port.text != null)
-                    output.append(el('pre', '', String(port.text)));
-            }
-            section.append(el('strong', '', title), output);
-            grid.append(section);
-        }
+        const grid = outputGrid(resultId);
         body.replaceChildren(grid);
         $('result-title').textContent = 'Selected outputs · ' + grid.childElementCount;
         return;
@@ -3136,6 +3140,21 @@ try {
     setCategory(category);
     await initialize();
     addons = await request('addons').catch(() => []);
+    for (const addon of addons) {
+        if (!addon.action) continue;
+        const item = button(addon.action, async () => {
+            try {
+                const module = await import('/addons/' + addon.id + '/action.js');
+                await module.open({
+                    views:savedViews(), button, el, ask, toast,
+                    nodes:state.instances, outputGrid,
+                    key:viewportKey + ':' + addon.id,
+                    dialog:$('result-dialog'), title:$('result-title'), body:$('result-body'),
+                });
+            } catch (error) { toast(error.message, true); }
+        });
+        $('saved-views').after(item);
+    }
     personalBlocks = await request('library').catch(() => []);
     await refresh(true);
     let idleTicks = 0;
