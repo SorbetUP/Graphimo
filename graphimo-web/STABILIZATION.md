@@ -15,6 +15,7 @@ Référence Chromium 1280 × 720 — canvas, bibliothèque et logs avant modific
 - [ ] G après F · Historique Python, comparaisons, variantes, restauration, DVC, PyTorch, monitoring, présentation et interactions agent/humain. Suite finale sur commit figé, rapport et push.
 
 ### Depuis 7bfe8e2
+- E · component_dir fournit des fonctions autonomes en lecture seule. Chromium test_local_component_lifecycle 9,29 s, ajout dans Addons, redémarrage, insertion, résultat 42, modification JS et rechargement, désactivation, redémarrage, résultat 42, retrait et Python -I -S. Reste la gestion des configurations et du nettoyage par addon.
 - A/F · bench_daily.py --short sur M4 Max, 100 appels indépendants sum(range(10)), cinq exécutions forcées, médiane des quatre chaudes avant/après réutilisation des dépendances. Python 0,02/0,02 ms, Core 5249/5246 ms, addons 5236/5372 ms. Aucun gain global établi. CPU parent cumulé Core 7,00/7,05 s, RSS parent 57/56,9 Mio et enfant 145,6/145,6 Mio, stockage 636229/636307 octets. Repos deux secondes sans navigateur 0–0,1 % CPU. Trois tests parallélisme et provenance réussis.
 
 ### Depuis 1be8f2d · M4 Max

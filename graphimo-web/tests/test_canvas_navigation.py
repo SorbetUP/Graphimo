@@ -284,3 +284,112 @@ def test_dev_reload_and_restart(tmp_path):
     finally:
         proc.terminate()
         proc.wait(timeout=15)
+
+
+def test_local_component_lifecycle(tmp_path):
+    """Use a real trusted folder without touching the developer's registry."""
+    project = tmp_path / 'demo.py'
+    project.write_text(TEMPLATE)
+    folder = tmp_path / 'tools'
+    blocks = folder / 'blocks'
+    blocks.mkdir(parents=True)
+    (folder / 'manifest.json').write_text('{"id":"local.measure","entrypoint":"./addon.py"}')
+    (folder / 'addon.py').write_text("""from pathlib import Path
+id = "local.measure"
+action = "Measurements"
+web_dir = Path(__file__).parent
+component_dir = web_dir / 'blocks'
+""")
+    (blocks / 'measure.py').write_text("def measure():\n    return 42\n")
+    action = folder / 'action.js'
+    def update(title):
+        action.write_text("""export function open({dialog, title, body}) {
+            title.textContent = '%s';
+            body.textContent = 'Local addon';
+            dialog.showModal();
+        }""" % title)
+    update('First version')
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    url = f'http://127.0.0.1:{port}'
+
+    def start():
+        proc = subprocess.Popen([sys.executable, '-m', 'graphimo_core', str(project),
+            '--dev', '--no-browser', '--port', str(port)], env=dict(os.environ, HOME=str(tmp_path)))
+        for _ in range(150):
+            try:
+                GraphimoClient(url)
+                return proc
+            except OSError:
+                time.sleep(.1)
+        proc.terminate()
+        proc.wait(timeout=10)
+        raise TimeoutError('server')
+
+    proc = start()
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH') or shutil.which('chromium'))
+            page = browser.new_page()
+            page.goto(url)
+            def menu(name):
+                page.locator('#more-btn').click()
+                page.get_by_role('button', name=name, exact=True).click()
+
+            menu('Addons')
+            page.get_by_text('Add local folder', exact=True).click()
+            page.locator('#ask-input').fill(str(folder))
+            page.locator('#ask-confirm').click()
+            expect(page.locator('#ask-confirm')).to_have_text('Trust folder')
+            page.locator('#ask-confirm').click()
+            expect(page.get_by_text('Remove folder', exact=True)).to_be_visible()
+            proc.terminate()
+            proc.wait(timeout=15)
+            proc = start()
+            page.reload()
+            menu('Measurements')
+            expect(page.locator('#result-title')).to_have_text('First version')
+            page.locator('#result-close').click()
+            page.locator('#add-tool').click()
+            page.locator('#search').fill('measure')
+            page.locator('.palette-card').filter(has_text='Addon · local.measure').click()
+            expect(page.locator('.node')).to_have_count(1)
+            assert 'def measure()' in project.read_text()
+            client = GraphimoClient(url)
+            client.run()
+            result = client.wait()['instances'][0]['runtime']
+            assert result['status'] == 'valid' and result['ports'][0]['text'] == '42'
+            update('Updated version')
+            menu('Addons')
+            with page.expect_navigation():
+                page.get_by_text('Reload interface', exact=True).click()
+            menu('Measurements')
+            expect(page.locator('#result-title')).to_have_text('Updated version')
+            page.locator('#result-close').click()
+            menu('Addons')
+            page.get_by_label('local.measure', exact=True).uncheck()
+            with page.expect_response('**/api/addon-settings') as response:
+                page.get_by_text('Save preferences').click()
+            assert response.value.ok
+            proc.terminate()
+            proc.wait(timeout=15)
+            proc = start()
+            page.reload()
+            expect(page.locator('.node')).to_have_count(1)
+            menu('Addons')
+            expect(page.get_by_label('local.measure', exact=True)).not_to_be_checked()
+            expect(page.get_by_text('Measurements', exact=True)).to_have_count(0)
+            client = GraphimoClient(url)
+            assert 'Addon · local.measure' not in client._request('library')
+            client.run(force=True)
+            assert client.wait()['instances'][0]['runtime']['ports'][0]['text'] == '42'
+            page.get_by_text('Remove folder', exact=True).click()
+            page.locator('#ask-confirm').click()
+            expect(page.get_by_text('Remove folder', exact=True)).to_have_count(0)
+            assert action.exists()
+            subprocess.run([sys.executable, '-I', '-S', str(project)], check=True)
+            browser.close()
+    finally:
+        proc.terminate()
+        proc.wait(timeout=15)

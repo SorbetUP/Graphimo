@@ -73,8 +73,15 @@ def create_app(project: Project, token=None, *, collection=None):
     libraries["Canvas"] = project.meta / ".components"
     extensions = ExtensionManager(project, libraries)
     viewer_pages = set()
+    provider_folders = {}
     for name, plugin in extensions.plugins.items():
         try:
+            components = getattr(plugin, "component_dir", None)
+            if components:
+                folder = Path(components)
+                if folder.is_symlink() or not folder.is_dir():
+                    raise GraphError("Component directory unavailable")
+                provider_folders["Addon · " + name] = folder
             directory = getattr(plugin, "web_dir", None)
             if directory:
                 prefix = f"/addons/{name}"
@@ -250,7 +257,7 @@ def create_app(project: Project, token=None, *, collection=None):
 
     @app.get("/api/library")
     def personal_blocks():
-        return {key: extensions.components.functions(folder) for key, folder in libraries.items()}
+        return {key: extensions.components.functions(folder) for key, folder in (libraries | provider_folders).items()}
 
     def library_folder(data):
         folder = libraries.get(data.get("scope", "Personal"))
@@ -282,7 +289,10 @@ def create_app(project: Project, token=None, *, collection=None):
     @app.post("/api/library/add")
     def add_personal_block(data: dict):
         name = data["name"]
-        library = library_folder(data)
+        provider = provider_folders.get(data.get("scope"))
+        library = provider or library_folder(data)
+        if provider and data.get("linked"):
+            raise GraphError("Addon components are inserted as independent Python code")
         if name not in extensions.components.functions(library):
             raise GraphError("Unknown library block")
         file = library / (name + ".py")
