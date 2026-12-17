@@ -46,3 +46,22 @@ def test_collection(tmp_path, monkeypatch):
         moved = shelf.change('move', 'Automation/0', 'Archive/original')
         assert (moved/'.canvas-id').read_text() == first.viewport_id
         assert len(list(tmp_path.rglob('artifact_metadata.sqlite3'))) == 2
+
+
+def test_adopt_preserves_source_and_undo(tmp_path):
+    shelf = Canvases(tmp_path, 1024**2)
+    folder = shelf.change('create', 'Legacy')
+    (folder / '.canvas-id').unlink()
+    path = (folder / 'main.py').rename(folder / 'analysis.py')
+    original = path.read_bytes()
+    from graphimo_web.project import Project
+    old = Project(path)
+    old.edit('add', {'function':'example'})
+    old.close()
+    with pytest.raises(GraphError):
+        shelf.change('import', 'Legacy/missing.py')
+    shelf.change('import', 'Legacy/analysis.py')
+    with TestClient(shelf.serve()):
+        assert shelf.active.path == path
+        shelf.active.edit('undo', {})
+        assert path.read_bytes() == original
