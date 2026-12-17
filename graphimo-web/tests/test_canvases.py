@@ -65,3 +65,22 @@ def test_adopt_preserves_source_and_undo(tmp_path):
         assert shelf.active.path == path
         shelf.active.edit('undo', {})
         assert path.read_bytes() == original
+
+
+def test_independent_canvases_share_only_immutable_content(tmp_path):
+    shelf = Canvases(tmp_path, 1024**2)
+    shelf.activate(shelf.change('create', 'One'))
+    a = shelf.active.store
+    ref = a.put_bytes(b'common')
+    shelf.activate(shelf.change('create', 'Two'))
+    b = shelf.active.store
+    source = tmp_path / 'input'
+    source.write_bytes(b'common')
+    b.put_file(source)
+    source.write_bytes(b'edited')
+    digest = a._digest(b'common')
+    assert a._blob_path(digest).samefile(b._blob_path(digest))
+    assert b.gc()['bytes_reclaimed'] == 0
+    assert a.read_bytes(ref) == b'common'
+    assert a.gc()['bytes_reclaimed'] == 6
+    shelf.active.close()
