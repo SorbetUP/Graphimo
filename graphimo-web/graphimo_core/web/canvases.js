@@ -51,7 +51,7 @@ export async function browse({request, el, button, ask, readOnly}) {
                     parent = path;
                 }
                 const row = el('div', 'canvas-entry');
-                const preview = el('pre', 'canvas-preview');
+                const preview = el('div', 'canvas-preview');
                 preview.hidden = true;
                 async function inspect() {
                     if (!preview.hidden) {
@@ -61,14 +61,17 @@ export async function browse({request, el, button, ask, readOnly}) {
                     }
                     try {
                         const data = await request('canvases/preview?name=' + encodeURIComponent(name));
-                        preview.textContent = data.source;
+                        preview.replaceChildren();
+                        if (data.error) preview.append(el('small', '', data.error));
+                        else if (data.nodes.length) preview.append(graphPreview(data, el, button));
+                        preview.append(el('pre', '', data.source));
                         preview.hidden = false;
                     } catch (error) { message.textContent = error.message; }
                 }
                 if (readOnly) row.append(button(label, inspect));
                 else {
                     row.append(button(label, () => change('open', name), name === active),
-                        button('View code', inspect), button('Duplicate', () => change('duplicate', name)));
+                        button('Preview', inspect), button('Duplicate', () => change('duplicate', name)));
                     if (name !== active) row.append(button('Move / rename', () => change('move', name)));
                 }
                 row.append(preview);
@@ -99,10 +102,48 @@ export async function browse({request, el, button, ask, readOnly}) {
         finally { busy = false; }
     };
     await refresh();
-    if (readOnly) body.replaceChildren(search, el('p', 'hint', 'Run in progress · Select a canvas to read its saved Python.'), message, list);
+    if (readOnly) body.replaceChildren(search, el('p', 'hint', 'Run in progress · Select a canvas to preview its saved graph and Python.'), message, list);
     else body.replaceChildren(search, button('New canvas', () => change('create')), button('Import project', () => change('import')), button('Import .py', () => file.click()), file, message, list);
     dialog.classList.add('canvas-sidebar');
     dialog.addEventListener('close', () => dialog.classList.remove('canvas-sidebar'), {once:true});
     dialog.showModal();
     search.focus();
+}
+
+// Use dependency columns instead of shrinking the full workspace into a sidebar.
+function graphPreview({nodes, edges}, el, button) {
+    const view = el('div', 'preview-flow');
+    const incoming = new Map(nodes.map(n => [n.id, []]));
+    for (const edge of edges) incoming.get(edge.target).push(edge);
+    const points = new Map(), rows = [];
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    view.append(svg);
+    for (const node of nodes) {
+        const links = incoming.get(node.id);
+        const depth = links.reduce((d, e) => Math.max(d, points.get(e.source).depth + 1), 0);
+        const x = 8 + depth * 150, y = 8 + (rows[depth] || 0) * 48;
+        rows[depth] = (rows[depth] || 0) + 1;
+        points.set(node.id, {depth, x, y, name:node.name});
+        const card = button(node.name, () => {
+            const source = view.nextElementSibling;
+            const lines = source.textContent.split('\n');
+            const line = lines.findIndex(text => text.startsWith('def ' + node.name + '('));
+            const index = line >= 0 ? line : lines.findIndex(text => text.includes('graphimo:instance ' + node.id));
+            source.scrollTop = Math.max(0, index - 1) * parseFloat(getComputedStyle(source).lineHeight);
+        });
+        card.style.left = x + 'px';
+        card.style.top = y + 'px';
+        card.title = [node.name, ...links.map(e => e.input + ' ← ' + points.get(e.source).name)].join('\n');
+        view.append(card);
+        for (const edge of links) {
+            const start = points.get(edge.source);
+            const path = document.createElementNS(svg.namespaceURI, 'path');
+            path.setAttribute('d', 'M' + (start.x+118) + ' ' + (start.y+16) +
+                ' C' + (start.x+141) + ' ' + (start.y+16) + ' ' + (x-23) + ' ' + (y+16) + ' ' + x + ' ' + (y+16));
+            svg.append(path);
+        }
+    }
+    svg.setAttribute('width', rows.length * 150 - 16);
+    svg.setAttribute('height', rows.reduce((a,b) => Math.max(a,b), 0) * 48);
+    return view;
 }

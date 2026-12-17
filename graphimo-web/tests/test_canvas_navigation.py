@@ -86,8 +86,10 @@ def test_navigate_and_present(tmp_path):
             expect(page.locator('#result-title')).to_have_text('Lab/Automation')
             assert page.url != original_url
             page.get_by_placeholder('Find a canvas or folder').fill('Example')
-            page.get_by_role('button', name='View code', exact=True).click()
+            page.get_by_role('button', name='Preview', exact=True).click()
             expect(page.locator('.canvas-preview')).to_contain_text('def example')
+            page.locator('.preview-flow button').click()
+            expect(page.locator('#result-title')).to_have_text('Lab/Automation')
             page.get_by_placeholder('Find a canvas or folder').fill('')
             page.locator('.canvas-sidebar input[type=file]').set_input_files(str(path))
             page.locator('#ask-input').fill('Imported/Single')
@@ -122,7 +124,19 @@ def test_dev_reload_and_restart(tmp_path):
     workspace = tmp_path/'projects'
     workspace.mkdir()
     path = Canvases(workspace, 1024**2).change('create', 'Example') / 'main.py'
-    path.write_text(TEMPLATE.replace('return value * 2', 'import os\n    return os.getpid()')
+    other = Canvases(workspace, 1024**2).change('create', 'Other') / 'main.py'
+    other.write_text(TEMPLATE.replace('    pass', '''    # graphimo:instance 11111111
+    g_example_11111111 = example()
+    # graphimo:instance 22222222
+    g_example_22222222 = example(value=g_example_11111111)
+    pass'''))
+    gate = path.parent / 'hold'
+    path.write_text(TEMPLATE.replace('return value * 2', '''import os, time
+    for _ in range(300):
+        if not os.path.exists("hold"):
+            break
+        time.sleep(.05)
+    return os.getpid()''')
                     .replace('    pass', '    # graphimo:instance 12345678\n    g_example_12345678 = example()\n    pass'))
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
@@ -165,7 +179,18 @@ def test_dev_reload_and_restart(tmp_path):
             expect(page.locator('body')).to_have_attribute('data-updated', 'yes')
             assert camera.evaluate("el => el.style.transform") == moved
             expect(page.locator('.node.selected')).to_have_count(1)
+            gate.touch()
             client.run(force=True)
+            page.reload()
+            expect(page.locator('#stop')).to_be_enabled()
+            page.locator('#more-btn').click()
+            page.get_by_role('button', name='Canvases').click()
+            page.get_by_role('button', name='Other', exact=True).click()
+            expect(page.locator('.preview-flow button')).to_have_count(2)
+            expect(page.locator('.preview-flow path')).to_have_count(1)
+            assert client.state()['busy']
+            gate.unlink()
+            page.locator('#result-close').click()
             assert client.wait()['instances'][0]['runtime']['ports'][0]['text'] == pid
             proc.terminate()
             proc.wait(timeout=15)

@@ -70,6 +70,19 @@ class Canvases:
             raise
         return folder
 
+    def preview(self, name):
+        """Read a saved graph without creating a Project, registry or kernel."""
+        from .groups import local_imports
+        from .source import ProjectSource
+        folder = self.change('open', name)
+        source = self.entry(folder).read_text(encoding='utf-8')
+        try:
+            model = ProjectSource(source, local_imports(source, folder))
+            nodes = [dict(id=i, name=model.instances[i].function) for i in model.order()]
+            return dict(source=source, nodes=nodes, edges=model.edges())
+        except (GraphError, SyntaxError, OSError, ValueError) as exc:
+            return dict(source=source, error=str(exc))
+
     def names(self):
         for base, folders, files in os.walk(self.root):
             folders[:] = [f for f in folders if not f.startswith('.') and f != '__pycache__']
