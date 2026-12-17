@@ -14,7 +14,7 @@ def project_action(root, data):
         from ...outputs import OutputBuffer
         buffer = OutputBuffer()
         import re
-        for part in re.split(r'(?m)^(\$\$[^\n]+\$\$)$', data['preview']):
+        for part in re.split(r'(?ms)(^\$\$[\s\S]*?\$\$$)', data['preview']):
             if not part.strip():
                 continue
             if part.strip().startswith('$$') and part.strip().endswith('$$'):
@@ -37,9 +37,15 @@ def project_action(root, data):
     if not isinstance(pages, list):
         raise ValueError('Invalid presentation')
     for page in pages:
-        if (not isinstance(page.get('name'), str) or not isinstance(page.get('ids'), list)
+        if (not isinstance(page, dict)
+                or not isinstance(page.get('name'), str)
+                or not isinstance(page.get('ids'), list)
                 or not all(isinstance(i, str) for i in page['ids'])):
             raise ValueError('Invalid view')
+        if 'layout' in page and page['layout'] not in ('auto', 'two-col', 'single', 'freeform'):
+            raise ValueError('Invalid layout')
+        if 'notes' in page and not isinstance(page['notes'], str):
+            raise ValueError('Invalid notes')
     if 'pages' in data:
         atomic_text(path, raw.decode())
     return dict(pages=pages, revision=hashlib.sha256(raw).hexdigest())
