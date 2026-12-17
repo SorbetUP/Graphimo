@@ -312,6 +312,14 @@ def create_app(project: Project, token=None, *, collection=None):
             except Exception as exc:
                 raise GraphError(str(exc)) from exc
 
+    @app.post("/api/addon-folder")
+    def addon_folder(data: dict):
+        from .addon_packages import change_folder
+        try:
+            return change_folder(data)
+        except (OSError, ValueError, TypeError) as exc:
+            raise GraphError(str(exc)) from exc
+
     @app.get("/api/addon-settings")
     def addon_settings():
         from importlib.metadata import entry_points
@@ -324,7 +332,12 @@ def create_app(project: Project, token=None, *, collection=None):
                 if ep.dist:
                     packages[ep.name] = dict(name=ep.dist.name, version=ep.dist.version)
         disabled = project.read_json('disabled-addons.json', [])
-        return dict(disabled=disabled, dev=dev, activeDisabled=sorted(project.disabled_addons),
+        from .addons import local_folders
+        try:
+            folders = local_folders()
+        except (OSError, ValueError):
+            folders = []
+        return dict(folders=folders, disabled=disabled, dev=dev, activeDisabled=sorted(project.disabled_addons),
                     items=[dict(id=name, package=packages.get(name),
                                 requires=list(getattr(extensions.plugins.get(name), 'requires_addons', ())),
                                 locked=not enabled(name), error=extensions.errors.get(name))

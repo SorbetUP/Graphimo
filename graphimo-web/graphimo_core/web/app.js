@@ -3318,6 +3318,30 @@ try {
                 const wheel = await ask({title:'Trusted local addon', message:'Absolute .whl path. Dependencies must already be installed.', value:''});
                 if (wheel) await changePackage({operation:'install', wheel});
             }));
+            const local = el('div', 'settings-body');
+            const renderFolders = folders => {
+                local.replaceChildren();
+                for (const folder of folders) {
+                    local.append(el('small', '', folder),
+                        button('Remove folder', () => changeFolder('remove', folder)));
+                }
+            };
+            async function changeFolder(operation, folder) {
+                const prompt = operation === 'add'
+                    ? 'Trust this code for all projects? It will run with your permissions.'
+                    : 'Stop loading this folder? Its files will be kept.';
+                if (!await ask({title:'Local addon', message:prompt + '\n' + folder,
+                    confirmLabel:operation === 'add' ? 'Trust folder' : 'Remove'})) return;
+                try {
+                    renderFolders(await request('addon-folder', {operation, folder}));
+                    toast('Restart Graphimo to apply local addon changes.');
+                } catch (error) { toast(error.message, true); }
+            }
+            renderFolders(settings.folders);
+            form.append(button('Add local folder', async () => {
+                const folder = await ask({title:'Local addon folder', message:'Absolute path containing manifest.json', value:''});
+                if (folder) await changeFolder('add', folder);
+            }), local);
             if (settings.dev) form.append(button('Reload interface', () => location.reload()));
             for (const item of settings.items) {
                 const label = el('label');
