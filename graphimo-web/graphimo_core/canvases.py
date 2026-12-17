@@ -1,5 +1,6 @@
 """One active canvas per collection. A canvas directory moves with its history."""
 from contextlib import asynccontextmanager
+import asyncio
 import json
 import os
 from pathlib import Path
@@ -23,6 +24,7 @@ class Canvases:
         self.writer = FileLock(self.root / '.canvases.lock')
         self.active = None
         self.requests = 0
+        self.drained = None
 
     def path(self, name):
         if not isinstance(name, str) or not name or '\\' in name:
@@ -249,6 +251,19 @@ class Canvases:
     async def __call__(self, scope, receive, send):
         # Admission is atomic on the event loop. Never switch beneath a request or shell.
         exclusive = scope['path'] == '/api/canvases' and scope.get('method') == 'POST'
+        # Static frontend assets never access a project's mutable state.
+        if scope['type'] == 'http' and scope['path'].startswith('/assets/'):
+            return await self.app(scope, receive, send)
+        # A previous page can still be finishing a snapshot. Let it drain,
+        # without closing a shell or running a mutation twice.
+        if exclusive and self.requests > 0 and self.drained is None:
+            self.drained = asyncio.Event()
+            try:
+                await asyncio.wait_for(self.drained.wait(), timeout=0.5)
+            except asyncio.TimeoutError:
+                pass
+            finally:
+                self.drained = None
         if self.requests < 0 or (exclusive and self.requests):
             if scope['type'] == 'websocket':
                 await send({'type':'websocket.close', 'code':1013})
@@ -260,3 +275,5 @@ class Canvases:
             await self.app(scope, receive, send)
         finally:
             self.requests += 1 if exclusive else -1
+            if self.requests == 0 and self.drained is not None:
+                self.drained.set()

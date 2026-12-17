@@ -178,6 +178,10 @@ def test_dev_reload_and_restart(tmp_path):
         assert saved.state['22222222']['status'] == 'valid'
     finally:
         saved.close()
+    collection = Canvases(workspace, 1024**2)
+    for i in range(128):
+        collection.change('duplicate', 'Other', f'Runs/Copy{i}')
+    assert len(list(collection.names())) == 130
     gate = path.parent / 'hold'
     path.write_text(TEMPLATE.replace('return value * 2', '''import os, time
     for _ in range(300):
@@ -260,6 +264,22 @@ def test_dev_reload_and_restart(tmp_path):
             expect(page.locator('.node .saved-output')).to_contain_text('persisted output')
             expect(page.locator('.node .saved-label')).to_contain_text('Saved')
             assert len(client.experiments()) == 2
+            page.locator('#more-btn').click()
+            page.get_by_role('button', name='Canvases').click()
+            page.get_by_placeholder('Find a canvas or folder').fill('Copy127')
+            page.get_by_role('button', name='Copy127', exact=True).click()
+            expect(page.locator('.node')).to_have_count(2)
+            copy_url = page.url
+            assert copy_url != address
+            for _ in range(2):
+                page.go_back()
+                expect(page.locator('.node .saved-output')).to_contain_text('persisted output')
+                assert page.url == address
+                page.go_forward()
+                expect(page.locator('.node')).to_have_count(2)
+                assert page.url == copy_url
+            page.goto(address)
+            expect(page.locator('.node .saved-output')).to_contain_text('persisted output')
             browser.close()
     finally:
         proc.terminate()

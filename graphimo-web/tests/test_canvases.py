@@ -150,3 +150,32 @@ def test_shared_import_and_independent_copy(tmp_path, monkeypatch):
             subprocess.run([sys.executable, '-S', '-c', code], cwd=folder, check=True)
         with pytest.raises(GraphError, match='shared import'):
             shelf.change('move', 'BodyPart/Alpha', 'Elsewhere/Alpha')
+
+
+def test_switch_waits_for_inflight_preview(tmp_path):
+    import asyncio
+
+    async def scenario():
+        shelf = Canvases(tmp_path, 1024**2)
+        release = asyncio.Event()
+        calls = []
+
+        async def app(scope, receive, send):
+            calls.append(scope['path'])
+            if scope['path'] == '/api/snapshot':
+                await release.wait()
+
+        shelf.app = app
+        def post(path):
+            return asyncio.create_task(shelf(dict(path=path, type='http', method='POST'), None, None))
+        read = post('/api/snapshot')
+        await asyncio.sleep(0)
+        switch = post('/api/canvases')
+        await asyncio.sleep(0)
+        assert not switch.done()
+        release.set()
+        await asyncio.gather(read, switch)
+        assert calls == ['/api/snapshot', '/api/canvases']
+        assert shelf.requests == 0
+
+    asyncio.run(scenario())
