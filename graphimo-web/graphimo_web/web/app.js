@@ -884,6 +884,22 @@ async function openSnapshotPreview(n, snapshot) {
             const file = result.attachment;
             body.append(button('Download '+file.name+' · '+file.bytes+' bytes', () =>
                 download('step-file/'+n.id+'/'+result.id,file.name).catch(e=>toast(e.message,true))));
+            const location = el('pre');
+            body.append(button('Use file in canvas', async () => {
+                try {
+                    const canvas = destination?.value;
+                    const saved = await request('step-resource', {id:n.id, version:result.id, canvas});
+                    location.textContent = saved.path + '\nRun ' + saved.run;
+                } catch (error) { location.textContent = error.message; }
+            }), location);
+            let destination;
+            if (collectionMode) {
+                const {names, active} = await request('canvases');
+                destination = el('select');
+                destination.setAttribute('aria-label', 'Destination canvas');
+                for (const name of names) destination.add(new Option(name, name, false, name === active));
+                location.before(destination);
+            }
         }
         for (const item of result.outputs || []) {
             const data = item['application/json'];
@@ -2116,7 +2132,7 @@ function showRunState() {
 // its family and its description; the keyboard alone selects and places. Only
 // the types the engine can really create are offered here: a node of the graph,
 // a widget control or a group.
-let addons = [], personalBlocks = [];
+let addons = [], personalBlocks = [], collectionMode = false;
 const PALETTE_FAMILIES = { function: 'Function', control: 'Control', group: 'Group', metablock: 'MetaBlock' };
 const PALETTE_CONTROLS = {
     Slider: ['w.FloatSlider(value=0.5, min=0, max=1)', 'Float slider 0–1, returns the live value.'],
@@ -3139,7 +3155,8 @@ try {
     setTool('select');
     setCategory(category);
     const startup = await initialize();
-    if (startup.collection) {
+    collectionMode = startup.collection;
+    if (collectionMode) {
         $('project-menu-label').after(button('Canvases', async () => {
             const editor = $('inspector-content').querySelector('.block-code-editor');
             if (codeSaveTimer || state.busy || (editor && editor.value !== codeSaved))

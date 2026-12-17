@@ -106,6 +106,24 @@ if __name__ == "__main__":
         p.store.materialize(p.store.get(attachment['id']), native)
         subprocess.run(['dvc','checkout',native.name],cwd=other,check=True)
         assert (other/'trained.bin').read_bytes() == expected
+        from fastapi.testclient import TestClient
+        from graphimo_web.canvases import Canvases
+        from graphimo_web.server import create_app
+        shelf = Canvases(tmp_path, 1024**2)
+        target = shelf.change('create', 'Results')
+        client = TestClient(create_app(p, 'key', collection=shelf), headers={'x-graphimo-token':'key'})
+        data = dict(id='11111111', version=rows[1]['id'], canvas='Results')
+        response = client.post('/api/step-resource', json=data)
+        assert response.is_success, response.text
+        pointer = target / response.json()['path']
+        assert response.json()['run'] == run
+        assert client.post('/api/step-resource', json=data).json() == response.json()
+        subprocess.run(['dvc','checkout',pointer.name],cwd=pointer.parent,check=True)
+        assert pointer.with_suffix('').read_bytes() == expected
+        pointer.write_text('local edit')
+        assert client.post('/api/step-resource', json=data).status_code == 400
+        assert pointer.read_text() == 'local edit'
+        client.close()
         cached = p.run()
         p.worker.join(30)
         from graphimo_web.experiments import read
