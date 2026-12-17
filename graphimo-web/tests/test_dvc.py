@@ -98,6 +98,14 @@ if __name__ == "__main__":
         assert len(rows)==2, p.logs
         pointers = [p.snapshot_preview('11111111',r['id'])['outputs'][0]['application/json'] for r in rows]
         assert [x['phase'] for x in pointers]==['input','output']
+        attachment = p.snapshot_preview('11111111',rows[1]['id'])['attachment']
+        assert attachment['name'] == 'trained.bin.dvc'
+        other = tmp_path/'standalone'
+        other.mkdir()
+        native = other/attachment['name']
+        p.store.materialize(p.store.get(attachment['id']), native)
+        subprocess.run(['dvc','checkout',native.name],cwd=other,check=True)
+        assert (other/'trained.bin').read_bytes() == expected
         cached = p.run()
         p.worker.join(30)
         from graphimo_web.experiments import read

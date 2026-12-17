@@ -57,7 +57,7 @@ def observe_call(args, *, inputs=(), outputs=(), remote=None):
     """Track only explicitly configured workspace paths. Never replace a live file."""
     root = Path.cwd().resolve()
     def capture(paths, phase):
-        from IPython.display import display
+        from ..kernel_support import publish_file
         import sys
         for index, name in enumerate(paths):
             try:
@@ -67,8 +67,11 @@ def observe_call(args, *, inputs=(), outputs=(), remote=None):
                     raise ValueError('Expected a project data path')
                 pointer = track(path, remote=remote)
                 pointer.update(path=relative.as_posix(), phase=phase)
-                display({'application/json':pointer}, raw=True,
-                        metadata={'graphimo':{'step':index if phase=='output' else -index-1}})
+                # Keep the native pointer beside the metadata, never a second data blob.
+                sidecar = Path(str(path) + '.dvc')
+                step = index if phase == 'output' else -index-1
+                filename = sidecar.name if re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}', sidecar.name) else 'resource.dvc'
+                publish_file(step, filename, lambda stream: stream.write(sidecar.read_bytes()), data=pointer)
             except Exception as exc:
                 print(f'DVC {phase} {name}: {exc}', file=sys.stderr)
     if not all(isinstance(paths,(list,tuple)) for paths in (inputs,outputs)):
