@@ -1007,7 +1007,7 @@ async function openInterior(n) {
             if (!inModel()) return;
             activeModel = n.id;
             window.dispatchEvent(new Event('graphimo-route'));
-            activeEditor = frame.contentWindow.attachModelEditor(view,
+            activeEditor = frame.contentWindow.attachModelEditor({...view, canvas:state.viewport_id},
                 (current, source) => action('meta/edit/save_model', {
                     id: current.id, revision: current.revision, file_hash: current.file_hash, source
                 }), () => action('run', {id:n.id, force:true, cascade:false}), highlightPython,
@@ -3249,6 +3249,7 @@ try {
                 const wheel = await ask({title:'Trusted local addon', message:'Absolute .whl path. Dependencies must already be installed.', value:''});
                 if (wheel) await changePackage({operation:'install', wheel});
             }));
+            if (settings.dev) form.append(button('Reload interface', () => location.reload()));
             for (const item of settings.items) {
                 const label = el('label');
                 const input = el('input');
@@ -3258,6 +3259,7 @@ try {
                 input.onchange = () => input.checked ? disabled.delete(item.id) : disabled.add(item.id);
                 label.append(input, ' ' + item.id);
                 form.append(label);
+                if (item.requires?.length) form.append(el('small', '', 'Requires ' + item.requires.join(', ')));
                 if (item.package) form.append(button('Uninstall ' + item.package.name + ' ' + item.package.version,
                     () => changePackage({operation:'uninstall', name:item.package.name})));
                 if (item.error || item.locked) form.append(el('small', '', item.error || 'Disabled by server'));

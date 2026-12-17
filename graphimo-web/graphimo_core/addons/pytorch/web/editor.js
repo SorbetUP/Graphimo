@@ -20,14 +20,15 @@ window.attachModelEditor = (view, save, run, highlight, prepare) => {
     const dirty = () => editor.value !== view.source;
     let previous, timer, saving = false, running = false, started = false;
     // A projection is a snapshot, never a restored Python object.
-    const cacheKey = () => 'byhand:projection:v2:' + view.id;
+    const key = view.canvas + ':' + view.id;
+    const cacheKey = () => 'byhand:projection:v2:' + key;
     function cached() {
         try {
             const entry = JSON.parse(localStorage.getItem(cacheKey()));
             if (entry?.revision === view.revision && entry.file === view.file_hash) return entry.port;
         } catch { /* Storage can be disabled. */ }
     }
-    const positionKey = 'byhand:position:' + view.id;
+    const positionKey = 'byhand:position:' + key;
     let displayed = false;
     function draw(projection, previewOnly = false) {
         message.classList.add('model-status');
@@ -35,7 +36,7 @@ window.attachModelEditor = (view, save, run, highlight, prepare) => {
         if (!displayed) {
             displayed = true;
             try {
-                const saved = JSON.parse(sessionStorage.getItem(positionKey));
+                const saved = JSON.parse(localStorage.getItem(positionKey));
                 if (saved?.file === view.file_hash) {
                     window.architecture.restore(saved.position);
                     editor.scrollTo(saved.left, saved.top);
@@ -46,7 +47,7 @@ window.attachModelEditor = (view, save, run, highlight, prepare) => {
     function rememberPosition() {
         if (!displayed || dirty() || saving || running) return;
         try {
-            sessionStorage.setItem(positionKey, JSON.stringify({
+            localStorage.setItem(positionKey, JSON.stringify({
                 file:view.file_hash, position:window.architecture.position(),
                 left:editor.scrollLeft, top:editor.scrollTop
             }));

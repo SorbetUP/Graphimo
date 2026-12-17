@@ -146,3 +146,7 @@ Voir `docs/ARCHITECTURE.md` et `docs/VALIDATION.md`. Cette version est destinée
 - Pour retrouver le nouveau showcase si tu as réutilisé le dossier RC1, crée un autre dossier : `python -m graphimo_core.showcase workspace-rc2` puis `./launch.command workspace-rc2/showcase.py`. Ne supprime pas ton ancien projet.
 
 Tests : `python -m pytest -q tests/test_custom_widgets.py`. Le test AnyWidget réel exige `anywidget` et `ipywidgets` ; le test navigateur exige Playwright (`pip install -e '.[test]'`, `python -m playwright install chromium`).
+
+### Développement local
+
+`graphimo workspace --dev --addon-dir /chemin/extension` lit les ressources du frontend sur disque à chaque rafraîchissement. Le dossier de confiance contient un `manifest.json` tel que `{"id":"local","entrypoint":"./addon.py"}`. Le module `addon.py` expose le même `id`, les hooks et éventuellement `web_dir`. Les imports relatifs sont possibles. Les changements Python nécessitent un redémarrage. Le bouton Reload interface des réglages Addons conserve le kernel du canvas.
