@@ -175,7 +175,26 @@ def _input_stamp(value, seen=None):
         hook = getattr(addon, 'mutation_stamp', None)
         if hook and (stamp := hook(value)) is not None:
             return key, stamp
-    return key
+    try:
+        view = memoryview(value)
+    except TypeError:
+        return key
+    with view:
+        import hashlib
+        if 'O' in view.format:
+            raise ValueError('Object buffers cannot be verified from raw bytes')
+        digest = hashlib.sha256()
+        if view.c_contiguous:
+            digest.update(view)
+        elif view.nbytes:
+            # Slicing a strided view avoids materialising an entire array.
+            row_bytes = view.nbytes // len(view)
+            if row_bytes > 4 * 1024 * 1024:
+                raise ValueError('Strided row exceeds comparison budget')
+            rows = max(1, 4 * 1024 * 1024 // row_bytes)
+            for start in range(0, len(view), rows):
+                digest.update(view[start:start+rows].tobytes())
+        return key, view.format, view.shape, view.strides, digest.digest()
 
 
 def run_call(ns, results, ident, function, bindings, output_count, snapshot_path, limit, observers=None):

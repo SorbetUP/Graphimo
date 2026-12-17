@@ -633,3 +633,43 @@ if __name__ == "__main__":
         assert (tmp_path/'calls.txt').read_text().splitlines() == ['1 1','2 1','2 1']
     finally:
         p.close()
+
+
+def test_mutation_of_shared_numeric_buffers(tmp_path):
+    import pytest
+    np = pytest.importorskip('numpy')
+    from graphimo_web.kernel_support import _input_stamp
+    data = np.arange(60).reshape(10,6)
+    view = data[::2,::2]
+    before = _input_stamp(view)
+    data[-2,-2] = 77
+    assert _input_stamp(view) != before
+    path = tmp_path/'shared.py'
+    path.write_text("""# graphimo:node
+def readings():
+    import numpy as np
+    return np.arange(8)
+
+# graphimo:node
+def process(data, delta=1):
+    data[::2] += delta
+    return int(data.sum())
+
+if __name__ == "__main__":
+    # graphimo:run
+    # graphimo:instance 11111111
+    g_readings_11111111 = readings()
+    # graphimo:instance 22222222
+    g_process_22222222 = process(data=g_readings_11111111)
+    pass
+    # graphimo:end
+""")
+    p = Project(path)
+    try:
+        for _ in range(2):
+            p.run('22222222')
+            p.worker.join(30)
+            assert p.state[NODE]['status'] == 'stale'
+            assert p.state['22222222']['ports'][0]['text'] == '32'
+    finally:
+        p.close()
