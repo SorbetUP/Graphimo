@@ -29,6 +29,15 @@ window.attachModelEditor = (view, save, run, highlight, prepare, searchComponent
         } catch { /* Storage can be disabled. */ }
     }
     const positionKey = 'byhand:position:' + key;
+    const draftKey = 'byhand:draft:' + key;
+    function storeDraft() {
+        try {
+            if (dirty()) localStorage.setItem(draftKey, JSON.stringify({
+                revision:view.revision, file:view.file_hash, text:editor.value
+            }));
+            else localStorage.removeItem(draftKey);
+        } catch { message.textContent = 'Local draft storage unavailable'; }
+    }
     let displayed = false;
     function draw(projection, previewOnly = false) {
         message.classList.add('model-status');
@@ -39,17 +48,18 @@ window.attachModelEditor = (view, save, run, highlight, prepare, searchComponent
                 const saved = JSON.parse(localStorage.getItem(positionKey));
                 if (saved?.file === view.file_hash) {
                     window.architecture.restore(saved.position);
+                    editor.setSelectionRange(saved.start || 0, saved.end || 0);
                     editor.scrollTo(saved.left, saved.top);
                 }
             } catch { /* Optional navigation state. */ }
         }
     }
     function rememberPosition() {
-        if (!displayed || dirty() || saving || running) return;
+        if (!displayed) return;
         try {
             localStorage.setItem(positionKey, JSON.stringify({
                 file:view.file_hash, position:window.architecture.position(),
-                left:editor.scrollLeft, top:editor.scrollTop
+                left:editor.scrollLeft, top:editor.scrollTop, start:editor.selectionStart, end:editor.selectionEnd
             }));
         } catch { /* Private browsing may disable storage. */ }
     }
@@ -128,6 +138,7 @@ window.attachModelEditor = (view, save, run, highlight, prepare, searchComponent
             if (dirty() || view.legacy) {
                 message.textContent = 'Saving…';
                 view = await save(view, source);
+                storeDraft();
                 if (dirty()) return;
                 // Keep the last drawing visible until the new build arrives.
             }
@@ -160,6 +171,7 @@ window.attachModelEditor = (view, save, run, highlight, prepare, searchComponent
     editor.oninput = () => {
         paint();
         message.textContent = 'Editing…';
+        storeDraft();
         schedule();
     };
     editor.onkeydown = e => {
@@ -174,6 +186,7 @@ window.attachModelEditor = (view, save, run, highlight, prepare, searchComponent
 
     return {
         dirty,
+        discard() { clearTimeout(timer); localStorage.removeItem(draftKey); },
         addLayer: window.layerPicker(editor, prepare, source => {
             editor.value = source;
             editor.oninput();
@@ -185,6 +198,35 @@ window.attachModelEditor = (view, save, run, highlight, prepare, searchComponent
             const valid = runtime?.status === 'valid' && port?.architecture;
             if (!started) {
                 started = true;
+                try {
+                    const draft = JSON.parse(localStorage.getItem(draftKey));
+                    if (draft && draft.text !== view.source) {
+                        if (draft.revision === view.revision && draft.file === view.file_hash) {
+                            editor.value = draft.text;
+                            paint();
+                            const saved = JSON.parse(localStorage.getItem(positionKey));
+                            if (saved?.file === view.file_hash) {
+                                editor.setSelectionRange(saved.start || 0, saved.end || 0);
+                                editor.scrollTo(saved.left, saved.top);
+                            }
+                        } else {
+                            const link = document.createElement('a');
+                            link.textContent = 'Download conflicting draft';
+                            link.download = 'draft.py';
+                            link.href = URL.createObjectURL(new Blob([draft.text], {type:'text/plain'}));
+                            pane.prepend(link);
+                            localStorage.setItem(draftKey + ':conflict:' + crypto.randomUUID(), draft.text);
+                            localStorage.removeItem(draftKey);
+                        }
+                    }
+                } catch { /* Optional local storage */ }
+                if (dirty()) {
+                    const previousPort = valid ? port : cached();
+                    if (previousPort) display(previousPort, true);
+                    message.classList.remove('model-status');
+                    message.textContent = 'Recovered draft · Ctrl/⌘ S to build';
+                    return;
+                }
                 const last = !view.legacy && !valid && cached();
                 if (last) display(last, true);
                 else if (!valid) preview();
