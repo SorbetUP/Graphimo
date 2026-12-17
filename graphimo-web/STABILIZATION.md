@@ -4,6 +4,22 @@ Branche sb/graphimo-spec-v2, départ 14dafba. Tests sur projets temporaires.
 Suite lancée au départ — 157 réussis en 255,46 s. Les serveurs enfants ont pu lire des changements pendant la suite.
 Référence Chromium 1280 × 720 — canvas, bibliothèque et logs avant modification.
 
+## Suivi depuis c151725 — cases ouvertes jusqu’à validation complète
+
+- [ ] A · Mesures avant puis après chaque lot, M4 Max, temps, CPU, RSS, stockage. Python/Core/addons, fonctions courtes, graphes connectés 100/500/1000 avec pan/zoom/sélection, 130 canvas, volumes 3D, 100k mesures, entraînement avec/sans observation, repos et cycles.
+- [ ] B après A · Séparer objets vivants, aperçus disque, périmés et absents. Tester reprise sans recalcul, PID, zoom, sélection, groupes, panneaux, éditeurs, curseurs, brouillons MetaBlock, conflit agent.
+- [ ] C après A · Unifier stockage .components et couches apprises, migration, dossiers personnel/projet/canvas, CRUD, aperçu, lien par import et copie, versions historiques. Deux canvas BodyPart, couche/loss/prétraitement, Python seul et sans addons.
+- [ ] D après B · URL courtes, retour/avance, navigation sans rechargement, cache borné, aperçu pendant calcul, 130 canvas sans fuite.
+- [ ] E après C · Registre unique, hooks et nettoyage, gestion GUI des dossiers, paquets et configuration, erreurs et dépendances. Tester extension locale bloc/vue/composant et extension PyTorch.
+- [ ] F après B–E · Optimiser vue, transfert, rendu/routage, mutations, sérialisation, historique et déduplication selon A.
+- [ ] G après F · Historique Python, comparaisons, variantes, restauration, DVC, PyTorch, monitoring, présentation et interactions agent/humain. Suite finale sur commit figé, rapport et push.
+
+### Lot partiel depuis c151725
+- B · Aperçus sauvegardés chargés à la demande sans recréer les objets, brouillon et sélection de texte du modèle. Tests Chromium de reprise et navigation. Restent les conflits répétés et la validation combinée de tous les panneaux et vues.
+- C · Dossiers communs, migration au premier accès des entrées apprises avec sauvegarde .bak, priorité au canvas puis aux ancêtres puis au personnel. Empreinte vérifiée à l’insertion. Restent gestion graphique unifiée, publication, imports et validation BodyPart.
+- F · Project.view, M4 Max, médiane de 6 appels sur chaînes 100/500/1000 blocs (99/499/999 liens). Avant → après en ms 2,10 → 1,14 / 10,99 → 5,91 / 22,33 → 11,83. RSS Mio 60,9 → 65 / 66,2 → 68,3 / 75,7 → 75. Taille JSON inchangée. Hors rendu, graphes denses et charge kernel.
+- Tests ciblés sur copie isolée, Core et navigation 37 réussis, bibliothèques et architecture 8 réussis. Changement de couche concurrent reproduit puis test réussi. A–G restent ouverts.
+
 ## Depuis b6e2287
 
 - Distribution graphimo-core, commande graphimo, imports graphimo_core. Environnement dédié au canvas, le prototype parent possède ses propres modules. Migration explicite des imports directs de contrôles, lecture des anciens Slider. Fichiers et manifestes historiques inchangés.
