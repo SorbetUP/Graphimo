@@ -60,7 +60,18 @@ def create_app(project: Project, token=None, *, collection=None):
                         ".html": "text/html", ".css": "text/css"}[Path(name).suffix])
 
     scopes = ScopeManager(project)
-    extensions = ExtensionManager(project)
+    library = Path.home() / ".graphimo" / "library"
+
+    libraries = {"Personal": library}
+    if collection is not None:
+        folder = project.root.parent
+        while folder.is_relative_to(collection.root):
+            label = "Collection" if folder == collection.root else folder.relative_to(collection.root).as_posix()
+            libraries["Project · " + label] = folder / ".components"
+            folder = folder.parent
+
+    libraries["Canvas"] = project.meta / ".components"
+    extensions = ExtensionManager(project, libraries)
     viewer_pages = set()
     for name, plugin in extensions.plugins.items():
         try:
@@ -237,25 +248,9 @@ def create_app(project: Project, token=None, *, collection=None):
             )
             return {"ok": True}
 
-    library = Path.home() / ".graphimo" / "library"
-
-    libraries = {"Personal": library}
-    if collection is not None:
-        folder = project.root.parent
-        while folder.is_relative_to(collection.root):
-            label = "Collection" if folder == collection.root else folder.relative_to(collection.root).as_posix()
-            libraries["Project · " + label] = folder / ".components"
-            folder = folder.parent
-
-    def library_files(folder):
-        if folder.is_symlink():
-            return []
-        return sorted(item.stem for item in folder.glob("*.py")
-                      if item.stem.isidentifier() and item.is_file() and not item.is_symlink())
-
     @app.get("/api/library")
     def personal_blocks():
-        return {key: library_files(folder) for key, folder in libraries.items()}
+        return {key: extensions.components.functions(folder) for key, folder in libraries.items()}
 
     def library_folder(data):
         folder = libraries.get(data.get("scope", "Personal"))
@@ -286,7 +281,7 @@ def create_app(project: Project, token=None, *, collection=None):
     def add_personal_block(data: dict):
         name = data["name"]
         library = library_folder(data)
-        if name not in library_files(library):
+        if name not in extensions.components.functions(library):
             raise GraphError("Unknown library block")
         source = (library / (name + ".py")).read_text(encoding="utf-8")
         with project.lock, project.writer:
@@ -390,7 +385,7 @@ def create_app(project: Project, token=None, *, collection=None):
             plugin = extensions.plugin(extensions.load(data["id"]))
             if not hasattr(plugin, "prepare"):
                 raise GraphError("This addon does not support source transformations.")
-            saved = project.read_json(plugin.id + ".library.json", {})
+            saved = extensions.components.entries(plugin.id)
         return plugin.prepare(data, saved)
 
     @app.post("/api/meta/edit/{op}")

@@ -6,8 +6,72 @@ from pathlib import Path
 from .source import GraphError
 from .project import atomic_text, position
 
+class Components:
+    """Canvas overrides nearest ancestor, then personal components."""
+    def __init__(self, meta, libraries=None):
+        self.meta = meta
+        self.local = meta / ".components"
+        libraries = libraries or {}
+        self.roots = [self.local, *(v for k, v in libraries.items() if k not in ("Personal", "Canvas"))]
+        if "Personal" in libraries:
+            self.roots.append(libraries["Personal"])
+
+    @staticmethod
+    def files(folder, pattern):
+        if folder.is_symlink():
+            return []
+        return sorted(p for p in folder.glob(pattern) if not p.is_symlink() and p.is_file())
+
+    def functions(self, folder):
+        return [p.stem for p in self.files(folder, "*.py") if p.stem.isidentifier()]
+
+    def _folder(self, root, addon):
+        if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", addon):
+            raise GraphError("Invalid component provider")
+        folder = root / addon
+        if root.is_symlink() or folder.is_symlink():
+            raise GraphError("Invalid component folder")
+        return folder
+
+    def _write(self, addon, entries, migrating=False):
+        from hashlib import sha256
+        folder = self._folder(self.local, addon)
+        for key, value in entries.items():
+            path = folder / (sha256(key.encode()).hexdigest() + ".json")
+            if path.is_symlink():
+                raise GraphError("Invalid component path")
+            text = json.dumps([key, value], ensure_ascii=False, allow_nan=False)
+            if path.exists():
+                if path.read_text(encoding="utf-8") == text:
+                    continue
+                if migrating:
+                    raise GraphError("Conflicting saved component " + key)
+            atomic_text(path, text)
+
+    def _migrate(self, addon):
+        self._folder(self.local, addon)
+        old = self.meta / (addon + ".library.json")
+        if old.is_file() and not old.is_symlink():
+            self._write(addon, json.loads(old.read_text(encoding="utf-8")), migrating=True)
+            old.rename(old.with_name(old.name + "." + uuid.uuid4().hex + ".bak"))
+
+    def update(self, addon, entries):
+        self._migrate(addon)
+        self._write(addon, entries)
+
+    def entries(self, addon):
+        self._migrate(addon)
+        result = {}
+        for root in self.roots:
+            for path in self.files(self._folder(root, addon), "*.json"):
+                key, value = json.loads(path.read_text(encoding="utf-8"))
+                result.setdefault(key, value)
+        return result
+
+
 class ExtensionManager:
-    def __init__(self, project):
+    def __init__(self, project, libraries=None):
+        self.components = Components(project.meta, libraries)
         self.project=project
         self.dir=project.meta/'metablocks'
         self.dir.mkdir(exist_ok=True)
@@ -134,10 +198,12 @@ class ExtensionManager:
                 self.save(previous)
                 raise
             if hasattr(plugin, 'learn'):
-                key = plugin.id + '.library.json'
-                library = p.read_json(key, {})
-                plugin.learn(source, library)
-                p.persist(key, library)
+                try:
+                    learned = {}
+                    plugin.learn(source, learned)
+                    self.components.update(plugin.id, learned)
+                except Exception as exc:
+                    self.errors[plugin.id] = f"Component library: {exc}"
             return self.view(ident)
         if action == 'apply' and not hasattr(plugin, 'apply'):
             raise GraphError('This architecture is read-only')
