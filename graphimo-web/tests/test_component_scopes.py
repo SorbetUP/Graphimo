@@ -28,3 +28,25 @@ def test_migrate_and_resolve_components(tmp_path):
     with pytest.raises(GraphError):
         first.entries('byhand.pytorch')
     assert old.exists()
+
+
+def test_share_checks_revision_and_never_replaces_other_canvas(tmp_path):
+    from hashlib import sha256
+    project = tmp_path / 'BodyPart' / '.components'
+    roots = {'Project · BodyPart': project}
+    a, b = [Components(tmp_path / name, roots) for name in ('Alpha', 'Beta')]
+    key = 'Loss'
+    original = {'name': key, 'code': 'original'}
+    digest = lambda entry: sha256(json.dumps(entry, sort_keys=True).encode()).hexdigest()
+    a.update('provider', {key: original})
+    with pytest.raises(GraphError, match='changed'):
+        a.share('provider', key, 'stale', project)
+    assert not project.exists()
+    for _ in range(2):
+        a.share('provider', key, digest(original), project)
+    changed = dict(original, code='local edit')
+    a.update('provider', {key: changed})
+    with pytest.raises(GraphError, match='Conflicting'):
+        a.share('provider', key, digest(changed), project)
+    assert b.entries('provider')[key] == original
+    assert a.entries('provider')[key] == changed

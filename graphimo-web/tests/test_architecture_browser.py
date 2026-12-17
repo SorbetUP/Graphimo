@@ -24,7 +24,7 @@ def test_terminal_and_byhand_reference(tmp_path):
 
     proc = subprocess.Popen(
         [sys.executable, '-m', 'graphimo_core', str(project_file), '--port', str(port), '--no-browser'],
-        cwd=ROOT,
+        cwd=ROOT, env=dict(os.environ, HOME=str(tmp_path)),
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -285,6 +285,11 @@ def test_terminal_and_byhand_reference(tmp_path):
                 assert 'torch.nn.Linear(2, 4)' in source.input_value()
                 page.locator('#add-tool').click()
                 expect(frame.locator('.layer-list')).to_contain_text('Linear(2, 4)')
+                frame.get_by_role('searchbox').fill('Linear')
+                frame.locator('.layer-list button').filter(has_text='Linear(2, 4)').first.click()
+                frame.get_by_role('button', name='Share copy').click()
+                expect(frame.locator('.layer-picker small[role=status]')).to_have_text('Shared a copy in Personal')
+                assert len(list((tmp_path / '.graphimo/library/byhand.pytorch').glob('*.json'))) == 1
                 frame.get_by_role('button', name='Close', exact=True).click()
                 frame.locator('g.node[data-kind="Sigmoid"]').click()
                 page.keyboard.press('Delete')

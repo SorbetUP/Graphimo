@@ -1,4 +1,4 @@
-window.layerPicker = function (editor, prepare, apply, searchComponents) {
+window.layerPicker = function (editor, prepare, apply, searchComponents, library) {
     const dialog = document.createElement('dialog');
     dialog.className = 'layer-picker';
     dialog.setAttribute('aria-label', 'Add PyTorch layer');
@@ -8,6 +8,7 @@ window.layerPicker = function (editor, prepare, apply, searchComponents) {
         <div class="layer-list"></div>
         <label>Insert at<select aria-label="Insertion point"></select></label>
         <label>Arguments<input aria-label="Arguments" spellcheck="false"></label>
+        <div class="layer-share" hidden><select aria-label="Share destination"></select><button type="button">Share copy</button></div>
         <small role="status"></small>
         <button type="submit">Add layer</button>
     </form>`;
@@ -17,7 +18,21 @@ window.layerPicker = function (editor, prepare, apply, searchComponents) {
     const args = get('[aria-label=Arguments]'), status = get('small'), submit = get('[type=submit]');
     const favorites = ['Linear','ReLU','GELU','Sigmoid','SiLU','Dropout','LayerNorm','Conv2d','Embedding'];
     let items = [], positions = [], selected, source, generation = 0;
+    const share = get('.layer-share'), destination = share.querySelector('select');
+    for (const scope of library.scopes) destination.add(new Option(scope, scope));
+    const publish = share.querySelector('button');
+    publish.onclick = async () => {
+        const item = selected, scope = destination.value;
+        publish.disabled = true;
+        try {
+            await library.publish(item, scope);
+            if (item === selected) status.textContent = 'Shared a copy in ' + scope;
+        } catch (error) {
+            if (item === selected) status.textContent = error.message;
+        } finally { publish.disabled = false; }
+    };
     function select(item) {
+        share.hidden = !item.key || !library.scopes.length;
         selected = item;
         for (const row of list.children) row.setAttribute('aria-pressed', String(row.value === String(item.index)));
         args.value = item.args;
@@ -27,7 +42,7 @@ window.layerPicker = function (editor, prepare, apply, searchComponents) {
             if (width) args.value = 'in_features=' + width + ', out_features=' + width;
         }
         status.textContent = item.multi ? 'Multiple inputs required. Insert the constructor in the code and connect its inputs.' :
-            item.category === 'Saved' ? 'Saved in this project' : 'torch.nn.' + item.name;
+            item.category === 'Saved' ? 'Saved component' : 'torch.nn.' + item.name;
         submit.disabled = false;
         submit.textContent = item.multi ? 'Insert at cursor' : 'Add ' + item.name;
         target.disabled = item.multi;
@@ -49,7 +64,7 @@ window.layerPicker = function (editor, prepare, apply, searchComponents) {
         }
         list.scrollTop = 0;
         if (matches.length) select(matches[0]);
-        else { submit.disabled = true; status.textContent = 'No matching layer'; }
+        else { share.hidden = true; submit.disabled = true; status.textContent = 'No matching layer'; }
     }
     search.oninput = filter;
     target.onchange = () => select(selected);
@@ -74,6 +89,7 @@ window.layerPicker = function (editor, prepare, apply, searchComponents) {
         if (dialog.open) { dialog.close(); return; }
         source = editor.value;
         const id = ++generation;
+        share.hidden = true;
         submit.disabled = search.disabled = true;
         list.replaceChildren();
         target.replaceChildren();

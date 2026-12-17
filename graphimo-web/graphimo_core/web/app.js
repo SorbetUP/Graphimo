@@ -1038,7 +1038,12 @@ async function openInterior(n) {
                 (current, source) => action('meta/edit/save_model', {
                     id: current.id, revision: current.revision, file_hash: current.file_hash, source
                 }), () => action('run', {id:n.id, force:true, cascade:false}), highlightPython,
-                data => request('meta/prepare', {id:view.id, ...data}), searchComponents);
+                data => request('meta/prepare', {id:view.id, ...data}), searchComponents, {
+                    scopes: Object.keys(libraries).filter(scope => scope !== 'Canvas'),
+                    publish: (item, scope) => request('library/share', {
+                        id:view.id, key:item.key, component:item.component, scope
+                    })
+                });
             activeEditor.refresh(n.runtime, state.busy);
             frame.contentWindow.addEventListener('model-navigation', syncHistory);
             frame.contentWindow.addEventListener('pointerdown', () => showMenu(false));

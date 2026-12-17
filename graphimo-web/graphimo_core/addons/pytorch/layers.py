@@ -212,7 +212,9 @@ def prepare(source, data, saved):
 
     layers = [*saved.values(), *catalog()]
     if 'layer' not in data:
-        return dict(layers=[dict(component=fingerprint(entry), **{k:v for k,v in entry.items() if k != 'code'}) for entry in layers],
+        keys = list(saved)
+        return dict(layers=[dict(component=fingerprint(entry), key=keys[i] if i < len(keys) else None,
+                                 **{k:v for k,v in entry.items() if k != 'code'}) for i, entry in enumerate(layers)],
                     targets=[name for name, *_ in places], positions=[place[3] for place in places])
     index, target = data['layer'], data['target']
     if not (0 <= index < len(layers) and 0 <= target < len(places)):

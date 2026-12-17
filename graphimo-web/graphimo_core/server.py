@@ -269,13 +269,15 @@ def create_app(project: Project, token=None, *, collection=None):
             library.mkdir(parents=True, exist_ok=True)
             file = library / (block.name + ".py")
             source = block.source.rstrip() + "\n"
-            try:
-                with file.open("x", encoding="utf-8") as stream:
-                    stream.write(source)
-            except FileExistsError:
-                if file.is_symlink() or file.read_text(encoding="utf-8") != source:
-                    raise GraphError("A different block already has this name")
+            extensions.components.publish(file, source)
             return personal_blocks()
+
+    @app.post("/api/library/share")
+    def share_component(data: dict):
+        with project.lock:
+            plugin = extensions.plugin(extensions.load(data["id"]))
+            extensions.components.share(plugin.id, data["key"], data["component"], library_folder(data))
+            return {"ok": True}
 
     @app.post("/api/library/add")
     def add_personal_block(data: dict):
