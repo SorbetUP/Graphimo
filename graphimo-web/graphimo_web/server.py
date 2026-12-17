@@ -495,7 +495,7 @@ def create_app(project: Project, token=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Graphimo local web app")
+    parser = argparse.ArgumentParser(description="Graphimo")
     parser.add_argument("project", type=Path)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")

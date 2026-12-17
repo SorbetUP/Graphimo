@@ -1,4 +1,4 @@
-# Graphimo Web — 1.0.0-rc.4
+# Graphimo — 1.0.0-rc.5
 
 RC5 : reprise du portage visuel 0.3.35 (palette bleue, verre dépoli, tiroirs bord à bord, aperçus des ports connectés). Aucun changement du moteur Python. Voir [le portage visuel](docs/APPEARANCE.md).
 
@@ -15,7 +15,7 @@ chmod +x launch.command
 ./launch.command
 ```
 
-Le lanceur crée `.venv`, installe Graphimo, PyTorch et les bibliothèques scientifiques (dont ipywidgets, AnyWidget et Plotly), crée un showcase modifiable dans `workspace/showcase.py` et ouvre `http://127.0.0.1:8765`. Ne ferme pas le Terminal pendant l'utilisation ; Ctrl+C arrête le service. Le premier lancement télécharge des dépendances volumineuses. Aucun serveur distant, Electron, marimo, Zeron ou npm n'est requis.
+Le lanceur crée `.venv`, installe Graphimo sans dépendances scientifiques, initialise `workspace/main.py` et ouvre `http://127.0.0.1:8765`. Ne ferme pas le Terminal pendant l'utilisation ; Ctrl+C arrête le service. Pour le showcase scientifique avec PyTorch, utiliser `GRAPHIMO_PROFILE=full ./launch.command`. La distribution `graphimo-core` fournit `graphimo-canvas` et maintient `graphimo-web` et `python -m graphimo_web` pour les installations existantes. La commande `graphimo` du dépôt parent reste réservée à l’intégration marimo. Aucun serveur distant, Electron, marimo, Zeron ou npm n'est requis.
 
 ```bash
 # Choisir l'interpréteur ou ouvrir un projet
