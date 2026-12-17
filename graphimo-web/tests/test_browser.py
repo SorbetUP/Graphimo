@@ -94,6 +94,17 @@ def test_browser_workflow(tmp_path):
             unlink.press('Enter')
             expect(page.locator('#node-4a2b3c4d .unlink')).to_have_count(0)
             expect(page.locator('#node-3a2b3c4d .unlink')).to_have_count(1)
+            source = page.locator('#out-2a2b3c4d-0')
+            sink = page.locator('#in-4a2b3c4d-data')
+            for start, end in [(source, sink), (sink, source), (None, None)]:
+                if start:
+                    start.drag_to(end)
+                else:
+                    sink.click()
+                    source.click()
+                expect(page.locator('#edges .wire')).to_have_count(3)
+                page.locator('#undo').click()
+                expect(page.locator('#edges .wire')).to_have_count(2)
             page.locator('#undo').click()
             expect(page.locator('#edges .wire')).to_have_count(3)
             for target in ['3a2b3c4d', '4a2b3c4d']:
