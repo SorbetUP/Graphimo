@@ -210,9 +210,9 @@ class ProjectSource:
                         raise GraphError('Use a direct upstream port or literal; calculations belong in nodes.')
                     edges.append({'source': variables[name], 'target': i, 'input': k, 'output': index})
         return edges
-    def deps(self):
+    def deps(self, edges=None):
         d={i: set() for i in self.instances}
-        for e in self.edges():
+        for e in self.edges() if edges is None else edges:
             d[e['target']].add(e['source'])
         return d
     def order(self, dependencies=None):
@@ -228,9 +228,9 @@ class ProjectSource:
             if set(n.bindings)-{p.name for p in d.inputs}:
                 raise GraphError(f'Unknown argument on {n.function}')
         self.order()
-    def blocked(self):
+    def blocked(self, edges=None):
         blocked={}
-        dependencies = self.deps()
+        dependencies = self.deps(edges)
         for i in self.order(dependencies):
             n=self.instances[i]
             d=self.definitions[n.function]
