@@ -29,3 +29,13 @@ def test_optional_monitor(monkeypatch, tmp_path):
     assert k.resources()['rss'] > 0
     monkeypatch.setenv('GRAPHIMO_DISABLE_ADDONS','1')
     assert set(k.resources()) == {'rss','cpu_seconds'}
+
+
+def test_missing_optional_runtime(monkeypatch):
+    from graphimo_web import presets
+    find = addons.importlib.util.find_spec
+    monkeypatch.setattr(addons.importlib.util, "find_spec",
+                        lambda name: None if name == "torch" else find(name))
+    plugins, errors = addons.discover()
+    assert "byhand.pytorch" not in plugins and "torch" in errors["byhand.pytorch"]
+    assert "logit_lab" not in presets.available()

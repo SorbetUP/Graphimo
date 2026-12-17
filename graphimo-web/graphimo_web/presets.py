@@ -1,4 +1,4 @@
-"""Small, source-first Graphimo example pipelines for the Web Library."""
+"""Small, source-first Graphimo example pipelines for the canvas library."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -19,6 +19,7 @@ class Preset:
     source: str
     model_template: tuple[str, str] | None = None
     positions: tuple[tuple[int,int], ...] = ()
+    named_controls: tuple[str, ...] = ()
 
 
 _PRESETS = {
@@ -107,8 +108,12 @@ _PRESETS = {
 def available():
     result = dict(_PRESETS)
     for plugin in discover()[0].values():
-        for key, preset in getattr(plugin, "presets", {}).items():
-            result.setdefault(key, preset)
+        try:
+            for key, preset in getattr(plugin, "presets", {}).items():
+                if isinstance(preset, Preset) and key == preset.id:
+                    result.setdefault(key, preset)
+        except Exception:
+            continue
     return result
 
 
@@ -155,9 +160,9 @@ def install(project, preset_id: str, *, minimum_y=100):
         _, fn = ExtensionManager(project).create_module(dialect, names[-1], {"template": template})
         names[-1] = fn
         added_source += f"\n# graphimo:node\nfrom graphimo_models.{fn} import {fn}\n"
-        for slider in ("epochs", "learning_rate"):
-            unique = names[preset.functions.index(slider)]
-            added_source = added_source.replace(f'name="{slider}"', f'name="{unique}"')
+    for control in preset.named_controls:
+        unique = names[preset.functions.index(control)]
+        added_source = added_source.replace(f'name="{control}"', f'name="{unique}"')
     lines = model.source.splitlines(keepends=True)
     lines[model.guard.lineno - 1:model.guard.lineno - 1] = ["\n", added_source.strip() + "\n\n"]
     model = project.parse("".join(lines))
