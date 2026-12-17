@@ -43,8 +43,12 @@ def create_app(project: Project, token=None, *, collection=None):
     )
     web = Path(__file__).parent / "web"
     # Keep the canvas protocol paired with the loaded Python for this process.
-    assets = {p.name: p.read_bytes() for p in web.iterdir()
-              if p.suffix in (".js", ".css", ".html", ".svg")}
+    assets = getattr(collection, 'assets', None)
+    if assets is None:
+        assets = {p.name: p.read_bytes() for p in web.iterdir()
+                  if p.suffix in (".js", ".css", ".html", ".svg")}
+        if collection is not None:
+            collection.assets = assets
 
     @app.get("/assets/{name}")
     def canvas_asset(name: str):
