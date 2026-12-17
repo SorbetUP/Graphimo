@@ -1,4 +1,4 @@
-# Graphimo Web · stabilisation
+# Graphimo · stabilisation
 
 Branche sb/graphimo-spec-v2, départ 14dafba. Tests sur projets temporaires.
 Suite lancée au départ — 157 réussis en 255,46 s. Les serveurs enfants ont pu lire des changements pendant la suite.
@@ -92,4 +92,15 @@ Référence Chromium 1280 × 720 — canvas, bibliothèque et logs avant modific
 
 - 224 tests réussis, aucun ignoré, copie propre en trois lots (87/62/75, maximum 151,50 s, avertissement Starlette). Chromium, DVC local, reprise Adam CPU, dépendances des addons, historique Python -IS et undo/redo. Wheel vérifiée, anciennes commandes conservées.
 - 130 canvas sans addons, liste 6,4 ms, ouverture API 14,4 ms. Serveur au repos 67,7 Mio RSS, 0,1 % CPU sur une seconde, aucun enfant. Après automatisation 74,4 Mio + kernel 144,4 Mio. Résultat 49995000 identique sous Python -IS. Mesures ponctuelles.
-- Un canvas actif par collection. Duplication par liens physiques des blobs immuables si possible, copies des autres fichiers. Vues et légendes locales. Historique intégré limité à 1 Mio de JSON. DVC checkout explicite. Checkpoint après optimizer.step, RNG Python et NumPy global si chargé, reprise manuelle. GPU et stockage réseau non vérifiés.
+- Checkpoint après optimizer.step, RNG Python et NumPy global si chargé, reprise manuelle.
+
+## Collection et usages quotidiens · 95d5b55
+
+- Copie propre, suite complète en trois lots parallèles 85 + 85 + 64, soit 234 tests réussis sans échec ni omission, maximum 153,58 s, avertissement Starlette. Inclus Logit Lab autonome et Graphimo, reprise après interruption, tests Chromium, cycle installation/mise à jour/désinstallation dans une venv jetable. Wheel construite et installée hors ligne.
+
+- Collection par défaut, arborescence latérale, recherche, adoption d’un dossier avec historique ou copie d’un .py Graphimo. Une app active, assets réutilisés, onglets périmés refusés. Préférences par canvas à la réouverture, wheels locales approuvées et contraintes de versions. Addons de confiance dans le processus, sans sandbox.
+- Stockage local conservé, liens physiques par empreinte dans la collection. Nettoyage testé sur deux magasins. PyTorch CPU, état Linear 4096² de 67 126 997 octets enregistré en 107 puis 77 ms, même inode et matérialisation privée vérifiée tenseur par tenseur. Les fichiers d’index peuvent subsister après suppression manuelle d’un dossier.
+- 130 copies d’un canvas d’automatisation, 5 runs authentiques copiés et un fichier partagé de 32 Mio. 20 ouvertures API avec lecture de l’historique, médiane 26 ms. RSS serveur 67,4 Mio au départ, 75,3 après navigation, 0,1 % CPU sur une seconde et aucun enfant. Après calcul 82,5 Mio et kernel 142,9 Mio. Tas JS Chromium 4,65 Mio avec arbre ouvert, hors mémoire native. Mesures ponctuelles sur Mac arm64.
+- Wheel Core vierge sans NumPy, torch ou DVC, extensions désactivées. Somme 49 995 000 identique sous Python -IS. Liste de 5 000 manifestes dérivés d’un run en 221 ms hors HTTP. Requête locale au lancement du bloc ou sélection figée, JSON vérifié au-delà de 32 Kio. Altération détectée au recalcul et à la restauration.
+- Chromium, vues et légendes du projet après vidage du stockage navigateur, placement au clavier, Markdown, import et préférences. DVC natif, suivi, push, suppression du cache, fetch et restauration de 1 Mio via remote sur disque. Apple GPU système via ioreg en 23 ms, NVIDIA simulé, AMD et réseau non vérifiés. Échantillonnage asynchrone espacé de 5 s, runs courts potentiellement sans GPU.
+- Limites — navigation latérale modale, déplacement du canvas actif après changement, pas de migration automatique des scripts arbitraires. Présentations liées au projet, vues et images limitées à 8 Mio par fichier, aucune exportation interactive indépendante. Gestion des paquets sans catalogue distant. Mesures sur disque local, sans garantie de reprise universelle.
