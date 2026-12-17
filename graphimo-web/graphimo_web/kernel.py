@@ -79,11 +79,6 @@ class Kernel:
                 interval = elapsed - previous['elapsed']
                 if interval >= .1:
                     values['cpu_pct'] = round(100 * max(0,values['cpu_seconds']-previous['cpu_seconds'])/interval, 2)
-            try:
-                import psutil
-                values['ram_available'] = psutil.virtual_memory().available / 1048576
-            except Exception:
-                pass
             self.samples.append(dict(elapsed=elapsed, **values))
         except Exception:
             pass
@@ -111,10 +106,13 @@ class Kernel:
             with process.oneshot():
                 times = process.cpu_times()
                 values = dict(rss=process.memory_info().rss, cpu_seconds=round(times.user + times.system, 2))
-                try:
-                    values['threads'] = process.num_threads()
-                except Exception:
-                    pass
+                from .addons import enabled
+                if enabled('monitor'):
+                    try:
+                        from .addons.monitor import measure
+                        values.update(measure(process))
+                    except Exception:
+                        pass
                 return values
         except Exception:
             return None

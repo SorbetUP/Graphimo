@@ -56,11 +56,15 @@ def create_app(project: Project, token=None):
     scopes = ScopeManager(project)
     extensions = ExtensionManager(project)
     viewer_pages = set()
-    for plugin in extensions.plugins.values():
-        if getattr(plugin, "web_dir", None):
-            prefix = f"/addons/{plugin.id}"
-            app.mount(prefix, StaticFiles(directory=plugin.web_dir))
-            viewer_pages.add(prefix + "/index.html")
+    for name, plugin in extensions.plugins.items():
+        try:
+            directory = getattr(plugin, "web_dir", None)
+            if directory:
+                prefix = f"/addons/{name}"
+                app.mount(prefix, StaticFiles(directory=directory))
+                viewer_pages.add(prefix + "/index.html")
+        except Exception as exc:
+            extensions.errors[name] = str(exc)
 
     @app.websocket("/terminal")
     async def terminal(socket: WebSocket):
