@@ -39,11 +39,11 @@ def discover():
     return result
 
 
-@functools.lru_cache(maxsize=1)
-def catalog():
+@functools.lru_cache(maxsize=4)
+def catalog(python=sys.executable):
     # Keep torch out of the web server and use the installed version.
     try:
-        return json.loads(subprocess.check_output([sys.executable, '-I', __file__], timeout=30))
+        return json.loads(subprocess.check_output([python, '-I', __file__], timeout=30))
     except (subprocess.SubprocessError, json.JSONDecodeError) as error:
         raise ValueError('Unable to load torch.nn from the current Python environment') from error
 
@@ -210,7 +210,8 @@ def prepare(source, data, saved):
     def fingerprint(entry):
         return hashlib.sha256(json.dumps(entry, sort_keys=True).encode()).hexdigest()
 
-    layers = [*saved.values(), *catalog()]
+    available = catalog(data['_interpreter']) if '_interpreter' in data else catalog()
+    layers = [*saved.values(), *available]
     if 'layer' not in data:
         keys = list(saved)
         return dict(layers=[dict(component=fingerprint(entry), key=keys[i] if i < len(keys) else None,

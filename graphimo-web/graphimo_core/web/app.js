@@ -3209,6 +3209,26 @@ $('settings').onclick = () => {
     $('pref-grid').checked = grid;
     $('pref-map').checked = !minimap.hidden;
     $('settings-dialog').showModal();
+    const input = $('python-path'), apply = $('apply-python'), msg = $('python-message');
+    apply.disabled = input.disabled = true;
+    msg.textContent = '';
+    request('interpreter').then(info => {
+        input.value = info.current;
+        input.disabled = false;
+        $('python-options').replaceChildren(...[info.default, ...info.choices].map(path => new Option(path, path)));
+        input.oninput = () => { apply.disabled = state.busy || !input.value || input.value === info.current; };
+        apply.onclick = async () => {
+            const python = input.value;
+            if (!await ask({title:'Switch interpreter?', message:python + ' will run Python code. Live objects will be released. Disk checkpoints remain.', confirmLabel:'Switch'})) return;
+            input.disabled = apply.disabled = true;
+            try {
+                info = await action('interpreter', {python}, {quiet:true});
+                input.value = info.current;
+                msg.textContent = 'Saved. The next run will use this interpreter.';
+            } catch (error) { msg.textContent = error.message; }
+            finally { input.disabled = false; input.oninput(); }
+        };
+    }).catch(error => { msg.textContent = error.message; });
 };
 $('close-settings').onclick = () => $('settings-dialog').close();
 $('parallel').onchange = e => {
