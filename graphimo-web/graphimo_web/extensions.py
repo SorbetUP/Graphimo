@@ -11,7 +11,7 @@ class ExtensionManager:
         self.project=project
         self.dir=project.meta/'metablocks'
         self.dir.mkdir(exist_ok=True)
-        self.plugins, self.errors = discover()
+        self.plugins, self.errors = discover(project.disabled_addons)
         self.history={}
     def catalog(self):
         items = []

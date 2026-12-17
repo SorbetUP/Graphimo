@@ -39,3 +39,18 @@ def test_missing_optional_runtime(monkeypatch):
     plugins, errors = addons.discover()
     assert "byhand.pytorch" not in plugins and "torch" in errors["byhand.pytorch"]
     assert "logit_lab" not in presets.available()
+
+
+def test_preferences_survive_reopen_and_reject_stale_writes(tmp_path):
+    from graphimo_web.canvases import Canvases
+    from fastapi.testclient import TestClient
+    shelf = Canvases(tmp_path, 1024**2)
+    with TestClient(shelf.serve()) as client:
+        client.headers['x-graphimo-token'] = client.get('/api/bootstrap').json()['token']
+        data = dict(disabled=['monitor','presentation'], expected=[])
+        assert client.post('/api/addon-settings', json=data).is_success
+        assert client.post('/api/addon-settings', json=data).status_code == 400
+    with TestClient(shelf.serve()) as client:
+        client.headers['x-graphimo-token'] = client.get('/api/bootstrap').json()['token']
+        assert 'monitor' in shelf.active.kernel.disabled_addons
+        assert all(item['id'] != 'presentation' for item in client.get('/api/addons').json())

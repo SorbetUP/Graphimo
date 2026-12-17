@@ -12,14 +12,14 @@ def enabled(name):
     }
 
 
-def discover():
+def discover(disabled=()):
     plugins, errors = {}, {}
     if os.getenv("GRAPHIMO_DISABLE_ADDONS") == "1":
         return plugins, errors
     candidates = {}
     for ep in (*importlib.metadata.entry_points(group='graphimo.addons'),
                *importlib.metadata.entry_points(group='graphimo_web.metablocks')):
-        if not enabled(ep.name):
+        if ep.name in disabled or not enabled(ep.name):
             continue
         try:
             d=ep.load()
@@ -30,7 +30,7 @@ def discover():
     for manifest in (Path(__file__).parent).glob('*/manifest.json'):
         try:
             info=json.loads(manifest.read_text())
-            if not enabled(info.get('id', manifest.parent.name)):
+            if info.get('id') in disabled or not enabled(info.get('id', manifest.parent.name)):
                 continue
             missing = [m for m in info.get('requires_modules', ()) if importlib.util.find_spec(m) is None]
             if missing:
@@ -46,7 +46,7 @@ def discover():
     pending = {}
     for name, plugin in candidates.items():
         try:
-            if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', name) or not enabled(name):
+            if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]*', name) or name in disabled or not enabled(name):
                 continue
             parents = getattr(plugin, 'requires_addons', ())
             if isinstance(parents, str):
@@ -78,13 +78,13 @@ def discover():
 BUNDLED_OBSERVERS = {'dvc': __name__ + '.dvc'}
 
 
-def observer_examples():
-    names = set(BUNDLED_OBSERVERS) | set(discover()[0])
+def observer_examples(disabled=()):
+    names = set(BUNDLED_OBSERVERS) | set(discover(disabled)[0])
     names.update(ep.name for ep in importlib.metadata.entry_points(group='graphimo_web.observers'))
     examples = {}
     for name in sorted(names):
         try:
-            plugin = provider(name)
+            plugin = provider(name, disabled)
             if callable(getattr(plugin, 'observe_call', None)):
                 example = getattr(plugin, 'observer_example', {})
                 json.dumps(example, allow_nan=False)
@@ -94,12 +94,12 @@ def observer_examples():
     return examples
 
 
-def provider(name):
+def provider(name, disabled=()):
     """Runtime-only extensions need no palette, UI or model schema."""
-    if not enabled(name):
+    if name in disabled or not enabled(name):
         return None
     if name in BUNDLED_OBSERVERS:
         return importlib.import_module(BUNDLED_OBSERVERS[name])
     for ep in importlib.metadata.entry_points(group='graphimo_web.observers', name=name):
         return ep.load()
-    return discover()[0].get(name)
+    return discover(disabled)[0].get(name)
