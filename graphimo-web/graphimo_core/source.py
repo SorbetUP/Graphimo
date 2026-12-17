@@ -385,10 +385,21 @@ class ProjectSource:
             if e['source'] == i:
                 self.instances[e['target']].bindings.pop(e['input'], None)
         del self.instances[i]
-    def descendants(self, ids):
-        found=set(ids)
-        dependencies = self.deps()
-        for i in self.order(dependencies):
-            if dependencies[i]&found:
-                found.add(i)
+    def descendants(self, ids, *, children=None):
+        if children is None:
+            children = self.children(self.edges())
+        found = set(ids)
+        pending = list(found)
+        while pending:
+            for child in children.get(pending.pop(), ()):
+                if child not in found:
+                    found.add(child)
+                    pending.append(child)
         return found
+
+    @staticmethod
+    def children(edges):
+        children = {}
+        for edge in edges:
+            children.setdefault(edge['source'], set()).add(edge['target'])
+        return children
