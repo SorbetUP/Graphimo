@@ -111,3 +111,22 @@ if __name__ == "__main__":
         assert materialize(pointers[1],tmp_path/'older.bin').read_bytes()==expected
     finally:
         p.close()
+
+
+@pytest.mark.skipif(not shutil.which('dvc') or os.getenv('GRAPHIMO_DISABLE_ADDONS') == '1', reason='optional DVC CLI')
+def test_remote_across_independent_projects(tmp_path):
+    remote = tmp_path/'shared'
+    remote.mkdir()
+    for name in ('producer', 'consumer'):
+        root = tmp_path/name
+        root.mkdir()
+        subprocess.run(['dvc','init','--no-scm'], cwd=root, check=True)
+        subprocess.run(['dvc','remote','add','shared',str(remote)], cwd=root, check=True)
+    data = tmp_path/'producer'/'model.bin'
+    data.write_bytes(os.urandom(1048576))
+    pointer = track(data, remote='shared')
+    dest = tmp_path/'consumer'/'prior.bin'
+    assert materialize(pointer, dest, remote='shared').read_bytes() == data.read_bytes()
+    with pytest.raises(FileExistsError):
+        materialize(pointer, dest, remote='shared')
+    assert dest.read_bytes() == data.read_bytes()
