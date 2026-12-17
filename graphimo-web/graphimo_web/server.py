@@ -596,10 +596,17 @@ def main():
     parser.add_argument("project", type=Path)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--no-addons", action="store_true", help="Disable all addons for this server")
+    parser.add_argument("--disable-addon", action="append", default=[], metavar="ID")
     parser.add_argument("--snapshot-mib", type=int, default=64)
     args = parser.parse_args()
     if not 0 <= args.snapshot_mib <= 4096:
         parser.error("snapshot-mib must be between 0 and 4096")
+    import os
+    if args.no_addons:
+        os.environ['GRAPHIMO_DISABLE_ADDONS'] = '1'
+    if args.disable_addon:
+        os.environ['GRAPHIMO_DISABLED'] = ','.join([os.getenv('GRAPHIMO_DISABLED', ''), *args.disable_addon])
     limit = args.snapshot_mib * 1024 * 1024
     if args.project.is_dir():
         from .canvases import Canvases

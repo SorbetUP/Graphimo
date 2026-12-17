@@ -14,6 +14,7 @@ PRESETS = {
                      (3,4,1,"losses"), (3,5,0,"trained"), (0,5,1,"test")),
         model_template=("byhand.pytorch", "sequential"),
         positions=((0,0), (0,175), (0,395), (375,255), (765,385), (765,0), (0,620)),
+        named_controls=("epochs", "learning_rate"),
         source=LOGIT_SOURCE,
     ),
     "digits_mlp": Preset(

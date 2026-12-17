@@ -1,5 +1,6 @@
 '''Discover installed and bundled extensions.'''
 import importlib.metadata
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -30,6 +31,10 @@ def discover():
         try:
             info=json.loads(manifest.read_text())
             if not enabled(info.get('id', manifest.parent.name)):
+                continue
+            missing = [m for m in info.get('requires_modules', ()) if importlib.util.find_spec(m) is None]
+            if missing:
+                errors[info['id']] = 'Missing modules: ' + ', '.join(missing)
                 continue
             module, attr=info['entrypoint'].split(':')
             d=getattr(importlib.import_module(module), attr)
