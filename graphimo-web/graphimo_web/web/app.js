@@ -2477,7 +2477,13 @@ function renderLogRows(rows, empty) {
 function renderLogs() {
     const usage = $('kernel-usage'), sample = state?.resources;
     usage.hidden = !sample;
-    if (sample) usage.textContent = 'Kernel · ' + (sample.rss / 1048576).toFixed(0) + ' MiB RSS · ' + sample.cpu_seconds + ' s CPU';
+    if (sample) {
+        const parts = ['Kernel', (sample.rss / 1048576).toFixed(0) + ' MiB RSS', sample.cpu_seconds + ' s CPU'];
+        if (Number.isFinite(sample.cpu_pct)) parts.push(sample.cpu_pct.toFixed(1) + '% CPU');
+        if (Number.isFinite(sample.threads)) parts.push(sample.threads + ' threads');
+        if (Number.isFinite(sample.ram_available)) parts.push((sample.ram_available/1024).toFixed(1) + ' GiB available');
+        usage.textContent = parts.join(' · ');
+    }
     const allLogs = state?.logs || [];
     const runKinds = new Set(['run_start', 'run_end', 'run_error', 'node_start', 'node_end', 'node_error']);
     const visibleLogs = logMode === 'runs' ? allLogs.filter(l => runKinds.has(l.kind)) : allLogs;
