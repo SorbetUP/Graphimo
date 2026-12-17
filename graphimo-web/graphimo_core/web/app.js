@@ -420,6 +420,8 @@ function drawEdges() {
         const style = classes.join(' ');
         const group = document.createElementNS(svg.namespaceURI, 'g');
         group.setAttribute('class', 'wire');
+        group.dataset.source = e.source;
+        group.dataset.target = e.target;
         svg.append(group);
         edgePath(group, curve, 'edge-halo');
         edgePath(group, curve, style);
@@ -3233,7 +3235,15 @@ window.addEventListener('keydown', e => {
                 selectedIds = new Set(ids);
                 selected = ids[0] || null;
                 updateGroupSelectionControl();
-                renderNodes();
+                // Selection changes styles only. Preserve the existing routes and cut controls.
+                for (const card of nodes.children)
+                    card.classList.toggle('selected', selectedIds.has(card.id.slice(5)));
+                for (const wire of svg.querySelectorAll('g.wire')) {
+                    const highlight = selectedIds.has(wire.dataset.source) || selectedIds.has(wire.dataset.target);
+                    for (const line of wire.querySelectorAll(':scope > path:not(.wire-hit, .edge-halo)'))
+                        line.classList.toggle('highlight', highlight);
+                }
+                renderMinimap();
             } else if (key === 'c' && ids.length) {
                 copiedBlocks = {scope:currentScope()?.path, ids, count:0};
                 toast('Copied ' + ids.length + (ids.length === 1 ? ' block' : ' blocks'));
