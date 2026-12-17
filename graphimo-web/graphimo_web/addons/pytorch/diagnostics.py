@@ -48,8 +48,8 @@ def _memory(device):
 
 
 @contextmanager
-def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None, checkpoint_every=None):
-    """Sample up to 16 leaf modules on optimizer steps. Use architecture module paths."""
+def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None, checkpoint_every=None, states=None):
+    """Sample 16 leaves by default or all explicitly selected paths at optimizer steps."""
     if checkpoint_every is not None and (type(checkpoint_every) is not int or checkpoint_every < 1):
         raise ValueError('checkpoint_every must be a positive integer')
     if type(every) is not int or every < 1:
@@ -69,6 +69,8 @@ def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None, chec
         if (step+1) % every == 0:
             with suppress(Exception):
                 rows[name] = {'input':list(inputs[0].shape)} if inputs else {}
+                if inputs:
+                    rows[name]['input_sample'] = _sample(inputs[0])
                 clocks[name] = perf_counter()
 
     def after(name, output):
@@ -86,6 +88,8 @@ def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None, chec
                 from ...kernel_support import publish_file
                 state = dict(step=step, model=model.state_dict(), optimizer=opt.state_dict(),
                              rng=torch.get_rng_state())
+                if states:
+                    state['states'] = {key: obj.state_dict() for key, obj in states.items()}
                 if torch.cuda.is_initialized():
                     state['cuda_rng'] = torch.cuda.get_rng_state_all()
                 if any(p.device.type == 'mps' for p in model.parameters()):
@@ -105,10 +109,12 @@ def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None, chec
                     weight = selected[name].weight
                     row['weight'] = _sample(weight)
                     row['gradient'] = _sample(weight.grad)
-                for key in ('activation','gradient','weight'):
+                for key in ('input_sample','activation','gradient','weight'):
                     if 'rms' in row.get(key, {}):
                         metrics[f'{name}.{key}_rms'] = row[key]['rms']
                     sample = row.get(key, {})
+                    if 'zero_fraction' in sample:
+                        metrics[f'{name}.{key}_zero_fraction'] = sample['zero_fraction']
                     if sample.get('nonfinite'):
                         metrics[f'{name}.{key}_nonfinite'] = sample['nonfinite']
                 if 'std' in row.get('activation', {}):
@@ -136,6 +142,8 @@ def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None, chec
                 handles.append(register_optimizer_step_post_hook(local_report))
             else:
                 handles.append(optimizer.register_step_post_hook(report))
+            if layers is not None:
+                layers = set(layers)
             for path, layer in model.named_modules():
                 if (path not in layers if layers is not None else any(layer.children())):
                     continue
@@ -143,7 +151,7 @@ def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None, chec
                 selected[name] = layer
                 handles.append(layer.register_forward_pre_hook(lambda m,x,n=name: before(n,x)))
                 handles.append(layer.register_forward_hook(lambda m,x,y,n=name: after(n,y)))
-                if len(selected) == 16:
+                if layers is None and len(selected) == 16:
                     break
         except Exception:
             for handle in handles:

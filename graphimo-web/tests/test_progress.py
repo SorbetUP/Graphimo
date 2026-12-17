@@ -275,6 +275,8 @@ assert 'graphimo_web' not in sys.modules
                     expect(frame.locator('summary')).to_contain_text('8 × 2 → 8 × 1')
                     expect(frame.locator('g.node[data-kind="Linear"]')).to_be_visible()
                     expect(frame.locator('details')).to_contain_text('gradient · sampled RMS')
+                    expect(frame.locator('details')).to_contain_text('input · sampled RMS')
+                    expect(frame.locator('details')).to_contain_text('% zeros')
                     page.locator('#result-close').click()
                     page.locator('.artifact-snapshot').filter(has_text='training-1.pt').first.click()
                     with page.expect_download() as attachment:
