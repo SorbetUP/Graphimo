@@ -178,6 +178,19 @@ def test_live_canvas_and_client(tmp_path):
             series = json.loads(download_series.value.path().read_text())
             assert series['metric'] == xy and len(series['runs']) == 7
             assert series['runs'][1] == {'run_id': last, 'points': [[0,4],[1,5]]}
+            with page.expect_download() as dataset:
+                page.get_by_role('button', name='Download experiments JSON').click()
+            subprocess.run([sys.executable, '-IS', '-c', '''
+import json, sys
+data = json.load(open(sys.argv[1]))
+runs = data['runs']
+assert len(runs) == 7 and len(data['sources']) < 7
+assert all('def train(' in data['sources'][r['source']]['train.py'] for r in runs)
+assert runs[1]['id'] == sys.argv[2]
+assert runs[1]['series'][sys.argv[3]] == [[0,4],[1,5]]
+assert sum(y for x,y in runs[1]['series']['11111111 · loss']) > 0
+assert 'graphimo_web' not in sys.modules
+''', str(dataset.value.path()), last, xy], check=True)
             page.get_by_label('Name', exact=True).fill('Run Alpha')
             page.get_by_role('button', name='Save run details').click()
             expect(page.locator('.settings-body details button').filter(has_text='Run Alpha')).to_have_count(1)
