@@ -3,7 +3,9 @@ export async function initialize() {
     const r = await fetch('/api/bootstrap');
     if (!r.ok)
         throw Error('Cannot initialize Graphimo');
-    token = (await r.json()).token;
+    const startup = await r.json();
+    token = startup.token;
+    return startup;
 }
 export async function request(path, data) {
     const options = { headers: { 'X-Graphimo-Token': token } };

@@ -30,7 +30,7 @@ def artifact_roles(history):
     return roles
 
 
-def create_app(project: Project, token=None):
+def create_app(project: Project, token=None, *, collection=None):
     token = token or secrets.token_urlsafe(32)
 
     @asynccontextmanager
@@ -119,7 +119,26 @@ def create_app(project: Project, token=None):
 
     @app.get("/api/bootstrap")
     def bootstrap():
-        return {"token": token}
+        return {"token": token, "collection": collection is not None}
+
+    if collection is not None:
+        @app.get("/api/canvases")
+        def canvases():
+            return dict(active=project.root.relative_to(collection.root).as_posix(),
+                        names=sorted(collection.names()))
+
+        @app.post("/api/canvases")
+        def change_canvas(data: dict):
+            try:
+                with project.lock:
+                    project.check_idle()
+                    project.check_disk()
+                    folder = collection.change(data["op"], data["name"], data.get("target"))
+                    if data["op"] in ("create", "open"):
+                        collection.activate(folder)
+                return dict(ok=True)
+            except OSError as exc:
+                raise GraphError(str(exc)) from exc
 
     @app.get("/widget-frame/{mode}")
     def widget_frame(mode: str):
@@ -544,10 +563,15 @@ def main():
     args = parser.parse_args()
     if not 0 <= args.snapshot_mib <= 4096:
         parser.error("snapshot-mib must be between 0 and 4096")
-    p = Project(args.project, args.snapshot_mib * 1024 * 1024)
+    limit = args.snapshot_mib * 1024 * 1024
+    if args.project.is_dir():
+        from .canvases import Canvases
+        app = Canvases(args.project, limit).serve()
+    else:
+        app = create_app(Project(args.project, limit))
     url = f"http://127.0.0.1:{args.port}"
     if not args.no_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     import uvicorn
 
-    uvicorn.run(create_app(p), host="127.0.0.1", port=args.port)
+    uvicorn.run(app, host="127.0.0.1", port=args.port)
