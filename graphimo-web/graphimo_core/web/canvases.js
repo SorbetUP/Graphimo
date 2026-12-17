@@ -19,8 +19,11 @@ export async function browse({request, el, button, ask}) {
                 if (!entered) return;
                 data[op === 'create' || op === 'import' ? 'name' : 'target'] = entered;
             }
-            await request('canvases', data);
-            if (op === 'create' || op === 'open') location.reload();
+            const result = await request('canvases', data);
+            if (result.canvas) {
+                history.pushState(null, '', '#' + result.canvas);
+                location.reload();
+            }
             else await refresh();
         } catch (error) { message.textContent = error.message; }
         finally { busy = false; }

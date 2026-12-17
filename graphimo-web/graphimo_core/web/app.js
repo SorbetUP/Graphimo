@@ -1008,6 +1008,7 @@ async function openInterior(n) {
         frame.onload = () => {
             if (!inModel()) return;
             activeModel = n.id;
+            window.dispatchEvent(new Event('graphimo-route'));
             activeEditor = frame.contentWindow.attachModelEditor(view,
                 (current, source) => action('meta/edit/save_model', {
                     id: current.id, revision: current.revision, file_hash: current.file_hash, source
@@ -1028,6 +1029,7 @@ async function openInterior(n) {
 function exitArchitecture() {
     if (activeEditor?.dirty() && !confirm('Discard unsaved model edits?')) return false;
     activeEditor = activeModel = null;
+    window.dispatchEvent(new Event('graphimo-route'));
     openingModel++;
     showMenu(false);
     showDrawer(null);
@@ -1075,7 +1077,7 @@ async function switchScope() {
     initialFitPending = false;
     showDrawer(null);
     await refresh(true);
-    fit();
+    window.dispatchEvent(new Event('graphimo-route'));
 }
 $('scope-back').onclick = async () => {
     scopes.pop();
@@ -1815,10 +1817,25 @@ function renderInspector(force = false) {
         syncCodeScroll();
     });
     codeSaved = source;
+    const draftKey = 'graphimo-draft:' + viewportKey + ':' + n.id;
+    editor.dataset.draftKey = draftKey;
     $('code-status').textContent = 'Saved';
+    try {
+        const draft = JSON.parse(localStorage.getItem(draftKey));
+        if (draft && draft.text !== source && draft.base === source) {
+            editor.value = draft.text;
+            $('code-status').textContent = 'Recovered draft';
+        } else if (draft && draft.text !== source) {
+            toast('Source changed. Previous draft retained locally.', true);
+        }
+    } catch { /* storage unavailable */ }
     $('code-run').disabled = state.busy || ['blocked', 'disabled'].includes(n.runtime.status);
     editor.addEventListener('input', () => {
         paintCode();
+        try {
+            if (editor.value === codeSaved) localStorage.removeItem(draftKey);
+            else localStorage.setItem(draftKey, JSON.stringify({base:codeSaved, text:editor.value}));
+        } catch { toast('Draft storage unavailable', true); }
         $('code-status').textContent = 'Unsaved';
         if (codeSaveTimer) clearTimeout(codeSaveTimer);
         codeSaveTimer = setTimeout(() => { codeSaveTimer = null; void saveBlockCode(); }, 600);
@@ -1883,7 +1900,15 @@ async function saveBlockCode() {
     try {
         await action('edit/function', { name: n.function, instance_id: n.id, source, expected_source: codeSaved });
         if (generation !== codeSaveGeneration) return;
+        try {
+            const key = editor.dataset.draftKey;
+            const draft = JSON.parse(localStorage.getItem(key));
+            if (draft?.text === source) localStorage.removeItem(key);
+            else if (draft?.base === codeSaved) localStorage.setItem(key, JSON.stringify({...draft, base:source}));
+        } catch { /* disk save succeeded */ }
+        if (!editor.isConnected) return;
         codeSaved = source;
+        if (editor.value !== source) return;
         $('code-status').textContent = 'Saved';
     }
     catch (error) {
@@ -3168,7 +3193,12 @@ window.addEventListener('keydown', e => {
 try {
     setTool('select');
     setCategory(category);
-    const startup = await initialize();
+    let startup = await initialize();
+    const [target, ...route] = location.hash.slice(1).split('/');
+    if (startup.collection && /^[a-f0-9]{32}$/.test(target) && target !== startup.canvas) {
+        await request('canvases', {op:'open', canvas:target});
+        startup = await initialize();
+    }
     collectionMode = startup.collection;
     if (collectionMode) {
         $('project-menu-label').after(button('Canvases', async () => {
@@ -3247,9 +3277,52 @@ try {
     }
     personalBlocks = await request('library').catch(() => []);
     await refresh(true);
+    const canvas = state.viewport_id;
+    const destination = () => '#' + [canvas, ...scopes.map(s => s.owner.split('/').at(-1)), activeModel].filter(Boolean).join('/');
+    if (target === canvas) {
+        for (const id of route) {
+            const node = state.instances.find(n => n.id === id);
+            if (!node || !['group','meta'].includes(node.definition.kind)) break;
+            const depth = scopes.length;
+            await openInterior(node);
+            if (node.definition.kind === 'meta' || scopes.length === depth) break;
+        }
+    }
+    function remember() {
+        try {
+            localStorage.setItem('graphimo-work:' + viewportKey, JSON.stringify({
+                ids:[...selectedIds], drawer, codeTarget, query:$('search').value, category,
+            }));
+        } catch { /* private browsing */ }
+    }
+    if (!inModel()) {
+        let saved;
+        try { saved = JSON.parse(localStorage.getItem('graphimo-work:' + viewportKey)); } catch {}
+        if (saved) {
+            selectedIds = new Set(state.instances.filter(n => saved.ids?.includes(n.id)).map(n => n.id));
+            selected = selectedIds.values().next().value || null;
+            renderNodes();
+            if (saved.drawer === 'inspector' && state.instances.some(n => n.id === saved.codeTarget)) {
+                codeTarget = saved.codeTarget;
+                showDrawer('inspector');
+                renderInspector(true);
+            } else if (saved.drawer === 'library') {
+                $('search').value = saved.query || '';
+                setCategory(saved.category);
+                openLibrary();
+            } else if (saved.drawer === 'terminal') showDrawer('terminal');
+        }
+    }
+    history.replaceState(null, '', destination());
+    window.addEventListener('pagehide', remember);
+    window.addEventListener('hashchange', () => location.reload());
+    window.addEventListener('graphimo-route', () => {
+        if (location.hash !== destination()) history.pushState(null, '', destination());
+    });
     let idleTicks = 0;
     setInterval(() => {
-        if (inModel() && !state?.busy && drawer !== 'terminal' && ++idleTicks % 5) return;
+        if (!state?.busy && drawer !== 'terminal' && !customPending &&
+            ++idleTicks % (document.hidden ? 20 : inModel() ? 5 : 3)) return;
         void refresh();
     }, 650);
 }

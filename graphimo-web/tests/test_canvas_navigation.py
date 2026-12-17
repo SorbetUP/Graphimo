@@ -35,6 +35,17 @@ def test_navigate_and_present(tmp_path):
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(url)
             expect(page.locator('.node')).to_have_count(1)
+            page.wait_for_function("location.hash.length === 33")
+            original_url = page.url
+            page.locator('.node-header').dblclick()
+            editor = page.locator('.block-code-editor')
+            original = editor.input_value()
+            editor.fill(original + '\ninvalid(')
+            page.reload()
+            expect(editor).to_have_value(original + '\ninvalid(')
+            assert 'invalid(' not in path.read_text()
+            editor.fill(original)
+            page.keyboard.press('Escape')
             page.wait_for_function("Object.keys(localStorage).some(k => k.startsWith('graphimo-viewport:'))")
             page.evaluate("""() => {
                 const key = Object.keys(localStorage).find(k=>k.startsWith('graphimo-viewport:'));
@@ -73,6 +84,7 @@ def test_navigate_and_present(tmp_path):
             page.locator('#more-btn').click()
             page.get_by_role('button', name='Canvases').click()
             expect(page.locator('#result-title')).to_have_text('Lab/Automation')
+            assert page.url != original_url
             page.locator('.canvas-sidebar input[type=file]').set_input_files(str(path))
             page.locator('#ask-input').fill('Imported/Single')
             page.locator('#ask-confirm').click()

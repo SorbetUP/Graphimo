@@ -238,7 +238,12 @@ def test_terminal_and_byhand_reference(tmp_path):
             expect(frame.locator('.curve')).to_have_count(3, timeout=45000)
             assert len(runs) == 1
             page.route('**/api/state', clear_runtime)
+            model_url = page.url
             page.reload()
+            expect(page.locator('#architecture')).to_be_visible()
+            expect(source).to_have_value(tiny)
+            assert page.url == model_url
+            page.locator('#model-back').click()
             card.hover()
             card.locator('.node-open').click()
             expect(source).to_have_value(tiny)
