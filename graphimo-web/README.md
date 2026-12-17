@@ -15,7 +15,7 @@ chmod +x launch.command
 ./launch.command
 ```
 
-Le lanceur crée `.venv`, installe Graphimo sans dépendances scientifiques, initialise `workspace/main.py` et ouvre `http://127.0.0.1:8765`. Ne ferme pas le Terminal pendant l'utilisation ; Ctrl+C arrête le service. Pour le showcase scientifique avec PyTorch, utiliser `GRAPHIMO_PROFILE=full ./launch.command`. La distribution `graphimo-core` fournit `graphimo-canvas` et maintient `graphimo-web` et `python -m graphimo_web` pour les installations existantes. La commande `graphimo` du dépôt parent reste réservée à l’intégration marimo. Aucun serveur distant, Electron, marimo, Zeron ou npm n'est requis.
+Le lanceur crée `.venv`, installe Graphimo sans dépendances scientifiques, ouvre la collection `workspace/` (premier canvas dans `Untitled/main.py`) et ouvre `http://127.0.0.1:8765`. Ne ferme pas le Terminal pendant l'utilisation ; Ctrl+C arrête le service. Pour le showcase scientifique avec PyTorch, utiliser `GRAPHIMO_PROFILE=full ./launch.command`. La distribution `graphimo-core` fournit `graphimo-canvas` et maintient `graphimo-web` et `python -m graphimo_web` pour les installations existantes. La commande `graphimo` du dépôt parent reste réservée à l’intégration marimo. Aucun serveur distant, Electron, marimo, Zeron ou npm n'est requis.
 
 ```bash
 # Choisir l'interpréteur ou ouvrir un projet
@@ -24,18 +24,22 @@ PYTHON_BIN=python3.12 ./launch.command
 ./launch.command /chemin/vers/experiment.py --port 8766 --snapshot-mib 256
 # Installer manuellement dans un environnement ML existant
 python -m pip install -e '.[full]'
-python -m graphimo_web /chemin/vers/experiment.py
+graphimo-canvas /chemin/vers/experiment.py
 ```
 
 ## Canvas et extensions
 
-Ouvrir un fichier avec `graphimo-canvas mon_script.py` conserve le fonctionnement historique. Passer un dossier dédié existant pour gérer plusieurs canvas avec un seul serveur, par exemple `graphimo-canvas mes_projets`. Dans **More → Canvases**, saisir `projet/dossier/nom` pour créer ou déplacer un canvas. Chaque canvas contient un `main.py` autonome. Les dossiers existants sans marqueur `.canvas-id` restent hors catalogue. Pour déplacer le canvas actif, en ouvrir un autre. Le changement ferme le kernel inactif et invalide les anciens onglets. Fermer le terminal et terminer les calculs avant de changer.
+Par défaut, `./launch.command` ouvre la collection dans `workspace/`. Pour retrouver un ancien fichier indépendant, utiliser `./launch.command workspace/main.py`. Le serveur ne déplace aucun ancien fichier. On peut aussi passer un dossier dédié à `graphimo-canvas`.
 
-- **Compare runs → Add experiments to canvas** crée une fonction Python contenant les séries et les références des exécutions sélectionnées (1 Mio de JSON maximum). Les fichiers binaires restent séparés.
-- **Use file in canvas** place une pièce jointe dans `resources/<sha256>/`. Pour un pointeur DVC, utiliser `dvc checkout` depuis son dossier avec un cache disponible ou `dvc pull` avec un dépôt distant configuré.
-- **More → Presentation** parcourt les vues enregistrées dans le navigateur, avec les flèches et une légende par vue. Les sorties Markdown, graphiques et widgets proviennent des blocs.
-- `--no-addons` désactive les extensions. Répéter `--disable-addon ID` pour exclure certains modules (`presentation`, `monitor`, `byhand.pytorch`, `dvc`). Installer et mettre à jour les paquets de confiance avec pip dans le même environnement puis redémarrer le serveur.
-- Les points d’entrée `graphimo.addons` acceptent un objet avec `id`, une liste facultative `requires_addons` et une méthode facultative `extend(parents)` renvoyant l’extension configurée avec le même identifiant. Les groupes historiques `graphimo_web.metablocks` et `graphimo_web.observers` restent reconnus.
+Dans **More → Canvases**, utiliser `projet/dossier/nom` pour créer, dupliquer ou déplacer un canvas. Ouvrir un autre canvas avant de déplacer le canvas actif. Terminer les calculs, enregistrer le code et fermer le terminal avant de changer. Le changement libère le kernel précédent et invalide ses anciens onglets. Les positions et historiques suivent le dossier, la caméra reste locale au navigateur.
+
+- **Import project** adopte sur place un sous-dossier de la collection. Y placer le dossier complet, avec son répertoire caché `.graphimo` et ses modules, puis indiquer par exemple `Lab/analyse.py`. Un seul point d’entrée par dossier. **Import .py** copie uniquement un fichier autonome avec section Graphimo, sous son nom d’origine.
+- **Compare runs → Add experiments to canvas** fige les séries et références. Au-delà de 32 Kio, partager aussi le JSON dans `resources/experiments/`. **Add local history query** lit les manifestes terminés lors de l’exécution du bloc. Ce lecteur nécessite `.graphimo/<nom>/runs/`. Les fichiers binaires restent séparés.
+- **Use file in canvas** matérialise les pièces jointes dans `resources/<sha256>/`. Les magasins locaux partagent les contenus immuables par liens physiques si disponibles. Pour transférer un projet, copier son dossier complet. Ne pas modifier les fichiers internes des magasins.
+- **More → Dvc** utilise le CLI DVC et PyYAML dans un dépôt déjà initialisé. Indiquer un fichier de données pour le suivre ou son pointeur `.dvc` pour récupérer, pousser ou restaurer. Le dépôt distant par défaut doit être configuré. La restauration refuse d’écraser un fichier existant.
+- **More → Presentation** importe les vues locales et permet d’en composer de nouvelles. Déplacer les cartes par leur poignée, choisir la version des sorties et enregistrer avec **Save to project**. Le fichier `presentations/<entrée>.json` contient les références et les images ajoutées. Partager aussi les historiques nécessaires. Markdown et formules sur une ligne entre `$$` utilisent les rendus facultatifs de Graphimo.
+- **More → Addons** enregistre les préférences du canvas pour la prochaine ouverture. L’installation et la mise à jour acceptent des wheels locales de confiance dans un environnement virtuel avec uv ou pip. Vérifier le paquet et son empreinte avant confirmation. Les changements de paquets concernent tout l’environnement, nécessitent un redémarrage et n’installent aucune dépendance supplémentaire. Les addons partagent les permissions du serveur. L’interception d’erreurs Python ne constitue pas un bac à sable.
+- `--no-addons` désactive les extensions. Répéter `--disable-addon ID` pour exclure certains modules (`presentation`, `monitor`, `byhand.pytorch`, `dvc`). Le point d’entrée `graphimo.addons` expose un objet avec `id`, éventuellement `version`, `requires_addons`, `requires_versions` (identifiant vers contrainte PEP 440) et `extend(parents)` renvoyant une extension de même identifiant. Une action avec `web_dir` et `action` peut appeler `project_action(root, data)` via POST `/api/addon-action/<id>` sur un projet au repos. Les groupes historiques `graphimo_web.metablocks` et `graphimo_web.observers` restent reconnus.
 
 Pour installer les bibliothèques scientifiques sans PyTorch : `GRAPHIMO_LIGHT=1 ./launch.command`. Le code est local et exécute tes fonctions avec tes droits utilisateur. Ne lance que des projets et des snapshots fiables.
 
