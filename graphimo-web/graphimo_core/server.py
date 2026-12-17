@@ -228,10 +228,29 @@ def create_app(project: Project, token=None, *, collection=None):
 
     library = Path.home() / ".graphimo" / "library"
 
+    libraries = {"Personal": library}
+    if collection is not None:
+        folder = project.root.parent
+        while folder.is_relative_to(collection.root):
+            label = "Collection" if folder == collection.root else folder.relative_to(collection.root).as_posix()
+            libraries["Project · " + label] = folder / ".components"
+            folder = folder.parent
+
+    def library_files(folder):
+        if folder.is_symlink():
+            return []
+        return sorted(item.stem for item in folder.glob("*.py")
+                      if item.stem.isidentifier() and item.is_file() and not item.is_symlink())
+
     @app.get("/api/library")
     def personal_blocks():
-        return sorted(item.stem for item in library.glob("*.py")
-                      if item.stem.isidentifier() and not item.is_symlink())
+        return {key: library_files(folder) for key, folder in libraries.items()}
+
+    def library_folder(data):
+        folder = libraries.get(data.get("scope", "Personal"))
+        if folder is None or folder.is_symlink():
+            raise GraphError("Unknown library scope")
+        return folder
 
     @app.post("/api/library/save")
     def save_block(data: dict):
@@ -240,6 +259,7 @@ def create_app(project: Project, token=None, *, collection=None):
             block = project.model.definitions[data["name"]]
             if block.imported or block.kind != "node":
                 raise GraphError("Only local Python functions can be saved")
+            library = library_folder(data)
             library.mkdir(parents=True, exist_ok=True)
             file = library / (block.name + ".py")
             source = block.source.rstrip() + "\n"
@@ -248,14 +268,15 @@ def create_app(project: Project, token=None, *, collection=None):
                     stream.write(source)
             except FileExistsError:
                 if file.is_symlink() or file.read_text(encoding="utf-8") != source:
-                    raise GraphError("A different personal block already has this name")
+                    raise GraphError("A different block already has this name")
             return personal_blocks()
 
     @app.post("/api/library/add")
     def add_personal_block(data: dict):
         name = data["name"]
-        if name not in personal_blocks():
-            raise GraphError("Unknown personal block")
+        library = library_folder(data)
+        if name not in library_files(library):
+            raise GraphError("Unknown library block")
         source = (library / (name + ".py")).read_text(encoding="utf-8")
         with project.lock, project.writer:
             return dict(id=scopes.add_definition(name, source, x=data.get("x", 80), y=data.get("y", 80)))

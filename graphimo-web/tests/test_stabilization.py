@@ -167,10 +167,10 @@ def test_personal_library_is_explicit(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     p = Project(shutil.copy(ROOT / "examples/demo.py", tmp_path))
     with TestClient(create_app(p, token="test"), headers={"X-Graphimo-Token":"test"}) as client:
-        assert client.get("/api/library").json() == []
+        assert client.get("/api/library").json()["Personal"] == []
         for _ in range(2):
             assert client.post("/api/library/save", json={"name":"generate"}).is_success
-        assert client.get("/api/library").json() == ["generate"]
+        assert client.get("/api/library").json()["Personal"] == ["generate"]
         assert not client.post("/api/library/add", json={"name":"generate"}).is_success
     other = tmp_path / "other.py"
     other.write_text("if __name__ == '__main__':\n    # graphimo:run\n    pass\n    # graphimo:end\n")
