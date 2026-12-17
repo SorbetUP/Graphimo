@@ -1,6 +1,6 @@
 from types import SimpleNamespace
-from graphimo_web import addons
-from graphimo_web.kernel import Kernel
+from graphimo_core import addons
+from graphimo_core.kernel import Kernel
 
 
 def test_addon_dependency_order_and_failure(monkeypatch):
@@ -21,7 +21,7 @@ def test_addon_dependency_order_and_failure(monkeypatch):
 
 def test_optional_monitor(monkeypatch, tmp_path):
     import os
-    from graphimo_web.addons import monitor
+    from graphimo_core.addons import monitor
     k = Kernel(tmp_path)
     k.manager = SimpleNamespace(provisioner=SimpleNamespace(pid=os.getpid()))
     assert k.resources()['threads'] >= 1
@@ -32,7 +32,7 @@ def test_optional_monitor(monkeypatch, tmp_path):
 
 
 def test_missing_optional_runtime(monkeypatch):
-    from graphimo_web import presets
+    from graphimo_core import presets
     find = addons.importlib.util.find_spec
     monkeypatch.setattr(addons.importlib.util, "find_spec",
                         lambda name: None if name == "torch" else find(name))
@@ -42,7 +42,7 @@ def test_missing_optional_runtime(monkeypatch):
 
 
 def test_preferences_survive_reopen_and_reject_stale_writes(tmp_path):
-    from graphimo_web.canvases import Canvases
+    from graphimo_core.canvases import Canvases
     from fastapi.testclient import TestClient
     shelf = Canvases(tmp_path, 1024**2)
     with TestClient(shelf.serve()) as client:
@@ -57,7 +57,7 @@ def test_preferences_survive_reopen_and_reject_stale_writes(tmp_path):
 
 
 def test_gpu_missing_metrics_are_not_zero(monkeypatch):
-    from graphimo_web.addons.monitor import accelerators
+    from graphimo_core.addons.monitor import accelerators
     monkeypatch.setattr('platform.system', lambda:'Windows')
     monkeypatch.setattr('shutil.which', lambda _: 'nvidia-smi')
     monkeypatch.setattr('subprocess.check_output', lambda *a, **k:'0, N/A, 120\n1, 23, N/A')

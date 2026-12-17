@@ -18,7 +18,7 @@ def test_browser_workflow(tmp_path):
     with socket.socket() as s:
         s.bind(('127.0.0.1', 0))
         port=s.getsockname()[1]
-    proc=subprocess.Popen([sys.executable, '-m', 'graphimo_web', str(p), '--port', str(port), '--no-browser'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    proc=subprocess.Popen([sys.executable, '-m', 'graphimo_core', str(p), '--port', str(port), '--no-browser'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     url=f'http://127.0.0.1:{port}'
     try:
         for _ in range(100):

@@ -43,7 +43,7 @@ The API returns graph projections with positions, ports, instance bindings, stat
 ## API example
 
 ```python
-from graphimo_web.client import GraphimoClient
+from graphimo_core.client import GraphimoClient
 
 client = GraphimoClient()
 state = client.state()
@@ -81,7 +81,7 @@ experiments. An agent has the same local code execution privileges as the editor
 The actor label is for the event log and does not authenticate the agent.
 
 ```python
-from graphimo_web.client import Canvas
+from graphimo_core.client import Canvas
 
 builder = Canvas("architecture", port=8770)
 created = builder.apply("meta/create", dialect="byhand.pytorch", name="Classifier",
@@ -100,7 +100,7 @@ action. A sequence of edits is not a transaction. Reload a model with `model(id)
 before merging a conflicting source edit. Use `group(scope)` to read nested nodes
 and supply `scope` to `edit/add`, `edit/connect` or `edit/expose_inputs`.
 Agent writes go through the existing graph and extension managers. Addons
-register through the `graphimo_web.metablocks` entry point or bundled manifest.
+register through the `graphimo_core.metablocks` entry point or bundled manifest.
 An addon provides its templates, projection and Python materialization. Model
 source editing requires a source validator. The canvas client has no torch dependency.
 

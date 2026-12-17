@@ -5,8 +5,8 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from graphimo_web.project import Project
-from graphimo_web.server import create_app
+from graphimo_core.project import Project
+from graphimo_core.server import create_app
 
 
 @pytest.mark.skipif(os.name != 'posix', reason='Local PTY requires POSIX')

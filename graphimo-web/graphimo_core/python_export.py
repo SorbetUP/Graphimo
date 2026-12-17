@@ -49,9 +49,9 @@ This source bundle does not include Graphimo's local runtime state, caches, or c
         for path, relative in sorted(files, key=lambda item: str(item[1])):
             archive.write(path, str(relative))
         # Slider values work in plain Python. Ship only their standalone module.
-        controls = "graphimo_web/controls.py"
+        controls = "graphimo_core/controls.py"
         if controls not in archive.namelist() and any(
-            relative.suffix == ".py" and b"graphimo_web.controls" in path.read_bytes()
+            relative.suffix == ".py" and b"graphimo_core.controls" in path.read_bytes()
             for path, relative in files
         ):
             archive.write(Path(__file__).with_name("controls.py"), controls)

@@ -19,7 +19,7 @@ def logit_data():
 def epochs():
     from types import SimpleNamespace
     try:
-        from graphimo_web.controls import slider
+        from graphimo_core.controls import slider
     except ImportError:
         return SimpleNamespace(value=40)
     return slider("Epochs", 1, 150, 40, step=1, name="epochs")
@@ -29,7 +29,7 @@ def epochs():
 def learning_rate():
     from types import SimpleNamespace
     try:
-        from graphimo_web.controls import slider
+        from graphimo_core.controls import slider
     except ImportError:
         return SimpleNamespace(value=0.025)
     return slider("Learning rate", 0.001, 0.1, 0.025, step=0.001, name="learning_rate")

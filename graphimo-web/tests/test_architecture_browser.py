@@ -23,7 +23,7 @@ def test_terminal_and_byhand_reference(tmp_path):
         port = sock.getsockname()[1]
 
     proc = subprocess.Popen(
-        [sys.executable, '-m', 'graphimo_web', str(project_file), '--port', str(port), '--no-browser'],
+        [sys.executable, '-m', 'graphimo_core', str(project_file), '--port', str(port), '--no-browser'],
         cwd=ROOT,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -325,7 +325,7 @@ def build_model():
 
 
 def test_expanded_model_can_scroll_back_to_input():
-    viewer = ROOT / 'graphimo_web/addons/pytorch/web/index.html'
+    viewer = ROOT / 'graphimo_core/addons/pytorch/web/index.html'
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'))
         page = browser.new_page(viewport={'width': 747, 'height': 822})

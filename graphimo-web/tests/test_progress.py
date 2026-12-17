@@ -1,8 +1,8 @@
 """Explicit IPython displays are durable before the return, never cache hits."""
 import time
 
-from graphimo_web.project import Project
-from graphimo_web.client import GraphimoClient
+from graphimo_core.project import Project
+from graphimo_core.client import GraphimoClient
 
 NODE = "11111111"
 SOURCE = """# graphimo:node
@@ -79,7 +79,7 @@ def test_live_canvas_and_client(tmp_path):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
-    proc = subprocess.Popen([sys.executable, "-m", "graphimo_web", str(path),
+    proc = subprocess.Popen([sys.executable, "-m", "graphimo_core", str(path),
                              "--port", str(port), "--no-browser"], stdout=subprocess.DEVNULL)
     try:
         for _ in range(100):
@@ -191,7 +191,7 @@ assert all('def train(' in data['sources'][r['source']]['train.py'] for r in run
 assert runs[1]['id'] == sys.argv[2]
 assert runs[1]['series'][sys.argv[3]] == [[0,4],[1,5]]
 assert sum(y for x,y in runs[1]['series']['11111111 · loss']) > 0
-assert 'graphimo_web' not in sys.modules
+assert 'graphimo_core' not in sys.modules
 ''', str(dataset.value.path()), last, xy], check=True)
             page.get_by_label('Name', exact=True).fill('Run Alpha')
             page.get_by_role('button', name='Save run details').click()
@@ -259,7 +259,7 @@ assert 'graphimo_web' not in sys.modules
                 import importlib.util
                 if importlib.util.find_spec('torch'):
                     client.edit('source', source=SOURCE[:SOURCE.index('    import time')] + """    import torch
-    from graphimo_web.addons.pytorch.diagnostics import observe
+    from graphimo_core.addons.pytorch.diagnostics import observe
     model = torch.nn.Linear(2, 1)
     opt = torch.optim.SGD(model.parameters(), lr=.1)
     with observe(model, opt, every=1, checkpoint_every=1):
@@ -296,7 +296,7 @@ assert 'graphimo_web' not in sys.modules
 
 
 def test_mutation_stamps_for_shared_and_cyclic_values():
-    from graphimo_web.kernel_support import _input_stamp
+    from graphimo_core.kernel_support import _input_stamp
     shared = [-1]
     value = [shared, shared]
     before = _input_stamp(value)
@@ -309,7 +309,7 @@ def test_mutation_stamps_for_shared_and_cyclic_values():
 def test_addon_detects_in_place_parameter_update():
     import pytest
     torch = pytest.importorskip("torch")
-    from graphimo_web.kernel_support import _input_stamp
+    from graphimo_core.kernel_support import _input_stamp
     model = torch.nn.Linear(2, 1)
     before = _input_stamp(model)
     model(torch.ones(1, 2))
@@ -384,7 +384,7 @@ if __name__ == "__main__":
 
 
 def test_run_branch(tmp_path):
-    from graphimo_web import experiments
+    from graphimo_core import experiments
     path = tmp_path / 'train.py'
     path.write_text(SOURCE.replace('start=0', 'start=1'))
     p = Project(path)
@@ -428,7 +428,7 @@ def test_archived_addon_is_independent_of_current_state(tmp_path):
     import io
     import json
     from zipfile import ZipFile
-    from graphimo_web import experiments
+    from graphimo_core import experiments
     path = tmp_path / 'train.py'
     path.write_text(SOURCE)
     p = Project(path)
@@ -447,7 +447,7 @@ def test_archived_addon_is_independent_of_current_state(tmp_path):
 
 
 def test_branch_recovery_and_addon(tmp_path):
-    from graphimo_web import experiments
+    from graphimo_core import experiments
     path = tmp_path / 'train.py'
     path.write_text(SOURCE)
     p = Project(path)
@@ -463,7 +463,7 @@ def test_branch_recovery_and_addon(tmp_path):
     experiments.checkout(p, '12345678', p.revision)
     assert p.read_json(side, {})['state'] == 1 and module.read_text().endswith('1')
     import pytest
-    from graphimo_web.source import GraphError
+    from graphimo_core.source import GraphError
     original_module = module.read_text()
     module.write_text('# externally edited')
     with pytest.raises(GraphError, match='changed'):
@@ -478,7 +478,7 @@ def test_branch_recovery_and_addon(tmp_path):
 
 
 def test_checkout_write_failure_rolls_back(tmp_path, monkeypatch):
-    from graphimo_web import experiments
+    from graphimo_core import experiments
     import pytest
     path = tmp_path/'train.py'
     path.write_text(SOURCE)
@@ -503,8 +503,8 @@ def test_checkout_write_failure_rolls_back(tmp_path, monkeypatch):
 
 def test_series_compatibility_and_annotation_conflict(tmp_path):
     import pytest
-    from graphimo_web import experiments
-    from graphimo_web.source import GraphError
+    from graphimo_core import experiments
+    from graphimo_core.source import GraphError
     path = tmp_path/'chart.py'
     path.write_text(SOURCE)
     p = Project(path)
@@ -541,7 +541,7 @@ def test_series_compatibility_and_annotation_conflict(tmp_path):
 
 def test_partial_manifest_does_not_hide_step_history(tmp_path):
     import json
-    from graphimo_web import experiments
+    from graphimo_core import experiments
     path = tmp_path/'chart.py'
     path.write_text(SOURCE)
     p = Project(path)
@@ -587,7 +587,7 @@ def test_variant_interrupt_stops_sequence(tmp_path):
 def test_monitor_without_process_metrics(tmp_path, monkeypatch):
     import sys
     from types import SimpleNamespace
-    from graphimo_web.kernel import Kernel
+    from graphimo_core.kernel import Kernel
     kernel = Kernel(tmp_path)
     kernel.manager = SimpleNamespace(provisioner=SimpleNamespace(pid=1))
     monkeypatch.setitem(sys.modules, 'psutil', None)
@@ -599,7 +599,7 @@ def test_monitor_without_process_metrics(tmp_path, monkeypatch):
 
 def test_clean_variant_kernel_and_standalone_workflow(tmp_path):
     import subprocess, sys
-    from graphimo_web import experiments
+    from graphimo_core import experiments
     path = tmp_path / 'count.py'
     path.write_text("""# graphimo:node
 def count(case=0):
@@ -638,7 +638,7 @@ if __name__ == "__main__":
 def test_mutation_of_shared_numeric_buffers(tmp_path):
     import pytest
     np = pytest.importorskip('numpy')
-    from graphimo_web.kernel_support import _input_stamp
+    from graphimo_core.kernel_support import _input_stamp
     data = np.arange(60).reshape(10,6)
     view = data[::2,::2]
     before = _input_stamp(view)

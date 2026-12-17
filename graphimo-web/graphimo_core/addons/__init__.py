@@ -17,8 +17,7 @@ def discover(disabled=()):
     if os.getenv("GRAPHIMO_DISABLE_ADDONS") == "1":
         return plugins, errors
     candidates = {}
-    for ep in (*importlib.metadata.entry_points(group='graphimo.addons'),
-               *importlib.metadata.entry_points(group='graphimo_web.metablocks')):
+    for ep in importlib.metadata.entry_points(group='graphimo.addons'):
         if ep.name in disabled or not enabled(ep.name):
             continue
         try:
@@ -85,7 +84,6 @@ BUNDLED_OBSERVERS = {'dvc': __name__ + '.dvc'}
 
 def observer_examples(disabled=()):
     names = set(BUNDLED_OBSERVERS) | set(discover(disabled)[0])
-    names.update(ep.name for ep in importlib.metadata.entry_points(group='graphimo_web.observers'))
     examples = {}
     for name in sorted(names):
         try:
@@ -105,6 +103,4 @@ def provider(name, disabled=()):
         return None
     if name in BUNDLED_OBSERVERS:
         return importlib.import_module(BUNDLED_OBSERVERS[name])
-    for ep in importlib.metadata.entry_points(group='graphimo_web.observers', name=name):
-        return ep.load()
     return discover(disabled)[0].get(name)

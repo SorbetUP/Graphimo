@@ -12,7 +12,7 @@ import zipfile
 
 from filelock import FileLock
 
-GROUPS = ('graphimo.addons', 'graphimo_web.metablocks', 'graphimo_web.observers')
+GROUPS = ('graphimo.addons',)
 
 
 def manage(data):

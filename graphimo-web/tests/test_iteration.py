@@ -1,5 +1,5 @@
 """The iteration caption: what a rerun changed, and what it cost."""
-from graphimo_web import iteration
+from graphimo_core import iteration
 
 
 def item(text, **extra):
@@ -128,7 +128,7 @@ def test_tooltips_explain_each_verdict():
 
 import shutil
 import pytest
-from graphimo_web.project import Project
+from graphimo_core.project import Project
 
 DEMO = __import__('pathlib').Path(__file__).parents[1] / 'examples' / 'demo.py'
 

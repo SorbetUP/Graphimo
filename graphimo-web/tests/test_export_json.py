@@ -23,7 +23,7 @@ def test_export_graph_json_from_more_menu(tmp_path):
         port = sock.getsockname()[1]
 
     proc = subprocess.Popen(
-        [sys.executable, "-m", "graphimo_web", str(notebook), "--port", str(port), "--no-browser"],
+        [sys.executable, "-m", "graphimo_core", str(notebook), "--port", str(port), "--no-browser"],
         cwd=ROOT,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

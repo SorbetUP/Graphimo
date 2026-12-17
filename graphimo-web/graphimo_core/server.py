@@ -300,7 +300,7 @@ def create_app(project: Project, token=None, *, collection=None):
         names = set(extensions.plugins) | set(extensions.errors) | set(BUNDLED_OBSERVERS)
         names.update(('monitor', 'presentation'))
         names.update(project.disabled_addons)
-        for group in ('graphimo.addons', 'graphimo_web.metablocks', 'graphimo_web.observers'):
+        for group in ('graphimo.addons',):
             for ep in entry_points(group=group):
                 names.add(ep.name)
                 if ep.dist:

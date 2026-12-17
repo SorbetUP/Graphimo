@@ -7,9 +7,9 @@ import sys
 
 import pytest
 
-from graphimo_web.project import Project
-from graphimo_web.scopes import ScopeManager
-from graphimo_web.source import GraphError
+from graphimo_core.project import Project
+from graphimo_core.scopes import ScopeManager
+from graphimo_core.source import GraphError
 
 
 SOURCE = '''"""Small ordinary Python graph."""

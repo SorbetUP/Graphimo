@@ -23,7 +23,7 @@ def test_local_wheel_lifecycle(tmp_path):
             archive.writestr(info+'entry_points.txt', '[graphimo.addons]\nfixture = graphimo_fixture:id\n')
             archive.writestr(info+'RECORD', ''.join(name+',,\n' for name in archive.namelist()+[info+'RECORD']))
     script = """
-from graphimo_web.addon_packages import manage
+from graphimo_core.addon_packages import manage
 from importlib.metadata import version, PackageNotFoundError
 from pathlib import Path
 import sys

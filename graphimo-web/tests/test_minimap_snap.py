@@ -31,7 +31,7 @@ def test_minimap_and_grid_snap(tmp_path):
         port = sock.getsockname()[1]
 
     proc = subprocess.Popen(
-        [sys.executable, '-m', 'graphimo_web', str(project_file), '--port', str(port), '--no-browser'],
+        [sys.executable, '-m', 'graphimo_core', str(project_file), '--port', str(port), '--no-browser'],
         cwd=ROOT,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

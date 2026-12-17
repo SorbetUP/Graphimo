@@ -53,7 +53,7 @@ def _release(name, observer, *exc_info):
 
 @lru_cache(maxsize=1)
 def runtime_addons():
-    from graphimo_web.addons import discover
+    from graphimo_core.addons import discover
     return tuple(discover()[0].values())
 
 

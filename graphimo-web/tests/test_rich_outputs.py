@@ -3,10 +3,10 @@ import os
 import shutil
 from pathlib import Path
 
-from graphimo_web.project import Project
+from graphimo_core.project import Project
 from playwright.sync_api import expect, sync_playwright
 
-WEB = Path(__file__).parents[1] / "graphimo_web" / "web"
+WEB = Path(__file__).parents[1] / "graphimo_core" / "web"
 
 
 def test_scripted_rich_return_keeps_plain_text_fallback(tmp_path):
