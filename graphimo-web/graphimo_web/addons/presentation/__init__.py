@@ -6,8 +6,17 @@ from ...project import atomic_text
 
 def project_action(root, data):
     if 'preview' in data:
-        from markdown_it import MarkdownIt
-        return dict(_markdown_html=MarkdownIt('commonmark', {'html':False}).render(data['preview']))
+        from ...outputs import OutputBuffer
+        buffer = OutputBuffer()
+        import re
+        for part in re.split(r'(?m)^(\$\$[^\n]+\$\$)$', data['preview']):
+            if not part.strip():
+                continue
+            if part.strip().startswith('$$') and part.strip().endswith('$$'):
+                buffer.event('display_data', {'data': {'text/latex':part.strip()}})
+            else:
+                buffer.event('display_data', {'data': {'text/markdown':part}})
+        return buffer.items
     path = root / 'presentations' / (data['entry'] + '.json')
     if path.resolve() != path or not path.is_relative_to(root):
         raise ValueError('Invalid presentation path')

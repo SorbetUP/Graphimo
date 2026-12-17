@@ -17,7 +17,7 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
     previous.setAttribute('aria-label', 'Previous view');
     next.setAttribute('aria-label', 'Next view');
     const caption = el('textarea');
-    caption.placeholder = 'Add a caption';
+    caption.placeholder = 'Markdown · formulas on separate lines between $$ and $$';
     caption.setAttribute('aria-label', 'View caption');
     caption.style.width = '100%';
     caption.oninput = () => { pages[index].caption = caption.value; };
@@ -71,12 +71,21 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
             }
             try {
                 const output = await call({preview:caption.value});
-                preview.replaceChildren(renderMime(output));
+                preview.replaceChildren(...output.map(item => renderMime(item)));
                 caption.hidden = true;
                 toggle.textContent = 'Edit caption';
             } catch (error) { toast(error.message, true); }
         });
-        tools.append(toggle);
+        tools.style.flexWrap = 'wrap';
+        const add = el('select');
+        add.setAttribute('aria-label', 'Add block to view');
+        add.add(new Option('Add block…', ''));
+        for (const n of nodes) if (!page.ids.includes(n.id)) add.add(new Option(n.function, n.id));
+        add.onchange = () => { if (add.value) { page.ids.push(add.value); show(i); } };
+        tools.append(toggle, add, button('New view', async () => {
+            const name = await ask({title:'New view', value:''});
+            if (name) { pages.push({name, ids:[]}); show(pages.length - 1); }
+        }), button('Reset layout', () => { page.offsets = {}; page.sizes = {}; show(i); }));
         body.replaceChildren(tools, caption, preview, grid);
         if (/^data:image\/(png|jpeg|webp);base64,/.test(page.image)) {
             const img = el('img');
@@ -86,6 +95,7 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
         }
         page.versions ||= {};
         page.sizes ||= {};
+        page.offsets ||= {};
         grid.style.display = 'flex';
         grid.style.flexWrap = 'wrap';
         for (const id of page.ids) {
@@ -107,12 +117,38 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
                 show(i);
             }, id === page.ids[0]);
             move.setAttribute('aria-label', 'Move ' + node.function + ' earlier');
-            card.append(select, move);
+            const handle = button('⠿', () => {});
+            handle.title = 'Drag to move · arrow keys to nudge';
+            handle.setAttribute('aria-label', 'Move ' + node.function);
+            handle.style.cssText = 'touch-action:none;cursor:move';
+            function position(x, y) {
+                const offset = page.offsets[id] = [Math.max(-card.offsetLeft,x), Math.max(-card.offsetTop,y)];
+                card.style.transform = 'translate(' + offset[0] + 'px,' + offset[1] + 'px)';
+            }
+            handle.onpointerdown = event => {
+                const [x,y] = page.offsets[id] || [0,0];
+                handle.setPointerCapture(event.pointerId);
+                handle.onpointermove = e => position(x+e.clientX-event.clientX, y+e.clientY-event.clientY);
+                handle.onlostpointercapture = () => { handle.onpointermove = null; };
+            };
+            handle.onkeydown = event => {
+                const step = {ArrowLeft:[-8,0],ArrowRight:[8,0],ArrowUp:[0,-8],ArrowDown:[0,8]}[event.key];
+                if (!step) return;
+                event.preventDefault();
+                event.stopPropagation();
+                const [x,y] = page.offsets[id] || [0,0];
+                position(x+step[0], y+step[1]);
+            };
+            const remove = button('×', () => { page.ids = page.ids.filter(item => item !== id); show(i); });
+            remove.setAttribute('aria-label', 'Remove ' + node.function + ' from view');
+            card.append(handle, select, move, remove);
             card.style.cssText = 'resize:both;overflow:auto;max-width:100%;min-width:180px;width:420px;min-height:110px';
             const size = page.sizes[id];
             if (size) { card.style.width = size[0]+'px'; card.style.height = size[1]+'px'; }
             card.onpointerup = () => { page.sizes[id] = [card.offsetWidth, card.offsetHeight]; };
+            grid.style.position = 'relative';
             grid.append(card);
+            if (page.offsets[id]) card.style.transform = 'translate(' + Number(page.offsets[id][0]) + 'px,' + Number(page.offsets[id][1]) + 'px)';
             if (!version) card.append(outputGrid([id]).firstElementChild);
             else {
                 const result = el('div', 'node-result', 'Loading…');
