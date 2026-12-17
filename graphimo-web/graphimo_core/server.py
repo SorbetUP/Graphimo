@@ -70,28 +70,12 @@ def create_app(project: Project, token=None, *, collection=None):
         except Exception as exc:
             extensions.errors[name] = str(exc)
 
-    # Standalone UI actions need no model dialect or kernel provider.
     from .addons import enabled
-    actions = []
-    action_modules = {}
-    for script in (web.parent / "addons").glob("*/web/action.js"):
-        name = script.parent.parent.name
-        if enabled(name) and name not in project.disabled_addons and name not in extensions.plugins:
-            app.mount(f"/addons/{name}", StaticFiles(directory=script.parent))
-            actions.append(dict(id=name, title=name.capitalize(), action=name.capitalize()))
-            if (script.parent.parent / '__init__.py').is_file():
-                action_modules[name] = '.addons.' + name
 
     @app.post("/api/addon-action/{name}")
     def addon_action(name: str, data: dict):
-        from .addons import BUNDLED_OBSERVERS, provider
         plugin = extensions.plugins.get(name)
-        if name in BUNDLED_OBSERVERS:
-            plugin = provider(name, project.disabled_addons)
-        if name in action_modules:
-            from importlib import import_module
-            plugin = import_module(action_modules[name], __package__)
-            data = dict(data, entry=project.path.name)
+        data = dict(data, entry=project.path.name)
         handler = getattr(plugin, 'project_action', None)
         if not handler:
             raise GraphError('Action unavailable')
@@ -287,7 +271,7 @@ def create_app(project: Project, token=None, *, collection=None):
 
     @app.get("/api/addons")
     def addons():
-        return extensions.catalog() + actions
+        return extensions.catalog()
 
     @app.post("/api/addon-package")
     def addon_package(data: dict):
@@ -302,10 +286,8 @@ def create_app(project: Project, token=None, *, collection=None):
     @app.get("/api/addon-settings")
     def addon_settings():
         from importlib.metadata import entry_points
-        from .addons import BUNDLED_OBSERVERS
         packages = {}
-        names = set(extensions.plugins) | set(extensions.errors) | set(BUNDLED_OBSERVERS)
-        names.update(('monitor', 'presentation'))
+        names = set(extensions.plugins) | set(extensions.errors)
         names.update(project.disabled_addons)
         for group in ('graphimo.addons',):
             for ep in entry_points(group=group):

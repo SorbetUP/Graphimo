@@ -35,8 +35,12 @@ def discover(disabled=()):
             if missing:
                 errors[info['id']] = 'Missing modules: ' + ', '.join(missing)
                 continue
-            module, attr=info['entrypoint'].split(':')
-            d=getattr(importlib.import_module(module), attr)
+            module, _, attr = info['entrypoint'].partition(':')
+            d = importlib.import_module(module)
+            if attr:
+                d = getattr(d, attr)
+            if d.id != info['id']:
+                raise ValueError('Addon manifest id mismatch')
             candidates.setdefault(d.id, d)
         except Exception as e:
             errors[manifest.parent.name]=str(e)
@@ -79,15 +83,11 @@ def discover(disabled=()):
     return plugins, errors
 
 
-BUNDLED_OBSERVERS = {'dvc': __name__ + '.dvc'}
-
-
 def observer_examples(disabled=()):
-    names = set(BUNDLED_OBSERVERS) | set(discover(disabled)[0])
+    plugins, _ = discover(disabled)
     examples = {}
-    for name in sorted(names):
+    for name, plugin in sorted(plugins.items()):
         try:
-            plugin = provider(name, disabled)
             if callable(getattr(plugin, 'observe_call', None)):
                 example = getattr(plugin, 'observer_example', {})
                 json.dumps(example, allow_nan=False)
@@ -101,6 +101,4 @@ def provider(name, disabled=()):
     """Runtime-only extensions need no palette, UI or model schema."""
     if name in disabled or not enabled(name):
         return None
-    if name in BUNDLED_OBSERVERS:
-        return importlib.import_module(BUNDLED_OBSERVERS[name])
     return discover(disabled)[0].get(name)

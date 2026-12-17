@@ -1,4 +1,6 @@
 """Optional process metrics. No accelerator runtime is loaded."""
+id = "monitor"
+
 def measure(process):
     import psutil
     values = {}

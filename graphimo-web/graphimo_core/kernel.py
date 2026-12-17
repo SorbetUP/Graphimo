@@ -54,10 +54,10 @@ class Kernel:
         self.unsolicited=None
         self.changed_modules=set()
         self.samples=None
-        self.accelerator_sampler = None
+        self.resource_samplers = {}
 
     def start_sampling(self):
-        self.accelerator_sampler = None
+        self.resource_samplers = {}
         self.samples = []
         self.sample_origin = self.next_sample = time.monotonic()
         self.sample_interval = 1
@@ -73,13 +73,19 @@ class Kernel:
             values = self.resources()
             if not values:
                 return
-            if not final and 'threads' in values and now - self.sample_origin >= 1:
-                from .addons.monitor import AcceleratorSampler
-                if self.accelerator_sampler is None:
-                    self.accelerator_sampler = AcceleratorSampler()
-                reading = self.accelerator_sampler.sample()
-                if reading is not None:
-                    values['accelerators'] = reading
+            if not final and now - self.sample_origin >= 1:
+                for name, plugin in self.resource_plugins.items():
+                    try:
+                        factory = getattr(plugin, 'AcceleratorSampler', None)
+                        if not factory:
+                            continue
+                        if name not in self.resource_samplers:
+                            self.resource_samplers[name] = factory()
+                        reading = self.resource_samplers[name].sample()
+                        if reading:
+                            values.setdefault('accelerators', {}).update(reading)
+                    except Exception:
+                        continue
             if len(self.samples) >= 512:
                 self.samples = self.samples[::2]
                 self.sample_interval *= 2
@@ -102,6 +108,13 @@ class Kernel:
         samples = self.samples
         return samples[-1].copy() if samples else self.resources()
 
+    @property
+    def resource_plugins(self):
+        if not hasattr(self, '_plugins'):
+            from .addons import discover
+            self._plugins = discover(self.disabled_addons)[0]
+        return self._plugins
+
     def resources(self):
         """Inspect the kernel process without sending work to a busy interpreter."""
         pid = getattr(getattr(self.manager, 'provisioner', None), 'pid', None)
@@ -116,13 +129,13 @@ class Kernel:
             with process.oneshot():
                 times = process.cpu_times()
                 values = dict(rss=process.memory_info().rss, cpu_seconds=round(times.user + times.system, 2))
-                from .addons import enabled
-                if 'monitor' not in self.disabled_addons and enabled('monitor'):
+                for plugin in self.resource_plugins.values():
                     try:
-                        from .addons.monitor import measure
-                        values.update(measure(process))
+                        if measure := getattr(plugin, 'measure', None):
+                            extra = measure(process)
+                            values.update({k:v for k,v in extra.items() if k not in values})
                     except Exception:
-                        pass
+                        continue
                 return values
         except Exception:
             return None

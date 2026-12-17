@@ -7,6 +7,10 @@ import subprocess
 import tempfile
 
 
+id = "dvc"
+action = "Dvc"
+web_dir = Path(__file__).parent / "dvc" / "web"
+
 observer_example = {'inputs':['data.csv'], 'outputs':['model.bin']}
 
 
