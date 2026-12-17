@@ -210,16 +210,34 @@ window.attachModelEditor = (view, save, run, highlight, prepare, searchComponent
                                 editor.scrollTo(saved.left, saved.top);
                             }
                         } else {
-                            const link = document.createElement('a');
-                            link.textContent = 'Download conflicting draft';
-                            link.download = 'draft.py';
-                            link.href = URL.createObjectURL(new Blob([draft.text], {type:'text/plain'}));
-                            pane.prepend(link);
                             localStorage.setItem(draftKey + ':conflict:' + crypto.randomUUID(), draft.text);
                             localStorage.removeItem(draftKey);
                         }
                     }
-                } catch { /* Optional local storage */ }
+                    const conflicts = Object.keys(localStorage).filter(k => k.startsWith(draftKey + ':conflict:'));
+                    if (conflicts.length) {
+                        const details = document.createElement('details');
+                        details.className = 'model-conflicts';
+                        const summary = document.createElement('summary');
+                        summary.textContent = 'Conflicting drafts (' + conflicts.length + ')';
+                        details.append(summary);
+                        conflicts.forEach((key, index) => {
+                            const link = document.createElement('a');
+                            link.textContent = 'Download draft ' + (index + 1);
+                            link.download = 'draft-' + key.split(':').pop() + '.py';
+                            link.href = '#';
+                            link.onclick = event => {
+                                const text = localStorage.getItem(key);
+                                if (text === null) { event.preventDefault(); return; }
+                                const url = URL.createObjectURL(new Blob([text], {type:'text/plain'}));
+                                link.href = url;
+                                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                            };
+                            details.append(link, document.createElement('br'));
+                        });
+                        pane.prepend(details);
+                    }
+                } catch { message.textContent = 'Local draft storage unavailable'; }
                 if (dirty()) {
                     const previousPort = valid ? port : cached();
                     if (previousPort) display(previousPort, true);

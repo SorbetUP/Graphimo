@@ -545,3 +545,7 @@ html, body, #canvas, .canvas { overscroll-behavior-x: none; }
 .byhand .code-folded > .part:nth-child(3), .byhand .code-folded > .divider { display:none; }
 .byhand .split.code-folded > .part:first-child { flex:1 !important; }
 .byhand .fold-code { position:absolute; z-index:12; top:10px; right:8px; width:24px; height:26px; padding:0; border-radius:6px; border:1px solid var(--bh-rule); background:var(--bh-surface); color:var(--bh-fg); font:20px/1 system-ui; cursor:pointer; }
+
+.model-conflicts { padding:6px 12px; max-height:20vh; overflow:auto; font:12px system-ui; }
+.model-conflicts summary { cursor:pointer; }
+.model-conflicts a { display:inline-block; padding:4px; color:inherit; }
