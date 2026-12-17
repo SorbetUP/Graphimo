@@ -304,15 +304,13 @@ function fit(reserveDrawer = false) {
     if (!reserveDrawer)
         saveViewport();
 }
-function layoutDefaults() {
+function layoutDefaults(instances, inputs) {
     const depths = {};
-    const instances = new Map(state.instances.map(n => [n.id, n]));
     for (const n of state.instances) {
         // Group boundary inputs are already placed left of the internal graph.
         // Counting them as a graph depth shifted the first real node onto the
         // output boundary card, hiding the block users came into the Group to edit.
-        const incoming = state.edges.filter(e => e.target === n.id
-            && instances.get(e.source)?.definition?.kind !== 'boundary');
+        const incoming = (inputs.get(n.id) || []).filter(e => instances.get(e.source)?.definition?.kind !== 'boundary');
         depths[n.id] = incoming.length ? Math.max(...incoming.map(e => (depths[e.source] || 0) + 1)) : 0;
     }
     const rows = {};
@@ -400,6 +398,7 @@ function drawEdges() {
         return {id: n.id, left: (rect.left - wr.left) / zoom, top: (rect.top - wr.top) / zoom,
             right: (rect.right - wr.left) / zoom, bottom: (rect.bottom - wr.top) / zoom};
     }).filter(Boolean);
+    const byId = new Map(state.instances.map(n => [n.id, n]));
     const usedLanes = [], usedPaths = [];
     for (const e of state?.edges || []) {
         const a = $(`out-${e.source}-${e.output}`), b = $(`in-${e.target}-${e.input}`);
@@ -416,7 +415,7 @@ function drawEdges() {
         usedPaths.push(route.points || sampleWireGeometry(ax, ay, bx, by));
         const classes = [];
         if (selectedIds.has(e.source) || selectedIds.has(e.target)) classes.push('highlight');
-        if (state.instances.find(n => n.id === e.source)?.runtime.status !== 'valid') classes.push('stale');
+        if (byId.get(e.source)?.runtime.status !== 'valid') classes.push('stale');
         const style = classes.join(' ');
         const group = document.createElementNS(svg.namespaceURI, 'g');
         group.setAttribute('class', 'wire');
@@ -940,10 +939,9 @@ $('result-dialog').onclose = () => {
     resultId = null;
     $('save-view').hidden = true;
 };
-function inlineInput(n, p) {
-    const linked = state.edges.find(e => e.target === n.id && e.input === p.name);
+function inlineInput(n, p, linked, instances) {
     if (linked) {
-        const preview = upstreamPreview(state.instances, linked);
+        const preview = upstreamPreview(instances, linked);
         const value = el('span', 'port-value', preview ? `(${preview})` : '');
         value.title = preview || 'Connected · no current value';
         return value;
@@ -1336,14 +1334,20 @@ function renderNodes() {
     const focusNode = document.activeElement?.classList?.contains('node-resize')
         ? [...nodes.children].find(c => c.contains(document.activeElement))?.id || '' : '';
     const previousCards = new Map([...nodes.children].map(c => [c.id, c]));
-    layoutDefaults();
+    const instances = new Map(state.instances.map(n => [n.id, n]));
+    const inputs = new Map();
+    for (const edge of state.edges) {
+        if (!inputs.has(edge.target)) inputs.set(edge.target, []);
+        inputs.get(edge.target).push(edge);
+    }
+    layoutDefaults(instances, inputs);
     for (const n of state.instances) {
         const p = positions[n.id], d = n.definition, r = n.runtime;
         const existing = previousCards.get('node-' + n.id);
         previousCards.delete('node-' + n.id);
-        const incoming = state.edges.filter(e => e.target === n.id);
-        const inputPreviews = incoming.map(e => upstreamPreview(state.instances, e));
-        const cardKey = JSON.stringify([inputPreviews, currentScope()?.owner, n.position, n.definition, n.bindings, n.runtime, n.history.at(-1)?.id, comparing.has(n.id), previousRuns.size, state.edges.filter(e => e.target === n.id), pending, standardWidgets(state.widgets), !n.runtime.outputs?.some(o => o['application/vnd.jupyter.widget-view+json'] && state.widgets?.[o['application/vnd.jupyter.widget-view+json'].model_id]?._esm) && state.busy]);
+        const incoming = inputs.get(n.id) || [];
+        const inputPreviews = incoming.map(e => upstreamPreview(instances, e));
+        const cardKey = JSON.stringify([inputPreviews, currentScope()?.owner, n.position, n.definition, n.bindings, n.runtime, n.history.at(-1)?.id, comparing.has(n.id), previousRuns.size, incoming, pending, standardWidgets(state.widgets), !n.runtime.outputs?.some(o => o['application/vnd.jupyter.widget-view+json'] && state.widgets?.[o['application/vnd.jupyter.widget-view+json'].model_id]?._esm) && state.busy]);
         if (existing?.dataset.renderKey === cardKey) {
             existing.classList.toggle('selected', selectedIds.has(n.id));
             existing.style.left = p.x + 'px';
@@ -1487,8 +1491,8 @@ function renderNodes() {
                 const inputName = el('span', 'port-name', input.name);
                 inputName.title = input.name;
                 inputName.setAttribute('aria-label', `Input ${input.name}`);
-                left.append(makeHandle(n, 'in', input.name), inputName, inlineInput(n, input));
                 const linked = incoming.find(e => e.input === input.name);
+                left.append(makeHandle(n, 'in', input.name), inputName, inlineInput(n, input, linked, instances));
                 if (linked && !pending) {
                     const unlink = el('button', 'unlink', '×');
                     unlink.title = `Disconnect ${displayName} · ${input.name}`;
@@ -1506,7 +1510,7 @@ function renderNodes() {
                     left.append(unlink);
                     left.querySelector('.handle').title = 'Show disconnect button';
                 }
-                const hint = linked ? upstreamPreview(state.instances, linked) || 'connected' : n.bindings[input.name] ?? input.default ?? 'unbound';
+                const hint = linked ? upstreamPreview(instances, linked) || 'connected' : n.bindings[input.name] ?? input.default ?? 'unbound';
                 left.title = `${input.name}: ${input.annotation || 'untyped'} = ${hint}`;
             }
             if (output) {
