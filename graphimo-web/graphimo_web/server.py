@@ -451,6 +451,43 @@ def create_app(project: Project, token=None, *, collection=None):
         path = project.store._verified_blob(ref.manifest['blob'])
         return FileResponse(path, filename=attachment['name'], media_type='application/octet-stream')
 
+    @app.post("/api/step-resource")
+    def reuse_step(data: dict):
+        import os
+        import tempfile
+        with project.lock, project.writer:
+            project.check_idle()
+            entry = project.snapshot_preview(data["id"], data["version"])
+            attachment = entry.get("attachment")
+            if not attachment:
+                raise GraphError("No file for this step")
+            ref = project.store.get(attachment["id"])
+            digest = ref.manifest["blob"]
+            name = attachment["name"]
+            if Path(name).name != name or name in (".", ".."):
+                raise GraphError("Invalid resource name")
+            root = project.root
+            if data.get("canvas"):
+                if collection is None:
+                    raise GraphError("Unknown collection")
+                root = collection.change("open", data["canvas"])
+            directory = root / "resources" / digest
+            if directory.resolve() != directory:
+                raise GraphError("Resource links are unsupported")
+            directory.mkdir(parents=True, exist_ok=True)
+            dest = directory / name
+            if dest.is_symlink():
+                raise GraphError("Resource links are unsupported")
+            if dest.exists():
+                if not dest.is_file() or project.store._file_digest(dest) != digest:
+                    raise GraphError("Resource was edited. Existing file preserved.")
+            else:
+                with tempfile.TemporaryDirectory(dir=directory) as tmp:
+                    staged = Path(tmp) / name
+                    project.store.materialize(ref, staged)
+                    os.link(staged, dest)
+            return dict(path=dest.relative_to(root).as_posix(), sha256=digest, run=entry['run_id'])
+
     @app.post("/api/progress")
     def progress(data: dict):
         return project.progress(data["id"], data["run_id"], data.get("offset"))
