@@ -77,3 +77,15 @@ def test_addon_version_constraints(monkeypatch):
                         lambda group: entries if group == 'graphimo.addons' else [])
     plugins, errors = addons.discover()
     assert 'ok' in plugins and 'old' not in plugins and 'Incompatible' in errors['old']
+
+
+def test_local_source_addon(tmp_path, monkeypatch):
+    folder = tmp_path / 'example'
+    folder.mkdir()
+    (folder/'manifest.json').write_text('{"id":"local","entrypoint":"./addon.py"}')
+    (folder/'addon.py').write_text('from .helper import number\nid="local"\nrequires_addons=["monitor"]')
+    (folder/'helper.py').write_text('number=42')
+    monkeypatch.setenv('GRAPHIMO_ADDON_PATH', str(folder))
+    assert addons.discover()[0]['local'].number == 42
+    assert 'local' in addons.discover(['monitor'])[1]
+    assert 'local' not in addons.discover(['local'])[0]

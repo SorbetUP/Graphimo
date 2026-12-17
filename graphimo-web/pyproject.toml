@@ -18,3 +18,7 @@ graphimo = "graphimo_core.server:main"
 graphimo_core = ["web/*", "web/xterm/*", "addons/*/web/*", "addons/*/web/assets/*", "addons/*/web/data/*", "web/fonts/*.woff2", "web/fonts/LICENSE.txt", "addons/*/manifest.json", "addons/*/*.txt"]
 [tool.setuptools.packages.find]
 include = ["graphimo_core*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

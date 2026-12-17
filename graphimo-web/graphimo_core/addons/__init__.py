@@ -26,7 +26,11 @@ def discover(disabled=()):
         except Exception as e:
             errors[ep.name]=str(e)
     # Source checkouts can discover bundled addon manifests too, without domain-specific core code.
-    for manifest in (Path(__file__).parent).glob('*/manifest.json'):
+    manifests = list(Path(__file__).parent.glob('*/manifest.json'))
+    for folder in os.getenv('GRAPHIMO_ADDON_PATH', '').split(os.pathsep):
+        if folder:
+            manifests.append(Path(folder) / 'manifest.json')
+    for manifest in manifests:
         try:
             info=json.loads(manifest.read_text())
             if info.get('id') in disabled or not enabled(info.get('id', manifest.parent.name)):
@@ -36,12 +40,30 @@ def discover(disabled=()):
                 errors[info['id']] = 'Missing modules: ' + ', '.join(missing)
                 continue
             module, _, attr = info['entrypoint'].partition(':')
-            d = importlib.import_module(module)
+            if module == './addon.py':
+                import sys
+                from hashlib import sha256
+                path = manifest.parent.resolve() / 'addon.py'
+                key = '_graphimo_local_' + sha256(str(path).encode()).hexdigest()
+                if key not in sys.modules:
+                    spec = importlib.util.spec_from_file_location(key, path, submodule_search_locations=[str(path.parent)])
+                    local = importlib.util.module_from_spec(spec)
+                    sys.modules[key] = local
+                    try:
+                        spec.loader.exec_module(local)
+                    except BaseException:
+                        sys.modules.pop(key, None)
+                        raise
+                d = sys.modules[key]
+            else:
+                d = importlib.import_module(module)
             if attr:
                 d = getattr(d, attr)
             if d.id != info['id']:
                 raise ValueError('Addon manifest id mismatch')
-            candidates.setdefault(d.id, d)
+            if d.id in candidates:
+                raise ValueError('Duplicate addon id ' + d.id)
+            candidates[d.id] = d
         except Exception as e:
             errors[manifest.parent.name]=str(e)
     # Resolve parents first. An extension contributes through its own hooks.

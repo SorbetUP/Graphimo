@@ -41,6 +41,8 @@ def create_app(project: Project, token=None, *, collection=None):
     app = FastAPI(
         title="Graphimo", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
     )
+    import os
+    dev = os.getenv("GRAPHIMO_DEV") == "1"
     web = Path(__file__).parent / "web"
     # Keep the canvas protocol paired with the loaded Python for this process.
     assets = getattr(collection, 'assets', None)
@@ -54,7 +56,7 @@ def create_app(project: Project, token=None, *, collection=None):
     def canvas_asset(name: str):
         if name not in assets:
             raise HTTPException(404)
-        return Response(assets[name], media_type={".js": "application/javascript", ".svg": "image/svg+xml",
+        return Response((web / name).read_bytes() if dev else assets[name], media_type={".js": "application/javascript", ".svg": "image/svg+xml",
                         ".html": "text/html", ".css": "text/css"}[Path(name).suffix])
 
     scopes = ScopeManager(project)
@@ -127,7 +129,7 @@ def create_app(project: Project, token=None, *, collection=None):
 
     @app.get("/")
     def index():
-        return HTMLResponse(assets["index.html"])
+        return HTMLResponse((web / "index.html").read_bytes() if dev else assets["index.html"])
 
     @app.get("/api/bootstrap")
     def bootstrap():
@@ -316,8 +318,10 @@ def create_app(project: Project, token=None, *, collection=None):
                 if ep.dist:
                     packages[ep.name] = dict(name=ep.dist.name, version=ep.dist.version)
         disabled = project.read_json('disabled-addons.json', [])
-        return dict(disabled=disabled, activeDisabled=sorted(project.disabled_addons),
-                    items=[dict(id=name, package=packages.get(name), locked=not enabled(name), error=extensions.errors.get(name))
+        return dict(disabled=disabled, dev=dev, activeDisabled=sorted(project.disabled_addons),
+                    items=[dict(id=name, package=packages.get(name),
+                                requires=list(getattr(extensions.plugins.get(name), 'requires_addons', ())),
+                                locked=not enabled(name), error=extensions.errors.get(name))
                            for name in sorted(names)])
 
     @app.post("/api/addon-settings")
@@ -678,6 +682,8 @@ def main():
     parser = argparse.ArgumentParser(description="Graphimo")
     parser.add_argument("project", type=Path)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--dev", action="store_true", help="Read canvas assets from disk on reload")
+    parser.add_argument("--addon-dir", type=Path, action="append", default=[], help="Trusted local addon directory")
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--no-addons", action="store_true", help="Disable all addons for this server")
     parser.add_argument("--disable-addon", action="append", default=[], metavar="ID")
@@ -686,6 +692,10 @@ def main():
     if not 0 <= args.snapshot_mib <= 4096:
         parser.error("snapshot-mib must be between 0 and 4096")
     import os
+    if args.dev:
+        os.environ["GRAPHIMO_DEV"] = "1"
+    if args.addon_dir:
+        os.environ["GRAPHIMO_ADDON_PATH"] = os.pathsep.join(str(p.resolve(strict=True)) for p in args.addon_dir)
     if args.no_addons:
         os.environ['GRAPHIMO_DISABLE_ADDONS'] = '1'
     if args.disable_addon:

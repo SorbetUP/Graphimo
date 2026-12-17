@@ -105,3 +105,66 @@ def test_navigate_and_present(tmp_path):
     finally:
         proc.terminate()
         proc.wait(timeout=10)
+
+
+def test_dev_reload_and_restart(tmp_path):
+    from pathlib import Path
+    from graphimo_core.canvases import Canvases
+    import graphimo_core
+
+    # Only touch the temporary copy of the running frontend.
+    shutil.copytree(Path(graphimo_core.__file__).parent, tmp_path/'graphimo_core',
+                    ignore=shutil.ignore_patterns('__pycache__'))
+    workspace = tmp_path/'projects'
+    workspace.mkdir()
+    path = Canvases(workspace, 1024**2).change('create', 'Example') / 'main.py'
+    path.write_text(TEMPLATE.replace('return value * 2', 'import os\n    return os.getpid()')
+                    .replace('    pass', '    # graphimo:instance 12345678\n    g_example_12345678 = example()\n    pass'))
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    url = f'http://127.0.0.1:{port}'
+
+    def start():
+        return subprocess.Popen([sys.executable, '-m', 'graphimo_core', str(workspace), '--dev',
+                                 '--no-addons', '--no-browser', '--port', str(port)], cwd=tmp_path)
+
+    def connect():
+        for _ in range(150):
+            try:
+                return GraphimoClient(url)
+            except OSError:
+                time.sleep(.1)
+        raise TimeoutError('server')
+
+    proc = start()
+    try:
+        client = connect()
+        client.run()
+        pid = client.wait()['instances'][0]['runtime']['ports'][0]['text']
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH') or shutil.which('chromium'))
+            page = browser.new_page()
+            page.goto(url)
+            page.locator('.node-heading').click()
+            expect(page.locator('.node.selected')).to_have_count(1)
+            address = page.url
+            with (tmp_path/'graphimo_core/web/app.js').open('a') as js:
+                js.write("\ndocument.body.dataset.updated = 'yes';\n")
+            page.reload()
+            expect(page.locator('body')).to_have_attribute('data-updated', 'yes')
+            expect(page.locator('.node.selected')).to_have_count(1)
+            client.run(force=True)
+            assert client.wait()['instances'][0]['runtime']['ports'][0]['text'] == pid
+            proc.terminate()
+            proc.wait(timeout=15)
+            proc = start()
+            client = connect()
+            page.reload()
+            expect(page.locator('.node.selected')).to_have_count(1)
+            assert page.url == address
+            assert client.state()['instances'][0]['runtime']['status'] != 'valid'
+            browser.close()
+    finally:
+        proc.terminate()
+        proc.wait(timeout=15)
