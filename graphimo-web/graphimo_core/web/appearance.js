@@ -349,7 +349,7 @@ export function isTypePreview(port) {
 }
 
 export function upstreamPreview(instances, edge) {
-    const runtime = instances.find(n => n.id === edge.source)?.runtime;
+    const runtime = (instances instanceof Map ? instances.get(edge.source) : instances.find(n => n.id === edge.source))?.runtime;
     if (!runtime || runtime.status !== 'valid') return '';
     const port = runtime.ports?.[edge.output];
     if (!port) return '';
