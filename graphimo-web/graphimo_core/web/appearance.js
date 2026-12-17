@@ -63,7 +63,29 @@ export function sampleWireGeometry(ax, ay, bx, by, steps = 24) {
     return points;
 }
 
+// Routes are immutable point arrays for the lifetime of a draw. A fresh
+// drawing creates new arrays, so old bounds become collectible with the paths.
+const routeBounds = new WeakMap();
+function boundsOf(path) {
+    let box = routeBounds.get(path);
+    if (!box) {
+        let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+        for (const [x, y] of path) {
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
+        }
+        box = {left, top, right, bottom};
+        routeBounds.set(path, box);
+    }
+    return box;
+}
+
 function pathCrosses(a, b, routeEndpoints = null) {
+    const first = boundsOf(a), second = boundsOf(b);
+    if (first.right < second.left - 1e-8 || second.right < first.left - 1e-8 ||
+        first.bottom < second.top - 1e-8 || second.bottom < first.top - 1e-8) return false;
     const orientation = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
     const onSegment = (p, q, r) => r[0] >= Math.min(p[0], q[0]) - 1e-8 && r[0] <= Math.max(p[0], q[0]) + 1e-8
         && r[1] >= Math.min(p[1], q[1]) - 1e-8 && r[1] <= Math.max(p[1], q[1]) + 1e-8;

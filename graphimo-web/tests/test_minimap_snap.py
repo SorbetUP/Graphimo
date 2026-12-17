@@ -113,7 +113,11 @@ def test_minimap_and_grid_snap(tmp_path):
                     'nodes => nodes.map(n => [n.style.left, n.style.top])'
                 )
             before = positions()
+            wire = page.locator('#edges .wire').first.element_handle()
             page.keyboard.press("Control+a")
+            expect(page.locator('#edges .wire > path.highlight')).to_have_count(6)
+            expect(page.locator('#minimap .minimap-node.selected')).to_have_count(4)
+            assert wire.evaluate("el => el.isConnected && !!el.querySelector('.wire-hit')")
             header = page.locator("#node-1a2b3c4d .node-header").bounding_box()
             x, y = header["x"] + 45, header["y"] + 12
             page.mouse.move(x, y)
