@@ -71,7 +71,7 @@ def create_app(project: Project, token=None, *, collection=None):
     actions = []
     for script in (web.parent / "addons").glob("*/web/action.js"):
         name = script.parent.parent.name
-        if enabled(name) and name not in extensions.plugins:
+        if enabled(name) and name not in project.disabled_addons and name not in extensions.plugins:
             app.mount(f"/addons/{name}", StaticFiles(directory=script.parent))
             actions.append(dict(id=name, title=name.capitalize(), action=name.capitalize()))
 
@@ -243,7 +243,7 @@ def create_app(project: Project, token=None, *, collection=None):
 
     @app.get("/api/presets")
     def presets_catalog():
-        return presets.catalog()
+        return presets.catalog(project.disabled_addons)
 
     @app.post("/api/presets/install")
     def preset_install(data: dict):
@@ -253,6 +253,34 @@ def create_app(project: Project, token=None, *, collection=None):
     @app.get("/api/addons")
     def addons():
         return extensions.catalog() + actions
+
+    @app.get("/api/addon-settings")
+    def addon_settings():
+        from importlib.metadata import entry_points
+        from .addons import BUNDLED_OBSERVERS
+        names = set(extensions.plugins) | set(extensions.errors) | set(BUNDLED_OBSERVERS)
+        names.update(('monitor', 'presentation'))
+        names.update(project.disabled_addons)
+        for group in ('graphimo.addons', 'graphimo_web.metablocks', 'graphimo_web.observers'):
+            names.update(ep.name for ep in entry_points(group=group))
+        disabled = project.read_json('disabled-addons.json', [])
+        return dict(disabled=disabled, activeDisabled=sorted(project.disabled_addons),
+                    items=[dict(id=name, locked=not enabled(name), error=extensions.errors.get(name))
+                           for name in sorted(names)])
+
+    @app.post("/api/addon-settings")
+    def configure_addons(data: dict):
+        with project.lock, project.writer:
+            project.check_idle()
+            settings = addon_settings()
+            if settings['disabled'] != data['expected']:
+                raise GraphError('Preferences changed. Reopen Addons.')
+            disabled = set(data['disabled'])
+            allowed = {item['id'] for item in settings['items'] if not item['locked']}
+            if not (disabled ^ set(settings['disabled'])) <= allowed:
+                raise GraphError('Unknown or locked addon')
+            project.persist('disabled-addons.json', sorted(disabled))
+            return dict(ok=True)
 
     @app.post("/api/observers")
     def observers(data: dict):
@@ -265,7 +293,7 @@ def create_app(project: Project, token=None, *, collection=None):
             config = project.read_json('observers.json', {})
             current = config.get(ident, config.get(name, {}))
             if 'settings' not in data:
-                return dict(settings=current, examples=observer_examples())
+                return dict(settings=current, examples=observer_examples(project.disabled_addons))
             project.check_idle()
             project.check_disk()
             project.check_edit_revision('source', data)

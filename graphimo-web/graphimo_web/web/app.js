@@ -3167,6 +3167,35 @@ try {
             } catch (error) { toast(error.message, true); }
         }));
     }
+    $('project-menu-label').after(button('Addons', async () => {
+        try {
+            const settings = await request('addon-settings');
+            const form = el('div', 'settings-body');
+            const disabled = new Set(settings.disabled);
+            for (const item of settings.items) {
+                const label = el('label');
+                const input = el('input');
+                input.type = 'checkbox';
+                input.disabled = item.locked;
+                input.checked = !item.locked && !disabled.has(item.id);
+                input.onchange = () => input.checked ? disabled.delete(item.id) : disabled.add(item.id);
+                label.append(input, ' ' + item.id);
+                form.append(label);
+                if (item.error || item.locked) form.append(el('small', '', item.error || 'Disabled by server'));
+            }
+            form.append(el('small', '', 'Applies when you reopen this canvas or restart the server.'),
+                button('Save preferences', async () => {
+                    try {
+                        await request('addon-settings', {disabled:[...disabled], expected:settings.disabled});
+                        $('result-dialog').close();
+                        toast('Preferences saved for next open');
+                    } catch (error) { toast(error.message, true); }
+                }));
+            $('result-title').textContent = 'Canvas addons';
+            $('result-body').replaceChildren(form);
+            $('result-dialog').showModal();
+        } catch (error) { toast(error.message, true); }
+    }));
     addons = await request('addons').catch(() => []);
     for (const addon of addons) {
         if (!addon.action) continue;

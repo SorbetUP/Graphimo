@@ -48,6 +48,7 @@ class Execution:
 class Kernel:
     def __init__(self, cwd: Path):
         self.cwd=cwd
+        self.disabled_addons = ()
         self.manager=None
         self.client=None
         self.unsolicited=None
@@ -107,7 +108,7 @@ class Kernel:
                 times = process.cpu_times()
                 values = dict(rss=process.memory_info().rss, cpu_seconds=round(times.user + times.system, 2))
                 from .addons import enabled
-                if enabled('monitor'):
+                if 'monitor' not in self.disabled_addons and enabled('monitor'):
                     try:
                         from .addons.monitor import measure
                         values.update(measure(process))
@@ -124,6 +125,7 @@ class Kernel:
         # Use the same interpreter as the server, including its venv dependencies.
         self.manager.kernel_spec.argv=[sys.executable, '-m', 'ipykernel_launcher', '-f', '{connection_file}']
         env=os.environ.copy()
+        env['GRAPHIMO_DISABLED'] = ','.join([env.get('GRAPHIMO_DISABLED',''), *self.disabled_addons])
         env['PLOTLY_RENDERER']='plotly_mimetype'
         env['PYTHONDONTWRITEBYTECODE']='1'
         env['PYTHONPYCACHEPREFIX']=str(self.cwd/'.graphimo'/'pycache-runtime')

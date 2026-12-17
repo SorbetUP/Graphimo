@@ -86,6 +86,14 @@ class Project(EditHistory):
         self.meta.mkdir(parents=True, exist_ok=True)
         self.store=LocalArtifactStore(self.meta/'artifacts')
         self.kernel=Kernel(self.root)
+        try:
+            disabled = self.read_json('disabled-addons.json', [])
+            if not isinstance(disabled, list) or not all(isinstance(x, str) for x in disabled):
+                raise ValueError('Invalid addon preferences')
+            self.disabled_addons = frozenset(disabled)
+        except (OSError, ValueError):
+            self.disabled_addons = frozenset()
+        self.kernel.disabled_addons = self.disabled_addons
         self.lock=threading.RLock()
         # Shared imported modules can belong to several entrypoints in one directory.
         # Always acquire the in-process lock first, including on nested API calls.
@@ -733,7 +741,7 @@ class Project(EditHistory):
         if isinstance(settings, dict):
             for name, options in settings.items():
                 try:
-                    plugin = provider(name)
+                    plugin = provider(name, self.disabled_addons)
                     if plugin is None:
                         raise ValueError('Observer unavailable')
                     hook = getattr(plugin, 'output_key', None)
@@ -761,7 +769,7 @@ class Project(EditHistory):
             stamps = {}
             for name, options in settings.items():
                 try:
-                    hook = getattr(provider(name), 'cache_key', None)
+                    hook = getattr(provider(name, self.disabled_addons), 'cache_key', None)
                     if hook:
                         stamps[name] = hook(self.root, **options)
                         json.dumps(stamps[name], allow_nan=False)
