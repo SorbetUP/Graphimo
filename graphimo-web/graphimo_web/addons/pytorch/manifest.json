@@ -1,1 +1,1 @@
-{"entrypoint":"graphimo_web.addons.pytorch:addon"}
+{"id":"byhand.pytorch","entrypoint":"graphimo_web.addons.pytorch:addon"}

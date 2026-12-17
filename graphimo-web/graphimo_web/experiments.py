@@ -268,7 +268,7 @@ def series(project, run_id):
         start = samples[0]['cpu_seconds']
         curves['Kernel · RSS (MiB)'] = {r['elapsed']:r['rss']/1048576 for r in samples}
         curves['Kernel · CPU time (s)'] = {r['elapsed']:r['cpu_seconds']-start for r in samples}
-        for key, label in [('ram_available', 'System available RAM (MiB)'), ('cpu_pct', 'CPU (%)'), ('threads', 'Threads')]:
+        for key, label in [('ram_available', 'System available RAM (MiB)'), ('cpu_pct', 'CPU (%)'), ('threads', 'Threads'), ('read_bytes', 'Process reads (bytes)'), ('write_bytes', 'Process writes (bytes)')]:
             values = {r['elapsed']:r[key] for r in samples if key in r}
             if values:
                 curves['Kernel · '+label] = values
