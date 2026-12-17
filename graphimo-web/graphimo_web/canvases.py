@@ -138,6 +138,7 @@ class Canvases:
             self.active.check_idle()
             self.active.check_disk()
         project = Project(self.entry(folder), self.limit)
+        project.store.shared_objects = self.root / '.objects'
         project.viewport_id = (folder / '.canvas-id').read_text().strip()
         app = create_app(project, collection=self)
         if self.active:

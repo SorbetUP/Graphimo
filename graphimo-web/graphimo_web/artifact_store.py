@@ -33,6 +33,7 @@ class LocalArtifactStore:
 
     def __init__(self, root: str | os.PathLike[str]):
         self.root = Path(root)
+        self.shared_objects = None
         self.blobs = self.root / "objects"
         self.manifests = self.root / "manifests"
         self.blobs.mkdir(parents=True, exist_ok=True)
@@ -73,6 +74,28 @@ class LocalArtifactStore:
             raise ValueError("artifact metadata exceeds the 16 KiB limit")
         return metadata
 
+    def _share(self, path, digest):
+        """Use a collection link as an index. Every canvas keeps its own complete store."""
+        if self.shared_objects is None:
+            return False
+        shared = self.shared_objects / digest[:2] / digest[2:]
+        try:
+            if shared.resolve() != shared:
+                return False
+            shared.parent.mkdir(parents=True, exist_ok=True)
+            if path.exists():
+                try:
+                    os.link(path, shared)
+                except FileExistsError:
+                    pass
+                return True
+            if shared.is_file() and self._file_digest(shared) == digest:
+                os.link(shared, path)
+                return True
+        except OSError:
+            pass  # Filesystems without hard links keep ordinary local blobs.
+        return False
+
     def put_bytes(
         self,
         data: bytes,
@@ -87,7 +110,9 @@ class LocalArtifactStore:
         path = self._blob_path(digest)
         path.parent.mkdir(parents=True, exist_ok=True)
         if not path.exists():
-            self._atomic_write(path, data)
+            if not self._share(path, digest):
+                self._atomic_write(path, data)
+                self._share(path, digest)
         elif self._file_digest(path) != digest:
             raise ValueError("existing artifact blob checksum mismatch")
         manifest: dict[str, Any] = {"format": 1, "kind": kind, "blob": digest, "size": len(data)}
@@ -157,6 +182,8 @@ class LocalArtifactStore:
                 raise ValueError("existing artifact blob checksum mismatch")
             return digest, size
 
+        if self._share(blob, digest):
+            return digest, size
         fd, temporary_name = tempfile.mkstemp(prefix=f".{blob.name}.", dir=blob.parent)
         temporary = Path(temporary_name)
         try:
@@ -173,6 +200,7 @@ class LocalArtifactStore:
                     raise ValueError("existing artifact blob checksum mismatch")
         finally:
             temporary.unlink(missing_ok=True)
+        self._share(blob, digest)
         return digest, size
 
     @staticmethod
@@ -460,7 +488,15 @@ class LocalArtifactStore:
                 continue
             digest = path.parent.name + path.name
             if digest not in live_blobs:
-                deleted_bytes += path.stat().st_size
+                if self.shared_objects and self._valid_digest(digest):
+                    shared = self.shared_objects / path.parent.name / path.name
+                    try:
+                        if shared.resolve() == shared and path.samefile(shared) and shared.stat().st_nlink == 2:
+                            shared.unlink()
+                    except OSError:
+                        pass
+                if path.stat().st_nlink == 1:
+                    deleted_bytes += path.stat().st_size
                 path.unlink(missing_ok=True)
                 deleted_blobs += 1
         with sqlite3.connect(self.root / "artifact_metadata.sqlite3") as db:
