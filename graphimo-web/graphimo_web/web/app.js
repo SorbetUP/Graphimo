@@ -2725,8 +2725,8 @@ $('more-menu').addEventListener('click', e => { if (e.target.closest('button')) 
 $('group-selection').onclick = () => void groupSelection();
 let runningCases = false;
 async function runCases(node) {
-    const {bindings, id} = node;
-    let revision = state.revision;
+    const {id} = node;
+    const revision = state.revision;
     const port = node.definition.inputs[0].name;
     const raw = await ask({title:'Run variants · '+node.function, confirmLabel:'Run',
         message:'JSON array of input overrides. Each run starts from the original bindings. Use "$previous.loss" for the previous final loss. The last case stays on the canvas.',
@@ -2739,28 +2739,8 @@ async function runCases(node) {
             Array.isArray(c) || Object.keys(c).some(k => !node.definition.inputs.some(p => p.name === k))))
             throw Error('Expected a list of objects with input names.');
         const group = 'Variants '+crypto.randomUUID();
-        let metrics = {};
-        for (const [index, item] of cases.entries()) {
-            const inputs = {...item};
-            for (const [name,value] of Object.entries(item)) {
-                if (typeof value !== 'string' || !value.startsWith('$previous.')) continue;
-                const points = metrics[id+' · '+value.slice(10)];
-                if (!points?.length) throw Error('No previous metric for '+value);
-                inputs[name] = points.at(-1)[1];
-            }
-            toast('Variant '+(index+1)+' of '+cases.length);
-            const reply = await request('experiments/variant',{id,bindings,inputs,revision,group});
-            revision = reply.revision;
-            let run;
-            do {
-                await new Promise(resolve => setTimeout(resolve,250));
-                run = await request('experiment',{run_id:reply.run_id});
-            } while (run.status === 'running');
-            if (run.status !== 'completed') throw Error('Variants stopped · '+run.status);
-            if (JSON.stringify(cases[index+1] || {}).includes('$previous.'))
-                metrics = await request('experiments/series',{run_id:reply.run_id});
-        }
-        toast('Variants complete · Compare runs in Artifacts');
+        await request('experiments/variant',{id,cases,revision,group});
+        toast('Variants started · You can close this tab');
     } catch (error) { toast(error.message,true); }
     finally { runningCases = false; await refresh(true); }
 }

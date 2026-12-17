@@ -353,29 +353,7 @@ def create_app(project: Project, token=None):
 
     @app.post("/api/experiments/variant")
     def variant(data: dict):
-        import json
-        with project.lock, project.writer:
-            project.check_idle()
-            project.check_disk()
-            project.check_edit_revision('source', {'revision': data['revision']})
-            model = project.parse(project.model.source)
-            ident = data['id']
-            if ident not in model.instances:
-                raise GraphError('Unknown node')
-            group = data['group']
-            if not isinstance(group, str) or not group.strip() or len(group) > 4096:
-                raise GraphError('Invalid variant group')
-            model.instances[ident].bindings = data['bindings'].copy()
-            for port, value in data['inputs'].items():
-                json.dumps(value, allow_nan=False)
-                model.set_binding(ident, port, repr(value))
-            model = project.parse(model.render())
-            if ident in model.blocked():
-                raise GraphError('Variant has missing inputs')
-            before = project.graph_snapshot()
-            project.commit(model)
-            project.record_edit(before)
-            return dict(run_id=project.run(ident, group=group), revision=project.revision)
+        return project.run_variants(data)
 
     @app.post("/api/experiments/checkout")
     def checkout_run(data: dict):
