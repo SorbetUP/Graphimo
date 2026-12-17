@@ -656,7 +656,9 @@ class Project(EditHistory):
             if not self.busy:
                 self.reconcile_kernel()
                 self.kernel.drain(self.unsolicited)
-            blocked=self.model.blocked()
+            edges = self.model.edges()
+            blocked = self.model.blocked(edges)
+            definitions = {name:asdict(d) for name,d in self.model.definitions.items()}
             instances=[]
             for i, n in self.model.instances.items():
                 s=copy.deepcopy(self.state[i])
@@ -682,9 +684,9 @@ class Project(EditHistory):
                 changed['run_id'] = latest[-1].get('run_id') if latest else None
                 s['iteration']=changed
                 page = self.snapshot_history(i)
-                instances.append({**asdict(n), 'definition': asdict(d), 'runtime': s,
+                instances.append({**vars(n), 'bindings':n.bindings.copy(), 'definition': definitions[n.function], 'runtime': s,
                                   'position': self.layout.get(i), 'history': page['items'], 'history_before': page['before']})
-            return {'resources': self.kernel.live_resources() if self.active_run else None, 'name': self.path.name, 'viewport_id': self.viewport_id, 'source': self.model.source, 'definitions': [asdict(d) for d in self.model.definitions.values()], 'instances': instances, 'edges': self.model.edges(), 'busy': self.busy, 'phase': (f"Variant {self.variants['index']} of {len(self.variants['cases'])}" if self.variants else self.phase), 'queued': list(self.queued), 'notice': self.notice, 'logs': self.logs[-300:], 'revision': self.revision, 'widgets': self.widgets.snapshot(), 'can_undo': bool(self.edit_undo), 'can_redo': bool(self.edit_redo)}
+            return {'resources': self.kernel.live_resources() if self.active_run else None, 'name': self.path.name, 'viewport_id': self.viewport_id, 'source': self.model.source, 'definitions': list(definitions.values()), 'instances': instances, 'edges': edges, 'busy': self.busy, 'phase': (f"Variant {self.variants['index']} of {len(self.variants['cases'])}" if self.variants else self.phase), 'queued': list(self.queued), 'notice': self.notice, 'logs': self.logs[-300:], 'revision': self.revision, 'widgets': self.widgets.snapshot(), 'can_undo': bool(self.edit_undo), 'can_redo': bool(self.edit_redo)}
     def log_display(self, ident, run_id, data, metadata):
         # Keep image bytes out of the state polled by every canvas.
         marker = metadata.get('graphimo')
