@@ -96,3 +96,30 @@ def cache_key(root, *, inputs=(), outputs=(), remote=None):
 def output_key(root, *, inputs=(), outputs=(), remote=None):
     """Outputs acquire their identity only after a successful call."""
     return cache_key(root, inputs=outputs) if outputs else None
+
+
+def project_action(root, data):
+    """Operate only on explicit project files in an existing DVC repository."""
+    import yaml
+    operation = data['operation']
+    path = root / data['path']
+    if path.resolve() != path or not path.is_relative_to(root) or not path.is_file() or any(
+            part.startswith('.') for part in path.relative_to(root).parts):
+        raise ValueError('Choose an existing relative project file')
+    if operation == 'track':
+        if path.suffix in ('.dvc', '.py') or Path(str(path)+'.dvc').is_symlink():
+            raise ValueError('Choose a data file')
+        return track(path)
+    if path.suffix != '.dvc':
+        raise ValueError('Select a .dvc file')
+    output, = yaml.safe_load(path.read_text())['outs']
+    name = output['path']
+    if name != path.stem or name.startswith('.') or (path.parent/name).is_symlink():
+        raise ValueError('Expected a single, adjacent data file')
+    if operation == 'restore':
+        materialize({'dvc':output['md5']}, path.parent/name)
+    elif operation in ('fetch', 'push'):
+        _run(path.parent, operation, '--', path.name)
+    else:
+        raise ValueError('Unknown DVC action')
+    return {'path':str(path.relative_to(root))}
