@@ -75,6 +75,23 @@ def create_app(project: Project, token=None, *, collection=None):
             app.mount(f"/addons/{name}", StaticFiles(directory=script.parent))
             actions.append(dict(id=name, title=name.capitalize(), action=name.capitalize()))
 
+    @app.post("/api/addon-action/{name}")
+    def addon_action(name: str, data: dict):
+        from .addons import BUNDLED_OBSERVERS, provider
+        plugin = extensions.plugins.get(name)
+        if name in BUNDLED_OBSERVERS:
+            plugin = provider(name, project.disabled_addons)
+        handler = getattr(plugin, 'project_action', None)
+        if not handler:
+            raise GraphError('Action unavailable')
+        with project.lock, project.writer:
+            project.check_idle()
+            project.check_disk()
+            try:
+                return handler(project.root, data)
+            except Exception as exc:
+                raise GraphError(str(exc)) from exc
+
     @app.websocket("/terminal")
     async def terminal(socket: WebSocket):
         from .terminal import serve_terminal

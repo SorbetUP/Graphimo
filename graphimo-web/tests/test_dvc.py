@@ -164,3 +164,18 @@ def test_remote_across_independent_projects(tmp_path):
     with pytest.raises(FileExistsError):
         materialize(pointer, dest, remote='shared')
     assert dest.read_bytes() == data.read_bytes()
+
+
+@pytest.mark.skipif(not shutil.which('dvc'), reason='optional DVC CLI')
+def test_project_dvc_action(tmp_path):
+    from graphimo_web.addons.dvc import project_action
+    subprocess.run(['dvc','init','--no-scm'], cwd=tmp_path, check=True)
+    file = tmp_path / 'data.bin'
+    file.write_bytes(b'original')
+    project_action(tmp_path, dict(operation='track', path='data.bin'))
+    restore = dict(operation='restore', path='data.bin.dvc')
+    with pytest.raises(FileExistsError):
+        project_action(tmp_path, restore)
+    file.unlink()
+    project_action(tmp_path, restore)
+    assert file.read_bytes() == b'original'
