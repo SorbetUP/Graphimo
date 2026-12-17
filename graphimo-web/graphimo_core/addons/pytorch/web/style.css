@@ -549,3 +549,6 @@ html, body, #canvas, .canvas { overscroll-behavior-x: none; }
 .model-conflicts { padding:6px 12px; max-height:20vh; overflow:auto; font:12px system-ui; }
 .model-conflicts summary { cursor:pointer; }
 .model-conflicts a { display:inline-block; padding:4px; color:inherit; }
+
+.layer-share:not([hidden]) { display:flex; gap:8px; }
+.layer-share select { flex:1; }

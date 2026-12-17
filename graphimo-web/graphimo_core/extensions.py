@@ -1,7 +1,8 @@
 """Generic addon registry, opaque revisioned sidecars, materialized Python modules."""
 from __future__ import annotations
 from .addons import discover
-import json, re, uuid, copy
+import json, re, uuid, copy, os, tempfile
+from hashlib import sha256
 from pathlib import Path
 from .source import GraphError
 from .project import atomic_text, position
@@ -33,26 +34,43 @@ class Components:
             raise GraphError("Invalid component folder")
         return folder
 
-    def _write(self, addon, entries, migrating=False):
-        from hashlib import sha256
-        folder = self._folder(self.local, addon)
+    @staticmethod
+    def publish(path, text):
+        """Publish a complete file without replacing a competing writer."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8") as temp:
+            temp.write(text)
+            temp.flush()
+            os.fsync(temp.fileno())
+            try:
+                os.link(temp.name, path)
+            except FileExistsError:
+                if path.is_symlink() or path.read_text(encoding="utf-8") != text:
+                    raise GraphError("Conflicting saved component " + path.stem)
+
+    def share(self, addon, key, fingerprint, destination):
+        entry = self.entries(addon).get(key)
+        if entry is None or sha256(json.dumps(entry, sort_keys=True).encode()).hexdigest() != fingerprint:
+            raise GraphError("This component changed. Reopen the library.")
+        self._write(addon, {key: entry}, destination=destination)
+
+    def _write(self, addon, entries, *, destination=None):
+        folder = self._folder(destination or self.local, addon)
         for key, value in entries.items():
             path = folder / (sha256(key.encode()).hexdigest() + ".json")
             if path.is_symlink():
                 raise GraphError("Invalid component path")
             text = json.dumps([key, value], ensure_ascii=False, allow_nan=False)
-            if path.exists():
-                if path.read_text(encoding="utf-8") == text:
-                    continue
-                if migrating:
-                    raise GraphError("Conflicting saved component " + key)
-            atomic_text(path, text)
+            if destination is not None:
+                self.publish(path, text)
+            elif not path.exists() or path.read_text(encoding="utf-8") != text:
+                atomic_text(path, text)
 
     def _migrate(self, addon):
         self._folder(self.local, addon)
         old = self.meta / (addon + ".library.json")
         if old.is_file() and not old.is_symlink():
-            self._write(addon, json.loads(old.read_text(encoding="utf-8")), migrating=True)
+            self._write(addon, json.loads(old.read_text(encoding="utf-8")), destination=self.local)
             old.rename(old.with_name(old.name + "." + uuid.uuid4().hex + ".bak"))
 
     def update(self, addon, entries):
