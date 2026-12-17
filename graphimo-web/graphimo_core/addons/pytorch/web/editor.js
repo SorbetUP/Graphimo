@@ -1,4 +1,4 @@
-window.attachModelEditor = (view, save, run, highlight, prepare) => {
+window.attachModelEditor = (view, save, run, highlight, prepare, searchComponents) => {
     const pane = document.querySelector('[data-pane="1"]');
     const head = pane.querySelector('.pane-head');
     const original = pane.querySelector('.bh-code-host');
@@ -178,7 +178,7 @@ window.attachModelEditor = (view, save, run, highlight, prepare) => {
             editor.value = source;
             editor.oninput();
             schedule(0);
-        }),
+        }, searchComponents),
         refresh(runtime, busy) {
             running = busy;
             const port = runtime?.ports?.[0];

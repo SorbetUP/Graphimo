@@ -1,3 +1,4 @@
+import { searchComponents } from './catalog.js';
 import {openTerminal, endTerminal} from './terminal.js';
 import { initialize, request, download } from './api.js';
 import { renderMime, renderTable } from './renderers.js';
@@ -1011,7 +1012,7 @@ async function openInterior(n) {
                 (current, source) => action('meta/edit/save_model', {
                     id: current.id, revision: current.revision, file_hash: current.file_hash, source
                 }), () => action('run', {id:n.id, force:true, cascade:false}), highlightPython,
-                data => request('meta/prepare', {id:view.id, ...data}));
+                data => request('meta/prepare', {id:view.id, ...data}), searchComponents);
             activeEditor.refresh(n.runtime, state.busy);
             frame.contentWindow.addEventListener('model-navigation', syncHistory);
             frame.contentWindow.addEventListener('pointerdown', () => showMenu(false));
@@ -2250,7 +2251,7 @@ function paletteEntries() {
             key: `${family}:${d.name}`,
             family,
             name: displayFunctionName(d.name),
-            signature: paletteSignature(d),
+            signature: paletteSignature(d), preview:d.source,
             description: paletteDescription(d, family),
             place: () => palettePlaceDefinition(d),
         });
@@ -2277,11 +2278,12 @@ function paletteEntries() {
 }
 function paletteSections(query) {
     const q = query.trim().toLowerCase();
-    const entries = paletteEntries().filter(e => q || e.family !== 'control');
-    const matches = entry => !q || `${entry.name} ${PALETTE_FAMILIES[entry.family]} ${entry.signature} ${entry.description}`.toLowerCase().includes(q);
+    const entries = searchComponents(paletteEntries()
+        .filter(e => q || e.family !== 'control')
+        .map(e => ({...e, category:PALETTE_FAMILIES[e.family]})), q);
     const sections = PALETTE_SECTIONS.map(section => ({
         ...section,
-        entries: entries.filter(entry => entry.family === section.id && matches(entry)),
+        entries: entries.filter(entry => entry.family === section.id),
     }));
     return sections.filter(s => s.entries.length);
 }
@@ -2292,6 +2294,7 @@ function paletteCard(entry, indexable, showFamily) {
     card.dataset.paletteEntry = entry.key;
     card.dataset.family = entry.family;
     if (entry.scope) card.dataset.scope = entry.scope;
+    if (entry.preview) card.title = entry.preview;
     card.dataset.index = String(indexable ? paletteVisible.length : -1);
     card.setAttribute('aria-label', `${entry.name} · ${PALETTE_FAMILIES[entry.family]} · ${entry.description}`);
     const body = el('span', 'palette-body');

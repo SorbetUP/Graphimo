@@ -1,4 +1,4 @@
-window.layerPicker = function (editor, prepare, apply) {
+window.layerPicker = function (editor, prepare, apply, searchComponents) {
     const dialog = document.createElement('dialog');
     dialog.className = 'layer-picker';
     dialog.setAttribute('aria-label', 'Add PyTorch layer');
@@ -35,7 +35,7 @@ window.layerPicker = function (editor, prepare, apply) {
     function filter() {
         const query = search.value.toLowerCase().trim().replace(/^torch\.nn\./,'');
         list.replaceChildren();
-        const matches = items.filter(item => (item.name+' '+item.category+' '+item.args).toLowerCase().includes(query));
+        const matches = searchComponents(items, query);
         for (const item of matches) {
             const row = document.createElement('button');
             row.type = 'button';
@@ -98,7 +98,7 @@ window.layerPicker = function (editor, prepare, apply) {
             if ((owner || edge) && matched < 0) throw Error('This insertion point changed. Reopen the diagram.');
             if (matched >= 0 || head >= 0) target.value = String(matched >= 0 ? matched : head);
             const rank = item => item.category === 'Saved' ? -1 : favorites.includes(item.name) ? favorites.indexOf(item.name) : 99;
-            items = data.layers.map((item,index) => ({...item,index})).sort((a,b) => rank(a)-rank(b));
+            items = data.layers.map((item,index) => ({...item,index,signature:item.args})).sort((a,b) => rank(a)-rank(b));
             if (edge && (positions[matched].indices || positions[matched].width > 8192)) {
                 // Preserve token IDs and avoid a vocabulary-sized dense matrix by default.
                 items.sort((a,b) => Number(b.name === 'Identity') - Number(a.name === 'Identity'));
