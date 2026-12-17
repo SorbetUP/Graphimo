@@ -4,6 +4,7 @@ import json
 import re
 from pathlib import Path
 import cloudpickle
+import pickle
 from IPython.display import display
 
 class LimitedWriter:
@@ -330,9 +331,18 @@ def _run_call(ns, results, ident, function, bindings, output_count, snapshot_pat
 
 
 
+class _CheckpointReader(pickle.Unpickler):
+    def find_class(self, module, name):
+        # Archived sliders are immutable. Resolve their original class on read.
+        if module == 'graphimo_web.controls' and name == 'Slider':
+            from .controls import Slider
+            return Slider
+        return super().find_class(module, name)
+
+
 def restore(results, variable, filename):
     with open(filename, 'rb') as f:
-        results[variable]=cloudpickle.load(f)
+        results[variable]=_CheckpointReader(f).load()
 
 # Runtime-only instrumentation. The on-disk group functions remain standard Python.
 from contextvars import ContextVar

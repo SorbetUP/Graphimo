@@ -150,3 +150,5 @@ Tests : `python -m pytest -q tests/test_custom_widgets.py`. Le test AnyWidget r�
 ### Développement local
 
 `graphimo workspace --dev --addon-dir /chemin/extension` lit les ressources du frontend sur disque à chaque rafraîchissement. Le dossier de confiance contient un `manifest.json` tel que `{"id":"local","entrypoint":"./addon.py"}`. Le module `addon.py` expose le même `id`, les hooks et éventuellement `web_dir`. Les imports relatifs sont possibles. Les changements Python nécessitent un redémarrage. Le bouton Reload interface des réglages Addons conserve le kernel du canvas.
+
+Pour un ancien canvas contenant `from graphimo_web.controls import slider`, fermer le canvas puis lancer `python -m graphimo_core.migrate chemin/main.py`. La modification se fait dans l’historique d’édition du fichier principal et peut être annulée. Les modules importés séparément et les autres API des anciens addons demandent une vérification manuelle.
