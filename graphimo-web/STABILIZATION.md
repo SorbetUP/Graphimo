@@ -87,3 +87,9 @@ Référence Chromium 1280 × 720 — canvas, bibliothèque et logs avant modific
 - Monitoring partagé entre logs et historique, threads si disponibles. Journal de 151 métriques relu avec noms longs. Les étapes restent bornées à 4 Mio.
 - Mutations de buffers numériques, deux passages sur vue partagée sans accumulation. Médiane sur 7 lectures SHA-256, 33,4 ms pour 64 Mio contigus et 39,5 ms pour 32 Mio non contigus, deux lectures par appel. Objets opaques toujours partiellement observables.
 - Validation 4ff2682 sur copie propre avec CLI DVC temporaire et PyYAML dans la venv. 218 tests réussis en trois lots parallèles (61 + 74 + 83) en 151,94 s, aucun ignoré, avertissement Starlette. Six tests ciblés sans addons à d4f40f3. Serveur 8770 non redémarré.
+
+## Consolidation · fa3c9f2
+
+- 224 tests réussis, aucun ignoré, copie propre en trois lots (87/62/75, maximum 151,50 s, avertissement Starlette). Chromium, DVC local, reprise Adam CPU, dépendances des addons, historique Python -IS et undo/redo. Wheel vérifiée, anciennes commandes conservées.
+- 130 canvas sans addons, liste 6,4 ms, ouverture API 14,4 ms. Serveur au repos 67,7 Mio RSS, 0,1 % CPU sur une seconde, aucun enfant. Après automatisation 74,4 Mio + kernel 144,4 Mio. Résultat 49995000 identique sous Python -IS. Mesures ponctuelles.
+- Un canvas actif par collection. Duplication par liens physiques des blobs immuables si possible, copies des autres fichiers. Vues et légendes locales. Historique intégré limité à 1 Mio de JSON. DVC checkout explicite. Checkpoint après optimizer.step, RNG Python et NumPy global si chargé, reprise manuelle. GPU et stockage réseau non vérifiés.

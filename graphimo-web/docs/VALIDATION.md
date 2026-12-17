@@ -1,4 +1,4 @@
-# Validation — Graphimo Web
+# Validation — Graphimo
 
 ## RC1 (historical record)
 
