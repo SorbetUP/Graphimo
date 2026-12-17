@@ -1041,7 +1041,7 @@ async function openInterior(n) {
                     id: current.id, revision: current.revision, file_hash: current.file_hash, source
                 }), () => action('run', {id:n.id, force:true, cascade:false}), highlightPython,
                 data => request('meta/prepare', {id:view.id, ...data}), searchComponents, {
-                    scopes: Object.keys(libraries).filter(scope => scope !== 'Canvas'),
+                    scopes: writableLibraries().filter(scope => scope !== 'Canvas'),
                     publish: (item, scope) => request('library/share', {
                         id:view.id, key:item.key, component:item.component, scope
                     })
@@ -2036,6 +2036,9 @@ async function placeControl(label, expression) {
     }
 }
 const olderSnapshots = new Map();
+function writableLibraries() {
+    return Object.keys(libraries).filter(scope => !scope.startsWith('Addon · '));
+}
 function renderLibrary() {
     const q = $('search').value.toLowerCase(), list = $('components');
     if (renderedLibraryCategory !== category) {
@@ -2967,7 +2970,7 @@ canvas.addEventListener('contextmenu', e => {
             $('result-title').textContent = 'Share ' + node.function;
             const choices = el('div', 'settings-body');
             choices.append(el('small', '', 'Other canvases can insert an independent copy. Existing code stays unchanged.'));
-            for (const scope of Object.keys(libraries)) choices.append(button(scope, () => save(scope)));
+            for (const scope of writableLibraries()) choices.append(button(scope, () => save(scope)));
             $('result-body').replaceChildren(choices);
             $('result-dialog').showModal();
         } catch (error) { toast(error.message, true); }
