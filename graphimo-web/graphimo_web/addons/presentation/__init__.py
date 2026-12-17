@@ -1,0 +1,31 @@
+"""Project-local presentation references. Outputs stay in the canvas history."""
+import hashlib
+import json
+from ...project import atomic_text
+
+
+def project_action(root, data):
+    if 'preview' in data:
+        from markdown_it import MarkdownIt
+        return dict(_markdown_html=MarkdownIt('commonmark', {'html':False}).render(data['preview']))
+    path = root / 'presentations' / (data['entry'] + '.json')
+    if path.resolve() != path or not path.is_relative_to(root):
+        raise ValueError('Invalid presentation path')
+    raw = path.read_bytes() if path.exists() else b'[]'
+    revision = hashlib.sha256(raw).hexdigest()
+    if 'pages' in data:
+        if data['expected'] != revision:
+            raise ValueError('Presentation changed. Reopen before saving.')
+        raw = json.dumps(data['pages'], ensure_ascii=False, indent=2).encode()
+    if len(raw) > 8 * 1024 * 1024:
+        raise ValueError('Presentation exceeds 8 MiB')
+    pages = json.loads(raw)
+    if not isinstance(pages, list):
+        raise ValueError('Invalid presentation')
+    for page in pages:
+        if (not isinstance(page.get('name'), str) or not isinstance(page.get('ids'), list)
+                or not all(isinstance(i, str) for i in page['ids'])):
+            raise ValueError('Invalid view')
+    if 'pages' in data:
+        atomic_text(path, raw.decode())
+    return dict(pages=pages, revision=hashlib.sha256(raw).hexdigest())
