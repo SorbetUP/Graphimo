@@ -48,6 +48,7 @@ class Execution:
 class Kernel:
     def __init__(self, cwd: Path):
         self.cwd=cwd
+        self.python=sys.executable
         self.disabled_addons = ()
         self.manager=None
         self.client=None
@@ -156,9 +157,15 @@ class Kernel:
         if self.client:
             return
         self.manager=KernelManager(kernel_name='python3')
-        # Use the same interpreter as the server, including its venv dependencies.
-        self.manager.kernel_spec.argv=[sys.executable, '-m', 'ipykernel_launcher', '-f', '{connection_file}']
+        self.manager.kernel_spec.argv=[self.python, '-m', 'ipykernel_launcher', '-f', '{connection_file}']
         env=os.environ.copy()
+        if self.python != sys.executable:
+            binary = Path(self.python).parent
+            env['PATH'] = str(binary) + os.pathsep + env.get('PATH', '')
+            for name in ('VIRTUAL_ENV', 'CONDA_PREFIX', 'CONDA_DEFAULT_ENV', 'PYTHONHOME'):
+                env.pop(name, None)
+            if (binary.parent / 'conda-meta').is_dir():
+                env['CONDA_PREFIX'] = str(binary.parent)
         env['GRAPHIMO_DISABLED'] = ','.join([env.get('GRAPHIMO_DISABLED',''), *self.disabled_addons])
         env['PLOTLY_RENDERER']='plotly_mimetype'
         env['PYTHONDONTWRITEBYTECODE']='1'

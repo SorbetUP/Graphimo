@@ -86,6 +86,10 @@ class Project(EditHistory):
         self.meta.mkdir(parents=True, exist_ok=True)
         self.store=LocalArtifactStore(self.meta/'artifacts')
         self.kernel=Kernel(self.root)
+        # Interpreter choices are trusted machine settings, never read from a shared project.
+        self.python_setting = Path.home()/'.graphimo'/'interpreters'/self.viewport_id
+        if self.python_setting.is_file():
+            self.kernel.python = self.python_setting.read_text().strip() or self.kernel.python
         try:
             disabled = self.read_json('disabled-addons.json', [])
             if not isinstance(disabled, list) or not all(isinstance(x, str) for x in disabled):
@@ -1120,7 +1124,9 @@ class Project(EditHistory):
         digest = self.module_hashes.get(definition.source_path, '')
         if definition.kind == 'group':
             digest = json.dumps(self.module_hashes, sort_keys=True)
-        return self.hash(self.model.preamble + repr(definition) + repr(self.model.instances[i]) + digest + self.observer_keys.get(i, ""))
+        import sys
+        environment = '' if self.kernel.python == sys.executable else self.kernel.python
+        return self.hash(environment + self.model.preamble + repr(definition) + repr(self.model.instances[i]) + digest + self.observer_keys.get(i, ""))
     def restore(self, i, version):
         with self.lock:
             self.check_idle()

@@ -491,3 +491,23 @@ def test_rename_preserves_instances_and_connections():
     assert renamed.edges() == g.edges()
     with pytest.raises(GraphError):
         g.replace_function('normalize', original.replace('def normalize(', 'def generate('))
+
+def test_interpreter_choice_local_and_validated(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from graphimo_core.server import create_app
+    monkeypatch.setenv('HOME', str(tmp_path))
+    path = tmp_path / 'demo.py'
+    from graphimo_core.new import TEMPLATE
+    path.write_text(TEMPLATE)
+    env = tmp_path / 'env'
+    env.symlink_to(Path(sys.executable).parent.parent, target_is_directory=True)
+    alias = env / Path(sys.executable).parent.name / Path(sys.executable).name
+    with TestClient(create_app(Project(path), token='test'), headers={'X-Graphimo-Token':'test'}) as client:
+        assert client.post('/api/interpreter', json={'python':str(alias)}).is_success
+        assert not client.post('/api/interpreter', json={'python':'missing'}).is_success
+        assert client.get('/api/interpreter').json()['current'] == str(alias)
+    project = Project(path)
+    try:
+        assert project.kernel.python == str(alias)
+    finally:
+        project.close()

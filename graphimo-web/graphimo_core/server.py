@@ -438,6 +438,7 @@ def create_app(project: Project, token=None, *, collection=None):
             if not hasattr(plugin, "prepare"):
                 raise GraphError("This addon does not support source transformations.")
             saved = extensions.components.entries(plugin.id)
+            data['_interpreter'] = project.kernel.python
         return plugin.prepare(data, saved)
 
     @app.post("/api/meta/edit/{op}")
@@ -676,6 +677,43 @@ def create_app(project: Project, token=None, *, collection=None):
     def reload():
         project.reload()
         return {"ok": True}
+
+    @app.get("/api/interpreter")
+    def interpreter():
+        import sys
+        registry = Path.home()/'.conda'/'environments.txt'
+        try:
+            roots = registry.read_text().splitlines()
+        except (OSError, UnicodeError):
+            roots = []
+        paths = [Path(root)/('python.exe' if os.name == 'nt' else 'bin/python')
+                 for root in roots if Path(root).is_absolute()]
+        return dict(current=project.kernel.python, default=sys.executable,
+                    choices=sorted({str(path) for path in paths if path.is_file()}))
+
+    @app.post("/api/interpreter")
+    def select_interpreter(data: dict):
+        import subprocess
+        from .project import atomic_text
+        path = Path(data.get('python', '')).expanduser()
+        if not path.is_absolute() or not path.is_file():
+            raise GraphError('Choose an absolute path to Python.')
+        try:
+            check = subprocess.run([str(path), '-I', '-c',
+                'import sys; assert sys.version_info >= (3,10); import ipykernel, cloudpickle'],
+                capture_output=True, timeout=15)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise GraphError(str(exc)) from exc
+        if check.returncode:
+            raise GraphError('Python 3.10+, ipykernel and cloudpickle are required. ' +
+                             check.stderr.decode(errors='replace')[-300:])
+        with project.lock:
+            project.check_idle()
+            if project.kernel.python != str(path):
+                atomic_text(project.python_setting, str(path))
+                project.reset()
+                project.kernel.python = str(path)
+        return interpreter()
 
     @app.post("/api/reset")
     def reset():
