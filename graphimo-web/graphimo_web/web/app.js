@@ -517,7 +517,7 @@ async function compareSeries(host, earlier, later, extra) {
         finally { history.disabled = false; }
     });
     history.title = 'Python sources, parameters, result references and numeric series. No binary artifacts.';
-    if (!currentScope()) host.append(button('Add experiments to canvas', async event => {
+    if (!currentScope()) host.append(el('small', '', 'Frozen selection · large datasets saved in resources/experiments'), button('Add experiments to canvas', async event => {
         const add = event.currentTarget;
         add.disabled = true;
         try {
@@ -602,7 +602,7 @@ async function openExperiments() {
         const output = el('div', 'run-comparison');
         const search = el('input');
         search.type = 'search';
-        search.placeholder = 'Search names, notes, groups or IDs';
+        search.placeholder = 'Name, group, parent, parameter or YYYY-MM-DD';
         search.setAttribute('aria-label', 'Find runs');
         form.append(search);
         const choices = ['Earlier', 'Later'].map((label, index) => {
@@ -750,7 +750,7 @@ async function openExperiments() {
             const query = search.value.toLowerCase().trim();
             tree.open = !!query;
             for (const [i,run] of runs.entries()) {
-                const hide = ![run.id,run.name,run.group,run.note,run.status].join(' ').toLowerCase().includes(query);
+                const hide = ![run.id,run.name,run.group,run.note,run.status,run.parent,JSON.stringify(run.controls),JSON.stringify(run.variant),new Date(run.started*1000).toISOString().slice(0,10)].join(' ').toLowerCase().includes(query);
                 for (const field of [...choices, overlays]) field.options[i].hidden = hide;
                 items.get(run.id)?.classList.toggle('hidden',hide);
             }

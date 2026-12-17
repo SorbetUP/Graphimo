@@ -473,12 +473,11 @@ def create_app(project: Project, token=None, *, collection=None):
                 rows.append(row)
             # Freeze portable data so the program never reads its own changing history.
             payload = json.dumps(rows, separators=(',', ':'), allow_nan=False)
-            if len(payload) > 1024 * 1024:
-                raise GraphError('Selection exceeds 1 MiB of inline data. Select fewer runs.')
             name = 'experiments_' + project.hash(payload)[:12]
             if name in project.model.definitions:
                 raise GraphError('This selection already exists as ' + name)
-            source = f'def {name}():\n    import json\n    return json.loads({payload!r})'
+            from .experiments import frozen_reader
+            source = frozen_reader(project, name, payload)
             return dict(id=scopes.add_definition(name, source, x=data.get('x', 80), y=data.get('y', 80)))
 
     @app.post("/api/experiment")

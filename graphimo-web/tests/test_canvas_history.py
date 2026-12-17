@@ -28,3 +28,23 @@ def test_portable_history_input(tmp_path):
         assert path.read_text() == prior
         p.edit('redo', {})
         assert name in p.model.definitions
+
+
+def test_frozen_json_moves_with_project(tmp_path):
+    import io, zipfile, json, pytest
+    from graphimo_web.experiments import frozen_reader
+    from graphimo_web.python_export import python_project_archive
+    path = tmp_path / 'automation.py'
+    path.write_text(TEMPLATE)
+    p = Project(path)
+    payload = json.dumps(list(range(20000)))
+    source = frozen_reader(p, 'history_data', payload)
+    assert len(source) < 1000
+    path.write_text(source + '\nassert sum(history_data()) == 199990000\n')
+    folder = tmp_path / 'portable'
+    zipfile.ZipFile(io.BytesIO(python_project_archive(p))).extractall(folder)
+    subprocess.run([sys.executable,'-IS',str(folder/path.name)], check=True)
+    next((tmp_path/'resources').rglob('*.json')).write_text('[]')
+    with pytest.raises(ValueError, match='modified'):
+        python_project_archive(p)
+    p.close()
