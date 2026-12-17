@@ -7,6 +7,39 @@ import time
 from .source import GraphError
 
 
+def frozen_files(root, source):
+    """Only share files referenced by the generated frozen reader and matching its digest."""
+    for digest in set(re.findall(r"^    # frozen experiments ([a-f0-9]{64})$", source, re.M)):
+        import hashlib
+        name = f"resources/experiments/{digest}.json"
+        path = root / name
+        if path.resolve() != path or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            raise GraphError(f"Missing or modified experiment data: {name}")
+        yield name
+
+
+def frozen_reader(project, name, payload):
+    if len(payload) <= 32768:
+        return f'def {name}():\n    import json\n    return json.loads({payload!r})'
+    digest = project.hash(payload)
+    path = project.root / 'resources' / 'experiments' / (digest + '.json')
+    if path.resolve() != path:
+        raise GraphError('Linked data directory')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if not path.exists():
+        project.store._atomic_write(path, payload.encode())
+    source = f"""def {name}():
+    # frozen experiments {digest}
+    import hashlib, json
+    from pathlib import Path
+    raw = (Path(__file__).resolve().parent / 'resources/experiments/{digest}.json').read_bytes()
+    if hashlib.sha256(raw).hexdigest() != '{digest}':
+        raise ValueError('Experiment data changed')
+    return json.loads(raw)"""
+    list(frozen_files(project.root, source))
+    return source
+
+
 def sources(project):
     files = project.graph_snapshot()['files']
     for definition in project.model.definitions.values():
@@ -109,7 +142,7 @@ def recent(project):
         except (GraphError, OSError, ValueError, KeyError, TypeError):
             # Leave damaged files intact and keep the remaining history usable.
             continue
-        rows.append({k: data.get(k) for k in ('id', 'started', 'status', 'parent', 'canvas', 'name', 'note', 'group')})
+        rows.append({k: data.get(k) for k in ('id', 'started', 'status', 'parent', 'canvas', 'name', 'note', 'group', 'controls', 'variant')})
     return sorted(rows, key=lambda row: row['started'], reverse=True)
 
 
@@ -171,6 +204,8 @@ def archive(project, run_id, *, workspace=False):
     record = read(project, run_id, True)
     buffer = BytesIO()
     with ZipFile(buffer, 'w', ZIP_DEFLATED) as out:
+        for name in frozen_files(project.root, record['files'].get(record['entry'], '')):
+            out.write(project.root / name, name)
         for name, source in record['files'].items():
             if Path(name).is_absolute() or '..' in Path(name).parts or '\\' in name or ':' in name:
                 raise GraphError('Invalid source path')
@@ -207,6 +242,7 @@ def checkout(project, run_id, revision, restore_results=False):
         view = run['view']
         files = run['files']
         source = files.pop(run['entry'])
+        list(frozen_files(project.root, source))
         managed = {name: files.pop(name) for name in view['managed']}
         extra = {}
         if 'observers' in run:

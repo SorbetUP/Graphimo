@@ -15,6 +15,8 @@ _MAX_SOURCE_BYTES = 32 * 1024 * 1024
 def python_project_archive(project) -> bytes:
     """Return a bounded ZIP containing the workspace's portable source files."""
     root = Path(project.root).resolve()
+    from .experiments import frozen_files
+    frozen = set(frozen_files(root, project.path.read_text()))
     files = []
     total_bytes = 0
     for path in root.rglob("*"):
@@ -23,7 +25,7 @@ def python_project_archive(project) -> bytes:
         relative = path.relative_to(root)
         if any(part in _EXCLUDED or part.startswith(".") for part in relative.parts):
             continue
-        if path.suffix.lower() not in _ALLOWED_SUFFIXES:
+        if path.suffix.lower() not in _ALLOWED_SUFFIXES and relative.as_posix() not in frozen:
             continue
         total_bytes += path.stat().st_size
         files.append((path, relative))
