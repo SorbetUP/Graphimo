@@ -293,3 +293,19 @@
 .selected-output { min-width:0; overflow:auto; }
 .selected-output > strong { display:block; padding:6px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
 .result-dialog .selected-output .node-result { display:block; }
+
+#result-dialog.canvas-sidebar {
+    margin: 0 auto 0 0;
+    width: min(390px, 100vw);
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+}
+.canvas-sidebar #result-body { max-height: none; }
+.canvas-sidebar input { width: 100%; margin-bottom: 10px; }
+.canvas-sidebar details { padding-left: 10px; border-left: 1px solid var(--line); }
+.canvas-sidebar summary { cursor: pointer; padding: 8px 0; overflow-wrap: anywhere; }
+.canvas-entry { display: flex; align-items: center; flex-wrap: wrap; }
+.canvas-entry button:first-child { flex: 1; text-align: left; overflow-wrap: anywhere; }
+.canvas-entry button:disabled { background: var(--primary-soft); opacity: 1; }
+.canvas-entry button + button { font-size: 11px; color: var(--muted); }

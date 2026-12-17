@@ -30,8 +30,7 @@ fi
 if [ "$#" -eq 0 ]; then
   mkdir -p workspace
   if [ "$PROFILE" = core ]; then
-    if [ ! -f workspace/main.py ]; then .venv/bin/python -m graphimo_web.new workspace/main.py; fi
-    set -- "$ROOT/workspace/main.py"
+    set -- "$ROOT/workspace"
   else
   if [ ! -f workspace/showcase.py ]; then
     .venv/bin/python -m graphimo_web.showcase workspace

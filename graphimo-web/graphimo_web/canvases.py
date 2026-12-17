@@ -37,19 +37,54 @@ class Canvases:
                 raise GraphError('Canvas links are unsupported')
         return path
 
+    @staticmethod
+    def entry(folder):
+        marker = folder / '.canvas-entry'
+        if marker.is_symlink():
+            raise GraphError('Invalid entry point')
+        name = marker.read_text() if marker.exists() else 'main.py'
+        path = folder / name
+        if path.name != name or path.suffix != '.py' or path.is_symlink() or not path.is_file():
+            raise GraphError('Missing Python entry point')
+        return path
+
+    def adopt(self, name):
+        from .groups import local_imports
+        from .source import ProjectSource
+        path = self.path(name)
+        folder = path.parent
+        if folder == self.root or not path.is_file() or path.suffix != '.py':
+            raise GraphError('Place a Graphimo Python project in its own collection subfolder')
+        if any(folder.rglob('.canvas-id')) or (folder / '.graphimo').is_symlink():
+            raise GraphError('Folder already contains a canvas or linked metadata')
+        source = path.read_text()
+        ProjectSource(source, local_imports(source, folder))
+        marker = folder / '.canvas-entry'
+        if marker.exists() or marker.is_symlink():
+            raise GraphError('Entry marker already exists')
+        atomic_text(marker, path.name)
+        try:
+            atomic_text(folder / '.canvas-id', uuid.uuid4().hex)
+        except Exception:
+            marker.unlink()
+            raise
+        return folder
+
     def names(self):
         for base, folders, files in os.walk(self.root):
             folders[:] = [f for f in folders if not f.startswith('.') and f != '__pycache__']
             if '.canvas-id' in files:
                 folders.clear()
-                if 'main.py' in files:
+                if 'main.py' in files or '.canvas-entry' in files:
                     yield Path(base).relative_to(self.root).as_posix()
 
     def change(self, op, name, target=None):
         with self.writer:
+            if op == 'import':
+                return self.adopt(name)
             src = self.path(name)
             if op != 'create':
-                for file in (src / 'main.py', src / '.canvas-id'):
+                for file in (self.entry(src), src / '.canvas-id'):
                     if file.is_symlink() or not file.is_file():
                         raise GraphError('Unknown canvas')
             if op == 'open':
@@ -102,7 +137,7 @@ class Canvases:
         if self.active:
             self.active.check_idle()
             self.active.check_disk()
-        project = Project(folder / 'main.py', self.limit)
+        project = Project(self.entry(folder), self.limit)
         project.viewport_id = (folder / '.canvas-id').read_text().strip()
         app = create_app(project, collection=self)
         if self.active:
