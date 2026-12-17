@@ -1053,6 +1053,7 @@ async function openInterior(n) {
 }
 function exitArchitecture() {
     if (activeEditor?.dirty() && !confirm('Discard unsaved model edits?')) return false;
+    if (activeEditor?.dirty()) activeEditor.discard?.();
     activeEditor = activeModel = null;
     window.dispatchEvent(new Event('graphimo-route'));
     openingModel++;

@@ -238,6 +238,14 @@ def test_terminal_and_byhand_reference(tmp_path):
             expect(frame.locator('.curve')).to_have_count(3, timeout=45000)
             assert len(runs) == 1
             page.route('**/api/state', clear_runtime)
+            source.fill(tiny + 'invalid(')
+            source.evaluate('el => el.setSelectionRange(3, 7)')
+            page.reload()
+            expect(source).to_have_value(tiny + 'invalid(')
+            expect(frame.locator('.model-message')).to_contain_text('Recovered draft')
+            assert source.evaluate('el => [el.selectionStart, el.selectionEnd]') == [3, 7]
+            assert len(runs) == 1
+            source.fill(tiny)
             model_url = page.url
             page.reload()
             expect(page.locator('#architecture')).to_be_visible()
