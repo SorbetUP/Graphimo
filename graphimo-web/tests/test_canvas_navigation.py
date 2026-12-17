@@ -44,13 +44,15 @@ def test_navigate_and_present(tmp_path):
             page.reload()
             expect(editor).to_have_value(original + '\ninvalid(')
             assert 'invalid(' not in path.read_text()
-            page.evaluate("""() => {
-                const key = document.querySelector('.block-code-editor').dataset.draftKey;
-                const draft = JSON.parse(localStorage.getItem(key));
-                localStorage.setItem(key, JSON.stringify({...draft, base:'previous source'}));
-            }""")
+            from graphimo_core.client import Canvas
+            agent = Canvas("reviewer", port)
+            updated = original.replace("value * 2", "value * 3")
+            assert updated != original
+            agent.apply("edit/function", name="example", instance_id="12345678",
+                        source=updated, expected_source=original)
             page.reload()
-            expect(editor).to_have_value(original)
+            expect(editor).to_have_value(updated)
+            assert "value * 3" in path.read_text() and "invalid(" not in path.read_text()
             page.locator('.draft-recovery summary').click()
             expect(page.get_by_label('Previous local draft')).to_have_value(original + '\ninvalid(')
             page.get_by_text('Select text', exact=True).click()
