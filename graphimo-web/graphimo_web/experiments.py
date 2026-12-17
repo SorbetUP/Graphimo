@@ -10,10 +10,10 @@ from .source import GraphError
 def frozen_files(root, source):
     """Only share files referenced by the generated frozen reader and matching its digest."""
     for digest in set(re.findall(r"^    # frozen experiments ([a-f0-9]{64})$", source, re.M)):
-        import hashlib
+        from .artifact_store import LocalArtifactStore
         name = f"resources/experiments/{digest}.json"
         path = root / name
-        if path.resolve() != path or not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+        if path.resolve() != path or not path.is_file() or LocalArtifactStore._file_digest(path) != digest:
             raise GraphError(f"Missing or modified experiment data: {name}")
         yield name
 

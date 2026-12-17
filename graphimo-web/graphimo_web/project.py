@@ -709,6 +709,15 @@ class Project(EditHistory):
                     entries = self.read_json("agents.json", [])
                     self.persist("agents.json", entries[-299:] + [self.logs[-1]])
     def check_modules(self):
+        # A cached reader must not conceal a missing or edited frozen input.
+        if '# frozen experiments ' in self.model.source:
+            for name in {node.function for node in self.model.instances.values()}:
+                definition = self.model.definitions[name]
+                try:
+                    list(experiments.frozen_files(self.root, definition.source))
+                except (GraphError, OSError):
+                    owners = {i for i, n in self.model.instances.items() if n.function == name}
+                    self.invalidate(self.model.descendants(owners))
         files = experiments.sources(self)
         hashes = {name: self.hash(text) for name, text in files.items() if name != self.path.name}
         changed = {key for key in hashes.keys() | self.module_hashes.keys()
@@ -1083,6 +1092,8 @@ class Project(EditHistory):
             self.check_disk()
             self.check_modules()
             self.refresh_observers()
+            definition = self.model.definitions[self.model.instances[i].function]
+            list(experiments.frozen_files(self.root, definition.source))
             rec=next((h for h in self.history.get(i, []) if h['id'] == version), None)
             if not rec or not rec['artifact']:
                 raise GraphError('Snapshot unavailable')

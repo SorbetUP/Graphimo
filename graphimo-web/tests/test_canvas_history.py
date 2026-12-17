@@ -63,3 +63,28 @@ def test_local_history_refresh_excludes_current_run(tmp_path):
             assert p.state[ident]['status'] == 'valid', p.notice
             script = f"import runpy; assert len(runpy.run_path('workflow.py')['local_experiments']()) == {count}"
             subprocess.run([sys.executable,'-IS','-c',script], cwd=tmp_path, check=True)
+
+
+def test_tampered_frozen_input_cannot_hit_cache(tmp_path):
+    import json
+    from graphimo_web.experiments import frozen_reader
+    from graphimo_web.scopes import ScopeManager
+    path = tmp_path / 'workflow.py'
+    path.write_text(TEMPLATE)
+    p = Project(path)
+    try:
+        reader = frozen_reader(p, 'dataset', json.dumps(list(range(10000))))
+        ident = ScopeManager(p).add_definition('dataset', reader)
+        p.run()
+        p.worker.join(30)
+        assert p.state[ident]['status'] == 'valid'
+        version = p.state[ident]['version']
+        next((tmp_path/'resources').rglob('*.json')).write_text('[]')
+        import pytest
+        with pytest.raises(ValueError, match='modified'):
+            p.restore(ident, version)
+        p.run()
+        p.worker.join(30)
+        assert p.state[ident]['status'] == 'error'
+    finally:
+        p.close()
