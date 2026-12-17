@@ -2,10 +2,10 @@
 import shutil
 from pathlib import Path
 import pytest
-from graphimo_web.project import Project
-from graphimo_web.groups import GROUP_IN, GROUP_OUT, GroupSource
-from graphimo_web.scopes import ScopeManager
-from graphimo_web.source import GraphError
+from graphimo_core.project import Project
+from graphimo_core.groups import GROUP_IN, GROUP_OUT, GroupSource
+from graphimo_core.scopes import ScopeManager
+from graphimo_core.source import GraphError
 
 DEMO = Path(__file__).parents[1] / 'examples' / 'demo.py'
 

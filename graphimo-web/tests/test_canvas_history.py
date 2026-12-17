@@ -1,9 +1,9 @@
 import subprocess
 import sys
 from fastapi.testclient import TestClient
-from graphimo_web.new import TEMPLATE
-from graphimo_web.project import Project
-from graphimo_web.server import create_app
+from graphimo_core.new import TEMPLATE
+from graphimo_core.project import Project
+from graphimo_core.server import create_app
 
 
 def test_portable_history_input(tmp_path):
@@ -32,8 +32,8 @@ def test_portable_history_input(tmp_path):
 
 def test_frozen_json_moves_with_project(tmp_path):
     import io, zipfile, json, pytest
-    from graphimo_web.experiments import frozen_reader
-    from graphimo_web.python_export import python_project_archive
+    from graphimo_core.experiments import frozen_reader
+    from graphimo_core.python_export import python_project_archive
     path = tmp_path / 'automation.py'
     path.write_text(TEMPLATE)
     p = Project(path)
@@ -67,8 +67,8 @@ def test_local_history_refresh_excludes_current_run(tmp_path):
 
 def test_tampered_frozen_input_cannot_hit_cache(tmp_path):
     import json
-    from graphimo_web.experiments import frozen_reader
-    from graphimo_web.scopes import ScopeManager
+    from graphimo_core.experiments import frozen_reader
+    from graphimo_core.scopes import ScopeManager
     path = tmp_path / 'workflow.py'
     path.write_text(TEMPLATE)
     p = Project(path)

@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
-WEB = Path(__file__).parents[1] / 'graphimo_web' / 'web'
+WEB = Path(__file__).parents[1] / 'graphimo_core' / 'web'
 
 
 class Elements(HTMLParser):

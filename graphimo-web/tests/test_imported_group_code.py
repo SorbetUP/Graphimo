@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect, sync_playwright
 
-from graphimo_web.groups import local_imports, new_group_source, public_output_names
-from graphimo_web.source import GraphError
+from graphimo_core.groups import local_imports, new_group_source, public_output_names
+from graphimo_core.source import GraphError
 
 
 ROOT = Path(__file__).parents[1]
@@ -92,7 +92,7 @@ if __name__ == '__main__':
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
     proc = subprocess.Popen(
-        [sys.executable, '-m', 'graphimo_web', str(project), '--port', str(port), '--no-browser'],
+        [sys.executable, '-m', 'graphimo_core', str(project), '--port', str(port), '--no-browser'],
         cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     url = f'http://127.0.0.1:{port}'

@@ -12,9 +12,9 @@ science = ["numpy", "pandas", "matplotlib", "pillow", "plotly", "scikit-learn", 
 full = ["numpy", "pandas", "matplotlib", "pillow", "plotly", "scikit-learn", "ipywidgets>=8,<9", "anywidget>=0.9,<1", "markdown-it-py", "vl-convert-python", "torch>=2.4"]
 test = ["pytest", "httpx", "playwright"]
 [project.scripts]
-graphimo-canvas = "graphimo_web.server:main"
-graphimo-web = "graphimo_web.server:main"
+graphimo = "graphimo_core.server:main"
+
 [tool.setuptools.package-data]
-graphimo_web = ["web/*", "web/xterm/*", "addons/*/web/*", "addons/*/web/assets/*", "addons/*/web/data/*", "web/fonts/*.woff2", "web/fonts/LICENSE.txt", "addons/*/manifest.json", "addons/*/*.txt"]
+graphimo_core = ["web/*", "web/xterm/*", "addons/*/web/*", "addons/*/web/assets/*", "addons/*/web/data/*", "web/fonts/*.woff2", "web/fonts/LICENSE.txt", "addons/*/manifest.json", "addons/*/*.txt"]
 [tool.setuptools.packages.find]
-include = ["graphimo_web*"]
+include = ["graphimo_core*"]

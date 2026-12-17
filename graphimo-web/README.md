@@ -15,7 +15,7 @@ chmod +x launch.command
 ./launch.command
 ```
 
-Le lanceur crée `.venv`, installe Graphimo sans dépendances scientifiques, ouvre la collection `workspace/` (premier canvas dans `Untitled/main.py`) et ouvre `http://127.0.0.1:8765`. Ne ferme pas le Terminal pendant l'utilisation ; Ctrl+C arrête le service. Pour le showcase scientifique avec PyTorch, utiliser `GRAPHIMO_PROFILE=full ./launch.command`. La distribution `graphimo-core` fournit `graphimo-canvas` et maintient `graphimo-web` et `python -m graphimo_web` pour les installations existantes. La commande `graphimo` du dépôt parent reste réservée à l’intégration marimo. Aucun serveur distant, Electron, marimo, Zeron ou npm n'est requis.
+Le lanceur crée `.venv`, installe Graphimo sans dépendances scientifiques, ouvre la collection `workspace/` (premier canvas dans `Untitled/main.py`) et ouvre `http://127.0.0.1:8765`. Ne ferme pas le Terminal pendant l'utilisation ; Ctrl+C arrête le service. Pour le showcase scientifique avec PyTorch, utiliser `GRAPHIMO_PROFILE=full ./launch.command`. La distribution `graphimo-core` fournit `graphimo` et `python -m graphimo_core`. Utiliser un environnement distinct du prototype marimo. Aucun serveur distant, Electron, marimo, Zeron ou npm n'est requis.
 
 ```bash
 # Choisir l'interpréteur ou ouvrir un projet
@@ -39,7 +39,7 @@ Dans **More → Canvases**, utiliser `projet/dossier/nom` pour créer, dupliquer
 - **More → Dvc** utilise le CLI DVC et PyYAML dans un dépôt déjà initialisé. Indiquer un fichier de données pour le suivre ou son pointeur `.dvc` pour récupérer, pousser ou restaurer. Le dépôt distant par défaut doit être configuré. La restauration refuse d’écraser un fichier existant.
 - **More → Presentation** importe les vues locales et permet d’en composer de nouvelles. Déplacer les cartes par leur poignée, choisir la version des sorties et enregistrer avec **Save to project**. Le fichier `presentations/<entrée>.json` contient les références et les images ajoutées. Partager aussi les historiques nécessaires. Markdown et formules sur une ligne entre `$$` utilisent les rendus facultatifs de Graphimo.
 - **More → Addons** enregistre les préférences du canvas pour la prochaine ouverture. L’installation et la mise à jour acceptent des wheels locales de confiance dans un environnement virtuel avec uv ou pip. Vérifier le paquet et son empreinte avant confirmation. Les changements de paquets concernent tout l’environnement, nécessitent un redémarrage et n’installent aucune dépendance supplémentaire. Les addons partagent les permissions du serveur. L’interception d’erreurs Python ne constitue pas un bac à sable.
-- `--no-addons` désactive les extensions. Répéter `--disable-addon ID` pour exclure certains modules (`presentation`, `monitor`, `byhand.pytorch`, `dvc`). Le point d’entrée `graphimo.addons` expose un objet avec `id`, éventuellement `version`, `requires_addons`, `requires_versions` (identifiant vers contrainte PEP 440) et `extend(parents)` renvoyant une extension de même identifiant. Une action avec `web_dir` et `action` peut appeler `project_action(root, data)` via POST `/api/addon-action/<id>` sur un projet au repos. Les groupes historiques `graphimo_web.metablocks` et `graphimo_web.observers` restent reconnus.
+- `--no-addons` désactive les extensions. Répéter `--disable-addon ID` pour exclure certains modules (`presentation`, `monitor`, `byhand.pytorch`, `dvc`). Le point d’entrée `graphimo.addons` expose un objet avec `id`, éventuellement `version`, `requires_addons`, `requires_versions` (identifiant vers contrainte PEP 440) et `extend(parents)` renvoyant une extension de même identifiant. Une action avec `web_dir` et `action` peut appeler `project_action(root, data)` via POST `/api/addon-action/<id>` sur un projet au repos.
 
 Pour installer les bibliothèques scientifiques sans PyTorch : `GRAPHIMO_LIGHT=1 ./launch.command`. Le code est local et exécute tes fonctions avec tes droits utilisateur. Ne lance que des projets et des snapshots fiables.
 
@@ -118,8 +118,8 @@ Le fichier parent peut importer `preprocess` en marquant son import. Les sous-gr
 ```bash
 ./launch.command examples/demo.py
 ./launch.command examples/table_demo.py
-.venv/bin/python -m graphimo_web.new workspace/my_experiment.py
-.venv/bin/python -m graphimo_web.export workspace/showcase.py workspace/showcase.ipynb
+.venv/bin/python -m graphimo_core.new workspace/my_experiment.py
+.venv/bin/python -m graphimo_core.export workspace/showcase.py workspace/showcase.ipynb
 .venv/bin/python -m pip install -e '.[full,test]'
 .venv/bin/python -m playwright install chromium
 .venv/bin/python -m pytest -q
@@ -143,6 +143,6 @@ Voir `docs/ARCHITECTURE.md` et `docs/VALIDATION.md`. Cette version est destinée
 - **Enable JS (offline)** : CSP sans import HTTPS ni requête réseau normale. **Enable JS + HTTPS** : autorise modules et requêtes HTTPS, avec confirmation. N'autoriser que du code de confiance ; la sandbox limite l'accès à Graphimo mais ne constitue pas un environnement d'exécution de code hostile. Le mode HTTPS peut transmettre les données du widget à des services externes. Le code Python du projet lui-même n'est pas sandboxé.
 - Les widgets sont désactivés pendant l'exécution du graphe ; ils ne sont pas automatiquement rejoués dans les snapshots historiques. Limites de 8 Mio par état/message, 32 messages personnalisés conservés. Les mises à jour en arrière-plan sont relevées par le polling lorsque le noyau est libre.
 - Les bundles ESM autonomes et les modules HTTPS sont pris en charge par le code de l'hôte. Les imports npm nus, les modules AMD/RequireJS classiques, les bibliothèques nécessitant les globals de JupyterLab, les inline event handlers HTML et les protocoles AFM avancés ne sont pas universellement pris en charge.
-- Pour retrouver le nouveau showcase si tu as réutilisé le dossier RC1, crée un autre dossier : `python -m graphimo_web.showcase workspace-rc2` puis `./launch.command workspace-rc2/showcase.py`. Ne supprime pas ton ancien projet.
+- Pour retrouver le nouveau showcase si tu as réutilisé le dossier RC1, crée un autre dossier : `python -m graphimo_core.showcase workspace-rc2` puis `./launch.command workspace-rc2/showcase.py`. Ne supprime pas ton ancien projet.
 
 Tests : `python -m pytest -q tests/test_custom_widgets.py`. Le test AnyWidget réel exige `anywidget` et `ipywidgets` ; le test navigateur exige Playwright (`pip install -e '.[test]'`, `python -m playwright install chromium`).

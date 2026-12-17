@@ -4,7 +4,7 @@ A block is an input and an output; a control is *part of the output*, not a knob
 pasted next to a variable. That keeps a card readable, and it makes a control
 composable: a group block can arrange displays the same way it arranges values.
 
-    from graphimo_web.controls import slider
+    from graphimo_core.controls import slider
 
     # graphimo:node
     def tune():

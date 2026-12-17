@@ -26,7 +26,7 @@ def server(tmp_path):
     shutil.copy(ROOT / 'examples' / 'demo.py', notebook)
     port = free_port()
     process = subprocess.Popen(
-        [sys.executable, '-m', 'graphimo_web', str(notebook), '--port', str(port), '--no-browser'],
+        [sys.executable, '-m', 'graphimo_core', str(notebook), '--port', str(port), '--no-browser'],
         cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     url = f'http://127.0.0.1:{port}'

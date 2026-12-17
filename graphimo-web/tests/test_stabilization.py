@@ -5,18 +5,18 @@ from pathlib import Path
 
 import pytest
 
-from graphimo_web.project import Project
-from graphimo_web.source import GraphError
+from graphimo_core.project import Project
+from graphimo_core.source import GraphError
 
 ROOT = Path(__file__).parents[1]
 
 
 def test_core_without_extensions(tmp_path):
-    package = tmp_path / "graphimo_web"
-    shutil.copytree(ROOT / "graphimo_web", package, ignore=shutil.ignore_patterns("pytorch", "__pycache__"))
+    package = tmp_path / "graphimo_core"
+    shutil.copytree(ROOT / "graphimo_core", package, ignore=shutil.ignore_patterns("pytorch", "__pycache__"))
     subprocess.run([sys.executable, "-c", """
-from graphimo_web.server import presets
-from graphimo_web.addons import discover
+from graphimo_core.server import presets
+from graphimo_core.addons import discover
 assert not discover()[0]
 assert {p['id'] for p in presets.catalog()} == {'text_stats', 'lfw_classifier'}
 """], cwd=tmp_path, check=True)
@@ -24,8 +24,8 @@ assert {p['id'] for p in presets.catalog()} == {'text_stats', 'lfw_classifier'}
 
 def test_disable_extensions(monkeypatch):
     monkeypatch.setenv("GRAPHIMO_DISABLE_ADDONS", "1")
-    from graphimo_web import presets
-    from graphimo_web.addons import discover
+    from graphimo_core import presets
+    from graphimo_core.addons import discover
     assert not discover()[0]
     assert len(presets.catalog()) == 2
 
@@ -61,7 +61,7 @@ def test_stale_layout_writer(tmp_path):
 
 
 def test_group_move_undo(tmp_path):
-    from graphimo_web.scopes import ScopeManager
+    from graphimo_core.scopes import ScopeManager
     p = Project(shutil.copy(ROOT / "examples/demo.py", tmp_path))
     groups = ScopeManager(p)
     scope = groups.create_from_selection("whole", list(p.model.instances))["scope"]
@@ -130,9 +130,9 @@ def test_stale_function_save(tmp_path):
 def test_export_controls(tmp_path):
     import io
     import zipfile
-    from graphimo_web.python_export import python_project_archive
+    from graphimo_core.python_export import python_project_archive
     path = Path(shutil.copy(ROOT / "examples/demo.py", tmp_path))
-    path.write_text("from graphimo_web.controls import slider\nassert slider('x', 0, 10, 4).value == 4\n" + path.read_text())
+    path.write_text("from graphimo_core.controls import slider\nassert slider('x', 0, 10, 4).value == 4\n" + path.read_text())
     p = Project(path)
     out = tmp_path / "out"
     with zipfile.ZipFile(io.BytesIO(python_project_archive(p))) as archive:
@@ -143,8 +143,8 @@ def test_export_controls(tmp_path):
 
 @pytest.mark.parametrize("kind", ["group", "meta", "nested"])
 def test_add_is_one_edit(tmp_path, kind):
-    from graphimo_web.scopes import ScopeManager
-    from graphimo_web.extensions import ExtensionManager
+    from graphimo_core.scopes import ScopeManager
+    from graphimo_core.extensions import ExtensionManager
     p = Project(shutil.copy(ROOT / "examples/demo.py", tmp_path))
     groups = ScopeManager(p)
     parent = groups.create("outer")["scope"] if kind == "nested" else None
@@ -163,7 +163,7 @@ def test_add_is_one_edit(tmp_path, kind):
 
 def test_personal_library_is_explicit(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
-    from graphimo_web.server import create_app
+    from graphimo_core.server import create_app
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     p = Project(shutil.copy(ROOT / "examples/demo.py", tmp_path))
     with TestClient(create_app(p, token="test"), headers={"X-Graphimo-Token":"test"}) as client:
@@ -188,7 +188,7 @@ def test_pipeline_without_addons_and_portable_export(tmp_path, monkeypatch):
     from io import BytesIO
     from threading import Thread
     from zipfile import ZipFile
-    from graphimo_web.python_export import python_project_archive
+    from graphimo_core.python_export import python_project_archive
 
     monkeypatch.setenv("GRAPHIMO_DISABLE_ADDONS", "1")
     (tmp_path / "data.csv").write_text("1,3\n2,5\n3,7\n4,9\n")
@@ -285,7 +285,7 @@ def test_two_processes_cannot_commit_the_same_base(tmp_path):
     other = Project(path)
     script = """
 import sys, time
-from graphimo_web.project import Project
+from graphimo_core.project import Project
 p = Project(sys.argv[1])
 check = p.check_disk
 def slow_check():
@@ -327,7 +327,7 @@ def test_two_sessions_keep_both_checkpoints(tmp_path):
 
 
 def test_stale_group_session_cannot_replace_undo_history(tmp_path):
-    from graphimo_web.scopes import ScopeManager
+    from graphimo_core.scopes import ScopeManager
     path = shutil.copy(ROOT / "examples/demo.py", tmp_path)
     a = Project(path)
     scope = ScopeManager(a).create("nested")["scope"]

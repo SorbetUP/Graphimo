@@ -1,4 +1,4 @@
-"""Regenerate the bundled read-only preview with python -m graphimo_web.addons.pytorch.build_preview."""
+"""Regenerate the bundled read-only preview with python -m graphimo_core.addons.pytorch.build_preview."""
 import hashlib
 import json
 from pathlib import Path

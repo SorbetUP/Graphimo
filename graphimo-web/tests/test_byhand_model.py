@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from graphimo_web.project import Project
-from graphimo_web.extensions import ExtensionManager
-from graphimo_web.source import GraphError
+from graphimo_core.project import Project
+from graphimo_core.extensions import ExtensionManager
+from graphimo_core.source import GraphError
 
 
 def test_model_as_input(tmp_path):
@@ -43,7 +43,7 @@ def infer(model):
 
 def test_live_flow_and_fallback():
     torch = pytest.importorskip('torch')
-    from graphimo_web.addons.pytorch.architecture import architecture
+    from graphimo_core.addons.pytorch.architecture import architecture
 
     class Residual(torch.nn.Module):
         def forward(self, x):
@@ -63,7 +63,7 @@ def test_live_flow_and_fallback():
 
 def test_custom_mixer_forward_and_residual():
     torch = pytest.importorskip('torch')
-    from graphimo_web.addons.pytorch.architecture import architecture
+    from graphimo_core.addons.pytorch.architecture import architecture
 
     class Mixer(torch.nn.Module):
         def __init__(self):
@@ -87,9 +87,9 @@ def test_custom_mixer_forward_and_residual():
 
 def test_cpu_layer_library_and_saved_class(tmp_path):
     torch = pytest.importorskip("torch")
-    from graphimo_web.addons.pytorch import CPU_MODEL, REFERENCE, addon
-    from graphimo_web.addons.pytorch.layers import catalog
-    from graphimo_web.addons.pytorch.architecture import architecture
+    from graphimo_core.addons.pytorch import CPU_MODEL, REFERENCE, addon
+    from graphimo_core.addons.pytorch.layers import catalog
+    from graphimo_core.addons.pytorch.architecture import architecture
     source = """import torch
 from torch import nn
 
@@ -122,7 +122,7 @@ def build_model():
 
 def test_linear_dimensions_and_before_forward_call():
     pytest.importorskip('torch')
-    from graphimo_web.addons.pytorch import CPU_MODEL, addon
+    from graphimo_core.addons.pytorch import CPU_MODEL, addon
     places = addon.prepare(dict(source=CPU_MODEL), {})["positions"]
     assert [p['width'] for p in places if 'gap' in p] == [3, 8, 8, 2]
     source = """import torch
@@ -145,7 +145,7 @@ def build_model():
 
 def test_split_skip_and_external_input():
     torch = pytest.importorskip('torch')
-    from graphimo_web.addons.pytorch.architecture import architecture
+    from graphimo_core.addons.pytorch.architecture import architecture
 
     class Branch(torch.nn.Module):
         def forward(self, x, external):
@@ -166,7 +166,7 @@ def test_split_skip_and_external_input():
 def test_reference_connection_matrix():
     """Each arrow in the bundled overview maps to a distinct Python operand."""
     import json
-    from graphimo_web.addons.pytorch import REFERENCE, addon
+    from graphimo_core.addons.pytorch import REFERENCE, addon
     torch = pytest.importorskip('torch')
     graph = json.loads((addon.web_dir / 'data/preview.json').read_text())['architecture']
     nodes = graph['nodes']
@@ -180,7 +180,7 @@ def test_reference_connection_matrix():
         namespace = {}
         exec(compile(updated, edge, 'exec'), namespace)
         model = namespace['build_model']()
-        from graphimo_web.addons.pytorch.architecture import architecture
+        from graphimo_core.addons.pytorch.architecture import architecture
         root = [n for n in architecture(model)['nodes'] if 'parent' not in n]
         links = {(root[i]['name'], dst['name']) for dst in root for i in dst['inputs']}
         src, dst = edge.split(':')
@@ -189,7 +189,7 @@ def test_reference_connection_matrix():
 
 
 def test_restore_sequential_architecture(tmp_path):
-    from graphimo_web.experiments import checkout
+    from graphimo_core.experiments import checkout
     pytest.importorskip('torch')
     path = tmp_path/'demo.py'
     path.write_text((Path(__file__).parents[1]/'examples/demo.py').read_text())

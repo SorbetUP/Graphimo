@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from graphimo_web.addons.dvc import track, materialize
+from graphimo_core.addons.dvc import track, materialize
 
 
 def test_invalid_pointer(tmp_path):
@@ -30,13 +30,13 @@ def test_dvc_versions(tmp_path):
 
 @pytest.mark.skipif(not shutil.which('dvc') or os.getenv('GRAPHIMO_DISABLE_ADDONS') == '1', reason='optional DVC CLI')
 def test_dvc_step_survives_failure(tmp_path):
-    from graphimo_web.project import Project
+    from graphimo_core.project import Project
     subprocess.run(['dvc','init','--no-scm'], cwd=tmp_path, check=True)
     (tmp_path/'data.bin').write_bytes(b'old'*100000)
     path = tmp_path/'pipeline.py'
     path.write_text("""# graphimo:node
 def ingest():
-    from graphimo_web.addons.dvc import track
+    from graphimo_core.addons.dvc import track
     track('data.bin', step=5)
     raise RuntimeError('after cache')
 
@@ -67,7 +67,7 @@ if __name__ == "__main__":
 
 @pytest.mark.skipif(not shutil.which('dvc') or os.getenv('GRAPHIMO_DISABLE_ADDONS') == '1', reason='optional DVC CLI')
 def test_external_file_observer(tmp_path):
-    from graphimo_web.project import Project
+    from graphimo_core.project import Project
     import sys
     subprocess.run(['dvc','init','--no-scm'], cwd=tmp_path, check=True)
     (tmp_path/'data.bin').write_bytes(b'old'*100000)
@@ -107,8 +107,8 @@ if __name__ == "__main__":
         subprocess.run(['dvc','checkout',native.name],cwd=other,check=True)
         assert (other/'trained.bin').read_bytes() == expected
         from fastapi.testclient import TestClient
-        from graphimo_web.canvases import Canvases
-        from graphimo_web.server import create_app
+        from graphimo_core.canvases import Canvases
+        from graphimo_core.server import create_app
         shelf = Canvases(tmp_path, 1024**2)
         target = shelf.change('create', 'Results')
         client = TestClient(create_app(p, 'key', collection=shelf), headers={'x-graphimo-token':'key'})
@@ -126,7 +126,7 @@ if __name__ == "__main__":
         client.close()
         cached = p.run()
         p.worker.join(30)
-        from graphimo_web.experiments import read
+        from graphimo_core.experiments import read
         assert read(p,cached)['planned'] == []
         version = p.state['11111111']['version']
         (tmp_path/'trained.bin').unlink()
@@ -168,7 +168,7 @@ def test_remote_across_independent_projects(tmp_path):
 
 @pytest.mark.skipif(not shutil.which('dvc'), reason='optional DVC CLI')
 def test_project_dvc_action(tmp_path):
-    from graphimo_web.addons.dvc import project_action
+    from graphimo_core.addons.dvc import project_action
     subprocess.run(['dvc','init','--no-scm'], cwd=tmp_path, check=True)
     file = tmp_path / 'data.bin'
     file.write_bytes(b'original')

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
 
-from graphimo_web.project import Project
+from graphimo_core.project import Project
 from test_group_selection import SOURCE
 
 
@@ -38,7 +38,7 @@ def test_canvas_marquee_creates_group_and_explains_nested_scope(tmp_path):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     process = subprocess.Popen(
-        [sys.executable, "-m", "graphimo_web", str(project_file), "--port", str(port), "--no-browser"],
+        [sys.executable, "-m", "graphimo_core", str(project_file), "--port", str(port), "--no-browser"],
         cwd=ROOT,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -162,7 +162,7 @@ def test_a_block_dropped_on_group_outputs_keeps_its_values(tmp_path):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     process = subprocess.Popen(
-        [sys.executable, "-m", "graphimo_web", str(project_file), "--port", str(port), "--no-browser"],
+        [sys.executable, "-m", "graphimo_core", str(project_file), "--port", str(port), "--no-browser"],
         cwd=ROOT,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

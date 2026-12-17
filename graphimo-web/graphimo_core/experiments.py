@@ -248,9 +248,9 @@ def archive(project, run_id, *, workspace=False):
                 if not re.fullmatch(r'[a-f0-9]{12}\.json', name):
                     raise GraphError('Invalid addon path')
                 out.writestr(base + 'metablocks/' + name, project.store.read_bytes(project.store.get(key)))
-        elif any('graphimo_web.controls' in text for text in record['files'].values()):
+        elif any('graphimo_core.controls' in text for text in record['files'].values()):
             controls = Path(__file__).with_name('controls.py').read_text()
-            out.writestr('graphimo_web/controls.py', controls + f"\n_VALUES.update({record['controls']!r})\n")
+            out.writestr('graphimo_core/controls.py', controls + f"\n_VALUES.update({record['controls']!r})\n")
     return buffer.getvalue()
 
 

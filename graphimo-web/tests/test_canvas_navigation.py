@@ -6,19 +6,19 @@ import sys
 import time
 
 from playwright.sync_api import sync_playwright, expect
-from graphimo_web.client import GraphimoClient
-from graphimo_web.new import TEMPLATE
+from graphimo_core.client import GraphimoClient
+from graphimo_core.new import TEMPLATE
 
 
 def test_navigate_and_present(tmp_path):
-    from graphimo_web.canvases import Canvases
+    from graphimo_core.canvases import Canvases
     path = Canvases(tmp_path, 1024**2).change('create', 'Example') / 'main.py'
     path.write_text(TEMPLATE.replace('    pass', '    # graphimo:instance 12345678\n    g_example_12345678 = example()\n    pass'))
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
     url = f'http://127.0.0.1:{port}'
-    proc = subprocess.Popen([sys.executable, '-m', 'graphimo_web', str(tmp_path), '--port', str(port), '--no-browser'])
+    proc = subprocess.Popen([sys.executable, '-m', 'graphimo_core', str(tmp_path), '--port', str(port), '--no-browser'])
     try:
         for _ in range(100):
             try:

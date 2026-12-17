@@ -2,8 +2,8 @@ import os
 import time
 import pytest
 from fastapi.testclient import TestClient
-from graphimo_web.canvases import Canvases
-from graphimo_web.source import GraphError
+from graphimo_core.canvases import Canvases
+from graphimo_core.source import GraphError
 
 
 def test_collection(tmp_path, monkeypatch):
@@ -56,7 +56,7 @@ def test_adopt_preserves_source_and_undo(tmp_path):
     (folder / '.canvas-id').unlink()
     path = (folder / 'main.py').rename(folder / 'analysis.py')
     original = path.read_bytes()
-    from graphimo_web.project import Project
+    from graphimo_core.project import Project
     old = Project(path)
     old.edit('add', {'function':'example'})
     old.close()

@@ -3,8 +3,8 @@ from io import BytesIO
 
 from fastapi.testclient import TestClient
 
-from graphimo_web.project import Project
-from graphimo_web.server import create_app
+from graphimo_core.project import Project
+from graphimo_core.server import create_app
 
 
 def test_python_export_downloads_workspace_sources_and_excludes_runtime_state(tmp_path):

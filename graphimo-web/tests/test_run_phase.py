@@ -2,8 +2,8 @@
 import shutil
 from pathlib import Path
 import pytest
-from graphimo_web.project import Project
-from graphimo_web.source import GraphError
+from graphimo_core.project import Project
+from graphimo_core.source import GraphError
 
 DEMO = Path(__file__).parents[1] / 'examples' / 'demo.py'
 IDS = ['1a2b3c4d', '2a2b3c4d', '3a2b3c4d', '4a2b3c4d']
@@ -88,7 +88,7 @@ def test_cascade_stops_at_failed_block_and_reports_failure(project):
 
 
 def test_kernel_samples_are_optional_bounded_and_saved(project, monkeypatch):
-    from graphimo_web import experiments
+    from graphimo_core import experiments
     kernel = project.kernel
     monkeypatch.setattr(kernel, 'resources', lambda: {'cpu_seconds': 2, 'rss': 1048576})
     kernel.start_sampling()

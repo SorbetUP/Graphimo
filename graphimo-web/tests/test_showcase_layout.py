@@ -1,6 +1,6 @@
 """The web showcase stays compact and excludes notebook-only examples."""
-from graphimo_web.showcase import create
-from graphimo_web.project import Project
+from graphimo_core.showcase import create
+from graphimo_core.project import Project
 
 
 def test_showcase_is_compact_python_ml_graph_without_notebook_only_nodes(tmp_path):

@@ -254,7 +254,7 @@ class ExtensionManager:
             if nested_key is not None:
                 indented='\n'.join('    '+line for line in code.splitlines())
                 code=(
-                    'from graphimo_web.kernel_support import nested_runtime_object as __g_nested_runtime_object\n'
+                    'from graphimo_core.kernel_support import nested_runtime_object as __g_nested_runtime_object\n'
                     'try:\n'
                     f'    __g_results[{variable!r}] = __g_nested_runtime_object({nested_key!r})\n'
                     f'{indented}\n'

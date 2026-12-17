@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
-from graphimo_web.project import Project
+from graphimo_core.project import Project
 
 ROOT = Path(__file__).parents[1]
-WEB = ROOT / 'graphimo_web' / 'web'
+WEB = ROOT / 'graphimo_core' / 'web'
 
 
 def test_visual_browser(tmp_path):

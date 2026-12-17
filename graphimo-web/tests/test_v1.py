@@ -2,14 +2,14 @@
 import json, shutil, sys, subprocess, time
 from pathlib import Path
 import pytest
-from graphimo_web.project import Project
-from graphimo_web.scopes import ScopeManager
-from graphimo_web.extensions import ExtensionManager
-from graphimo_web.outputs import OutputBuffer, Widgets
-from graphimo_web.source import ProjectSource, GraphError
-from graphimo_web.new import TEMPLATE
-from graphimo_web.presets import catalog as preset_catalog, install as install_preset
-from graphimo_web.server import create_app
+from graphimo_core.project import Project
+from graphimo_core.scopes import ScopeManager
+from graphimo_core.extensions import ExtensionManager
+from graphimo_core.outputs import OutputBuffer, Widgets
+from graphimo_core.source import ProjectSource, GraphError
+from graphimo_core.new import TEMPLATE
+from graphimo_core.presets import catalog as preset_catalog, install as install_preset
+from graphimo_core.server import create_app
 from fastapi.testclient import TestClient
 
 @pytest.fixture
@@ -183,7 +183,7 @@ def test_api_addons_and_auth(project):
 
 def test_missing_dialect_preserves_existing_sidecar(project):
     import json
-    from graphimo_web.extensions import ExtensionManager
+    from graphimo_core.extensions import ExtensionManager
 
     manager = ExtensionManager(project)
     record = {'id': '123456abcdef', 'dialect': 'missing.example', 'name': 'Saved',
@@ -288,7 +288,7 @@ def test_logit_lab_reruns_only_its_training_branch(project):
     import sysconfig
     script = """import sys, runpy, importlib.util
 sys.path.extend(sys.argv[1:])
-assert importlib.util.find_spec("graphimo_web") is None
+assert importlib.util.find_spec("graphimo_core") is None
 runpy.run_path("experiment.py", run_name="__main__")
 """
     standalone = subprocess.run([sys.executable, "-IS", "-c", script, str(project.root),

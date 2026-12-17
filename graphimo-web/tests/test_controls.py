@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
 
-from graphimo_web.project import Project
+from graphimo_core.project import Project
 
 ROOT = Path(__file__).parents[1]
 
@@ -25,7 +25,7 @@ NOTEBOOK = '''"""A tuned experiment."""
 
 # graphimo:node
 def tune():
-    from graphimo_web.controls import slider
+    from graphimo_core.controls import slider
     return slider('rate', 0.0, 1.0, 0.30, step=0.01)
 
 
@@ -81,7 +81,7 @@ def test_the_slider_is_part_of_the_output(project):
     assert bundle['step'] == 0.01
     outputs = node(project, 'tune')['runtime']['outputs']
     assert any(CONTROL in o for o in outputs)
-    from graphimo_web.controls import slider
+    from graphimo_core.controls import slider
     assert 'rate = 0.3' in slider('rate', 0.0, 1.0, 0.30, step=0.01)._repr_mimebundle_()['text/plain']
 
 
@@ -125,7 +125,7 @@ def test_a_value_outside_the_bounds_is_clamped_not_accepted(project):
 
 def test_an_unknown_control_or_node_is_refused(project):
     run(project)
-    from graphimo_web.source import GraphError
+    from graphimo_core.source import GraphError
     with pytest.raises(GraphError):
         project.set_control('1a2b3c4d', 'nope', 1)
     with pytest.raises(GraphError):
@@ -151,7 +151,7 @@ def test_browser_slider_control(tmp_path):
         s.bind(('127.0.0.1', 0))
         port = s.getsockname()[1]
     proc = subprocess.Popen(
-        [sys.executable, '-m', 'graphimo_web', str(path), '--port', str(port), '--no-browser'],
+        [sys.executable, '-m', 'graphimo_core', str(path), '--port', str(port), '--no-browser'],
         cwd=ROOT,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
@@ -260,7 +260,7 @@ def test_browser_slider_control(tmp_path):
 
 
 def test_branch_restores_slider_and_dependent_values(project):
-    from graphimo_web import experiments
+    from graphimo_core import experiments
     run(project)
     project.set_control('1a2b3c4d', 'rate', .72)
     project.worker.join(30)

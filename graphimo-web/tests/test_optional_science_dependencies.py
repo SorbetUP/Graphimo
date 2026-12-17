@@ -27,7 +27,7 @@ def test_scikit_learn_is_available_through_optional_science_extra():
 def test_scikit_learn_program_runs_in_graphimo_and_standalone(tmp_path, monkeypatch):
     pytest.importorskip("numpy")
     pytest.importorskip("sklearn")
-    from graphimo_web.project import Project
+    from graphimo_core.project import Project
 
     monkeypatch.setenv("GRAPHIMO_DISABLE_ADDONS", "1")
     source = '''# graphimo:node
@@ -75,7 +75,7 @@ if __name__ == "__main__":
 import importlib.abc, runpy, sys
 class NoGraphimo(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):
-        if fullname == "graphimo_web" or fullname.startswith("graphimo_web."):
+        if fullname == "graphimo_core" or fullname.startswith("graphimo_core."):
             raise RuntimeError("portable script imported Graphimo")
 sys.meta_path.insert(0, NoGraphimo())
 runpy.run_path(sys.argv[1], run_name="__main__")

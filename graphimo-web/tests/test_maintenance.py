@@ -4,10 +4,10 @@ import shutil
 
 import pytest
 
-from graphimo_web.kernel import Kernel, KernelError
-from graphimo_web.project import Project
-from graphimo_web.scopes import ScopeManager
-from graphimo_web.source import GraphError, ProjectSource
+from graphimo_core.kernel import Kernel, KernelError
+from graphimo_core.project import Project
+from graphimo_core.scopes import ScopeManager
+from graphimo_core.source import GraphError, ProjectSource
 
 DEMO = Path(__file__).parents[1] / 'examples' / 'demo.py'
 

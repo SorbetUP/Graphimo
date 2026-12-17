@@ -1,9 +1,9 @@
 import ast, subprocess, sys, shutil, time
 from pathlib import Path
 import pytest
-from graphimo_web.source import ProjectSource, GraphError
-from graphimo_web.project import Project
-from graphimo_web.kernel import Kernel
+from graphimo_core.source import ProjectSource, GraphError
+from graphimo_core.project import Project
+from graphimo_core.kernel import Kernel
 
 DEMO=Path(__file__).parents[1]/'examples'/'demo.py'
 
@@ -241,7 +241,7 @@ def test_node_layout_size_survives_project_reopen(tmp_path):
         reopened.close()
 def test_node_layout_rejects_nonfinite_or_out_of_range_size(project):
     import pytest
-    from graphimo_web.source import GraphError
+    from graphimo_core.source import GraphError
     for value in (float('nan'), float('inf'), 259, 1601):
         with pytest.raises(GraphError):
             project.set_layout('2a2b3c4d', 0, 0, width=value)
@@ -379,7 +379,7 @@ if __name__ == '__main__':
         p.close()
 
 def test_artifact_roles_recover_checkpoint_and_output_labels():
-    from graphimo_web.server import artifact_roles
+    from graphimo_core.server import artifact_roles
 
     roles = artifact_roles({
         'cell-a': [{'artifact': 'checkpoint-id', 'output_artifact': 'output-id'}],
@@ -390,7 +390,7 @@ def test_artifact_roles_recover_checkpoint_and_output_labels():
 
 def test_auth_and_api(tmp_path):
     from fastapi.testclient import TestClient
-    from graphimo_web.server import create_app
+    from graphimo_core.server import create_app
     p=tmp_path/'demo.py'
     shutil.copy(DEMO, p)
     with TestClient(create_app(Project(p), token='secret')) as client:
@@ -408,7 +408,7 @@ def test_auth_and_api(tmp_path):
         assert client.get('/api/bootstrap', headers={'Host': 'evil.test'}).status_code == 403
 
 def test_notebook_export():
-    from graphimo_web.export import export_notebook
+    from graphimo_core.export import export_notebook
     p=graph()
     p.instances['4a2b3c4d'].disabled=True
     nb=export_notebook(p)
@@ -430,7 +430,7 @@ def test_restore_after_reset_reuses_selected_snapshot(project):
 
 
 def test_checkpoint_artifact_kinds_are_semantic():
-    from graphimo_web.kernel_support import checkpoint_kind, describe
+    from graphimo_core.kernel_support import checkpoint_kind, describe
 
     assert checkpoint_kind({"answer": 42}) == "python-checkpoint"
     assert describe({"vision": 1, "mae": 2, "language": 3})["summary"] == (
@@ -443,7 +443,7 @@ def test_checkpoint_artifact_kinds_are_semantic():
 
 def test_canvas_assets_match_running_server(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
-    from graphimo_web import server
+    from graphimo_core import server
     path = tmp_path / 'demo.py'
     shutil.copy(DEMO, path)
     web = tmp_path / 'web'

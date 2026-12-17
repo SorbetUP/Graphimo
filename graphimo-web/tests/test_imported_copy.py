@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright
-from graphimo_web.project import Project
-from graphimo_web.scopes import ScopeManager
+from graphimo_core.project import Project
+from graphimo_core.scopes import ScopeManager
 
 ROOT = Path(__file__).parents[1]
 
@@ -259,7 +259,7 @@ def test_imported_copy_edit_and_run_in_real_browser(tmp_path, monkeypatch):
         [
             sys.executable,
             "-m",
-            "graphimo_web",
+            "graphimo_core",
             str(project_file),
             "--port",
             str(port),
@@ -345,7 +345,7 @@ def test_group_scope_default_layout_keeps_inner_block_visible(tmp_path):
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     process = subprocess.Popen(
-        [sys.executable, "-m", "graphimo_web", str(project_file), "--port", str(port), "--no-browser"],
+        [sys.executable, "-m", "graphimo_core", str(project_file), "--port", str(port), "--no-browser"],
         cwd=ROOT,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

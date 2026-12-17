@@ -3,8 +3,8 @@ import time
 
 import pytest
 
-from graphimo_web.experiments import read
-from graphimo_web.project import Project
+from graphimo_core.experiments import read
+from graphimo_core.project import Project
 
 NODE = '11111111'
 SOURCE = '''# graphimo:node
@@ -95,7 +95,7 @@ def test_resume_and_reuse_in_another_canvas(tmp_path):
 
 def test_layer_diagnostics(tmp_path, monkeypatch):
     torch = pytest.importorskip('torch')
-    from graphimo_web.addons.pytorch.diagnostics import observe
+    from graphimo_core.addons.pytorch.diagnostics import observe
     model = torch.nn.Sequential(torch.nn.Linear(1,4), torch.nn.ReLU(), torch.nn.Linear(4,1))
     optimizer = torch.optim.SGD(model.parameters(), lr=.1)
     records = []
@@ -127,7 +127,7 @@ def test_record_layer_steps(tmp_path):
     if os.getenv('GRAPHIMO_DISABLE_ADDONS') == '1':
         pytest.skip('diagnostics addon disabled')
     path = tmp_path/'probe.py'
-    path.write_text(SOURCE[:SOURCE.index('    for epoch')] + """    from graphimo_web.addons.pytorch.diagnostics import observe
+    path.write_text(SOURCE[:SOURCE.index('    for epoch')] + """    from graphimo_core.addons.pytorch.diagnostics import observe
     with observe(model, opt, every=1):
         for epoch in range(3):
             opt.zero_grad()
@@ -184,7 +184,7 @@ if __name__ == "__main__":
 """)
     subprocess.run([sys.executable,'-IS','-c',"""import sys,runpy,importlib.util
 sys.path.append(sys.argv[1])
-assert importlib.util.find_spec("graphimo_web") is None
+assert importlib.util.find_spec("graphimo_core") is None
 assert runpy.run_path("fit.py",run_name="__main__")["g_train_22222222"] == 3""",
                     sysconfig.get_path('purelib')],cwd=tmp_path,check=True)
     for disabled in ('0','1'):
@@ -207,8 +207,8 @@ assert runpy.run_path("fit.py",run_name="__main__")["g_train_22222222"] == 3""",
 
 
 def test_observer_failure_cannot_mask_user_error(monkeypatch):
-    from graphimo_web import addons
-    from graphimo_web.kernel_support import observe_call
+    from graphimo_core import addons
+    from graphimo_core.kernel_support import observe_call
     from contextlib import contextmanager
     class Broken:
         @staticmethod
@@ -228,7 +228,7 @@ def test_native_training_attachment_after_interruption(tmp_path, monkeypatch):
     import io
     torch = pytest.importorskip('torch')
     from fastapi.testclient import TestClient
-    from graphimo_web.server import create_app
+    from graphimo_core.server import create_app
     monkeypatch.delenv('GRAPHIMO_DISABLE_ADDONS', raising=False)
     path = tmp_path/'resume.py'
     path.write_text("""# graphimo:node
@@ -303,8 +303,8 @@ if __name__ == "__main__":
 
 def test_explicit_deep_layers_and_checkpoint_state(monkeypatch):
     torch = pytest.importorskip('torch')
-    from graphimo_web.addons.pytorch import diagnostics
-    from graphimo_web import kernel_support
+    from graphimo_core.addons.pytorch import diagnostics
+    from graphimo_core import kernel_support
     import io
     monkeypatch.delenv('GRAPHIMO_DISABLE_ADDONS', raising=False)
     model = torch.nn.Sequential(*(torch.nn.Linear(2, 2) for _ in range(20)))

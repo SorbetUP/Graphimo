@@ -296,7 +296,7 @@ class Project(EditHistory):
             return
         payload=json.dumps(self.controls)
         code=(
-            'import graphimo_web.controls as __gc\n'
+            'import graphimo_core.controls as __gc\n'
             f'__gc._VALUES.clear(); __gc._VALUES.update({payload})\n'
         )
         try:

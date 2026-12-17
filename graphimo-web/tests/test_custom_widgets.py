@@ -3,11 +3,11 @@ import base64, json, time
 from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
-from graphimo_web.project import Project
-from graphimo_web.server import create_app
-from graphimo_web.outputs import Widgets
-from graphimo_web.source import GraphError
-from graphimo_web.new import TEMPLATE
+from graphimo_core.project import Project
+from graphimo_core.server import create_app
+from graphimo_core.outputs import Widgets
+from graphimo_core.source import GraphError
+from graphimo_core.new import TEMPLATE
 
 MODULE = """export default {render({model,el}) {const b=document.createElement('button'); const update=()=>b.textContent='Count '+model.get('count'); update(); model.on('change:count',update); b.onclick=()=>{model.set('count',model.get('count')+1);model.save_changes();};el.append(b);}};"""
 SOURCE = '''# graphimo:node
@@ -134,7 +134,7 @@ def test_custom_browser(tmp_path):
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port=sock.getsockname()[1]
-    proc=subprocess.Popen([sys.executable, '-m', 'graphimo_web', str(path), '--port', str(port), '--no-browser'], cwd=Path(__file__).parents[1], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    proc=subprocess.Popen([sys.executable, '-m', 'graphimo_core', str(path), '--port', str(port), '--no-browser'], cwd=Path(__file__).parents[1], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     url=f'http://127.0.0.1:{port}'
     try:
         for _ in range(100):
