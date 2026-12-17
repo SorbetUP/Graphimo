@@ -339,7 +339,7 @@ from contextvars import ContextVar
 _attachment_dir = ContextVar('graphimo_attachment_dir', default=None)
 
 
-def publish_file(step, name, write):
+def publish_file(step, name, write, *, data=None):
     """Hand a closed file to the server through the current job's temporary directory."""
     import uuid
     directory = _attachment_dir.get()
@@ -348,7 +348,7 @@ def publish_file(step, name, write):
     key = uuid.uuid4().hex
     with (directory/key).open('xb') as stream:
         write(stream)
-    display({'application/json':{'attachment':name}}, raw=True,
+    display({'application/json':{**(data or {}), 'attachment':name}}, raw=True,
             metadata={'graphimo':{'step':step, 'file':key}})
 
 
