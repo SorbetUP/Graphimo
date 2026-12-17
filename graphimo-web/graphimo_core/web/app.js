@@ -1831,7 +1831,24 @@ function renderInspector(force = false) {
             editor.value = draft.text;
             $('code-status').textContent = 'Recovered draft';
         } else if (draft && draft.text !== source) {
-            toast('Source changed. Previous draft retained locally.', true);
+            localStorage.setItem(draftKey + ':conflict:' + crypto.randomUUID(), draft.text);
+            localStorage.removeItem(draftKey);
+        }
+        for (const key of Object.keys(localStorage)) {
+            if (!key.startsWith(draftKey + ':conflict:')) continue;
+            const recovery = el('details', 'draft-recovery');
+            const previous = el('textarea');
+            previous.readOnly = true;
+            previous.setAttribute('aria-label', 'Previous local draft');
+            previous.value = localStorage.getItem(key);
+            recovery.append(el('summary', '', 'Source changed · Review local draft'), previous,
+                button('Select text', () => previous.select()),
+                button('Discard draft', async () => {
+                    if (!await ask({title:'Discard this local draft?', confirmLabel:'Discard'})) return;
+                    localStorage.removeItem(key);
+                    recovery.remove();
+                }));
+            c.append(recovery);
         }
     } catch { /* storage unavailable */ }
     $('code-run').disabled = state.busy || ['blocked', 'disabled'].includes(n.runtime.status);
