@@ -1377,6 +1377,19 @@ async function toggleComparison(n) {
     renderNodes();
 }
 
+function cardWidgets(outputs) {
+    const models = {};
+    function visit(id) {
+        const model = state.widgets?.[id];
+        if (!model || model._esm || Object.hasOwn(models, id)) return;
+        models[id] = model;
+        for (const child of model.children || [])
+            if (typeof child === 'string' && child.startsWith('IPY_MODEL_')) visit(child.slice(10));
+    }
+    for (const output of outputs || []) visit(output['application/vnd.jupyter.widget-view+json']?.model_id);
+    return models;
+}
+
 function renderNodes() {
     if (!state || dragging)
         return;
@@ -1398,7 +1411,7 @@ function renderNodes() {
         previousCards.delete('node-' + n.id);
         const incoming = inputs.get(n.id) || [];
         const inputPreviews = incoming.map(e => upstreamPreview(instances, e));
-        const cardKey = JSON.stringify([inputPreviews, currentScope()?.owner, n.position, n.definition, n.bindings, n.runtime, n.history.at(-1)?.id, comparing.has(n.id), previousRuns.size, incoming, pending, standardWidgets(state.widgets), !n.runtime.outputs?.some(o => o['application/vnd.jupyter.widget-view+json'] && state.widgets?.[o['application/vnd.jupyter.widget-view+json'].model_id]?._esm) && state.busy]);
+        const cardKey = JSON.stringify([inputPreviews, currentScope()?.owner, n.position, n.definition, n.bindings, n.runtime, n.history.at(-1)?.id, comparing.has(n.id), previousRuns.size, incoming, pending, cardWidgets(r.outputs), !n.runtime.outputs?.some(o => o['application/vnd.jupyter.widget-view+json'] && state.widgets?.[o['application/vnd.jupyter.widget-view+json'].model_id]?._esm) && state.busy]);
         if (existing?.dataset.renderKey === cardKey) {
             existing.classList.toggle('selected', selectedIds.has(n.id));
             existing.style.left = p.x + 'px';
@@ -2046,6 +2059,7 @@ async function placeControl(label, expression) {
         await action('edit/source', { source: source.slice(0, marker) + block + source.slice(marker) });
         const result = await action('edit/add', { function: name, x: point.x, y: point.y });
         select(result.id);
+        if (!currentScope()) await action('run', {id:result.id, cascade:false});
     }
     catch {
         // action() already reports the service error to the user.

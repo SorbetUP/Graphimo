@@ -290,10 +290,12 @@ class Project(EditHistory):
                     self.save_edits()
                 else:
                     self.record_edit(before)
-            self.invalidate(self.model.descendants({node_id}) - {node_id})
+            downstream = self.model.descendants({node_id}) - {node_id}
+            self.invalidate(downstream)
         self.push_controls()
         self.log(node_id, f"Control {name} = {number}", kind='control')
-        self.run(node_id, control_changed=True)
+        if downstream:
+            self.run(node_id, control_changed=True)
         return {'name': str(name), 'value': number}
     def push_controls(self):
         """Give the kernel the values saved beside the notebook."""
