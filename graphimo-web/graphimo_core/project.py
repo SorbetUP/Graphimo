@@ -549,14 +549,22 @@ class Project(EditHistory):
         with self.writer:
             self.steps = self.read_json('steps.json', {})
             self.run_steps = {}
+            self.step_tail = {}
             for ident, rows in self.steps.items():
-                for record in rows:
-                    self.run_steps.setdefault(record['run_id'], []).append((ident, record))
+                for index, record in enumerate(rows):
+                    self.index_step(ident, rows, index)
             self.step_offset = 0
             journal = self.meta / 'steps.jsonl'
             if journal.exists():
                 with journal.open('rb') as stream:
                     self.read_steps(stream)
+
+    def index_step(self, ident, rows, index):
+        record = rows[index]
+        run_id = record['run_id']
+        if not index or rows[index - 1]['run_id'] != run_id:
+            self.step_tail[ident] = index
+        self.run_steps.setdefault(run_id, []).append((ident, record))
 
     def read_steps(self, stream):
         stream.seek(self.step_offset)
@@ -564,8 +572,9 @@ class Project(EditHistory):
             if not line.endswith(b'\n'):
                 break  # interrupted write, replace only this tail on the next append
             ident, record = json.loads(line)
-            self.steps.setdefault(ident, []).append(record)
-            self.run_steps.setdefault(record['run_id'], []).append((ident, record))
+            rows = self.steps.setdefault(ident, [])
+            rows.append(record)
+            self.index_step(ident, rows, len(rows) - 1)
             self.step_offset += len(line)
 
     def record_step(self, ident, run_id, ctx, content):
@@ -612,8 +621,9 @@ class Project(EditHistory):
             stream.flush()
             os.fsync(stream.fileno())
             self.step_offset += len(line)
-            self.steps.setdefault(ident, []).append(record)
-            self.run_steps.setdefault(record['run_id'], []).append((ident, record))
+            rows = self.steps.setdefault(ident, [])
+            rows.append(record)
+            self.index_step(ident, rows, len(rows) - 1)
 
     def progress(self, ident, run_id, offset=None):
         """Tail the existing append-only step list without sorting or copying its past."""
@@ -621,8 +631,8 @@ class Project(EditHistory):
             rows = self.steps.get(ident, [])
             if offset is None:
                 offset = len(rows)
-                while offset and rows[offset-1]['run_id'] == run_id:
-                    offset -= 1
+                if rows and rows[-1]['run_id'] == run_id:
+                    offset = self.step_tail[ident]
                 if offset == len(rows) and run_id != self.active_run:
                     offset = next((i for i, r in enumerate(rows) if r['run_id'] == run_id), offset)
             if type(offset) is not int or not 0 <= offset <= len(rows):
