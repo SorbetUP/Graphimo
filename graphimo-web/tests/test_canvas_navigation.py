@@ -76,6 +76,14 @@ def test_navigate_and_present(tmp_path):
             expect(page.locator('#result-body .selected-output').first).to_have_css('transform','matrix(1, 0, 0, 1, 8, 0)')
             page.get_by_text('Preview Markdown').click()
             expect(page.locator('#result-body .notebook-html')).to_contain_text('Automation')
+            page.get_by_text('Full screen', exact=True).click()
+            expect(page.locator('html:fullscreen')).to_have_count(1)
+            expect(page.locator('#result-body .notebook-html')).to_contain_text('Automation')
+            page.get_by_label('Next view').click()
+            expect(page.locator('#result-title')).to_contain_text('Second')
+            page.get_by_text('Exit full screen', exact=True).click()
+            expect(page.locator('html:fullscreen')).to_have_count(0)
+            page.get_by_label('Previous view').click()
             with page.expect_response('**/api/addon-action/presentation') as saved:
                 page.get_by_role('button', name='Save to project').click()
             assert saved.value.ok

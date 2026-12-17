@@ -30,7 +30,30 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
         } catch (error) { toast(error.message, true); }
         finally { save.disabled = false; }
     });
-    toolbar.append(previous, next, save);
+    // Modal dialogs cannot themselves be fullscreen targets.
+    let presenting = false;
+    const fullscreen = button('Full screen', async () => {
+        if (presenting) return exit();
+        try {
+            await document.documentElement.requestFullscreen();
+            presenting = true;
+            dialog.style.cssText = 'width:100vw;height:100dvh;max-width:none;max-height:none;border-radius:0';
+            fullscreen.textContent = 'Exit full screen';
+            show(index);
+        } catch (error) { toast(error.message, true); }
+    });
+    const originalStyle = dialog.style.cssText;
+    function exit() {
+        if (!presenting) return;
+        presenting = false;
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        dialog.style.cssText = originalStyle;
+        fullscreen.textContent = 'Full screen';
+        if (dialog.open) show(index);
+    }
+    function changed() { if (!document.fullscreenElement) exit(); }
+    document.addEventListener('fullscreenchange', changed);
+    toolbar.append(previous, next, save, fullscreen);
     title.after(toolbar);
     function show(i) {
         if (!pages[i]) return;
@@ -160,6 +183,11 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
                 }).catch(error => { result.textContent = error.message; });
             }
         }
+        if (presenting) {
+            tools.style.display = 'none';
+            toggle.click();
+            caption.hidden = true;
+        }
         body.scrollTop = 0;
     }
     function navigate(event) {
@@ -169,6 +197,8 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
     }
     dialog.addEventListener('keydown', navigate);
     dialog.addEventListener('close', () => {
+        document.removeEventListener('fullscreenchange', changed);
+        exit();
         toolbar.remove();
         dialog.removeEventListener('keydown', navigate);
     }, {once:true});
