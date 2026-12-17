@@ -2750,9 +2750,15 @@ async function runCases(node) {
     const {id} = node;
     const revision = state.revision;
     const port = node.definition.inputs[0].name;
+    const fresh = el('input');
+    fresh.type = 'checkbox';
+    const option = el('label');
+    option.append(fresh, ' Fresh Python kernel per case (files remain shared)');
+    $('ask-input').after(option);
     const raw = await ask({title:'Run variants · '+node.function, confirmLabel:'Run',
         message:'JSON array of input overrides. Each run starts from the original bindings. Use "$previous.loss" for the previous final loss. The last case stays on the canvas.',
         value:JSON.stringify([{[port]:1},{[port]:2}])});
+    option.remove();
     if (!raw || runningCases) return;
     runningCases = true;
     try {
@@ -2761,7 +2767,7 @@ async function runCases(node) {
             Array.isArray(c) || Object.keys(c).some(k => !node.definition.inputs.some(p => p.name === k))))
             throw Error('Expected a list of objects with input names.');
         const group = 'Variants '+crypto.randomUUID();
-        await request('experiments/variant',{id,cases,revision,group});
+        await request('experiments/variant',{id,cases,revision,group,fresh:fresh.checked});
         toast('Variants started · You can close this tab');
     } catch (error) { toast(error.message,true); }
     finally { runningCases = false; await refresh(true); }

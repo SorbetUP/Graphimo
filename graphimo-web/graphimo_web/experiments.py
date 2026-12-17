@@ -53,6 +53,9 @@ def begin(project, run_id, target, force, parallel, cascade, files, *, group=Non
         data['observers'] = project.observers
     if group:
         data['group'] = group
+        if project.variants and project.variants['batch']:
+            data['variant'] = dict(index=project.variants['index'], total=len(project.variants['cases']),
+                                   fresh=project.variants['fresh'])
     project.persist(f'runs/{run_id}.json', data)
     project.persist('run-head.json', run_id)
     return data

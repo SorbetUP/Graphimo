@@ -816,7 +816,7 @@ class Project(EditHistory):
             json.dumps(cases, allow_nan=False)
             bindings = node.bindings if batch else data['bindings']
             self.variants = dict(id=ident, group=group, bindings=bindings.copy(), cases=cases,
-                                 revision=data['revision'], index=0, batch=batch)
+                                 revision=data['revision'], index=0, batch=batch, fresh=data.get('fresh') is True)
             try:
                 return self._next_variant(None)
             except Exception:
@@ -847,6 +847,8 @@ class Project(EditHistory):
             before = self.graph_snapshot()
             self.commit(model)
             self.record_edit(before)
+            if seq['fresh']:
+                self.reset()
             seq['index'] += 1
             seq['revision'] = self.revision
             return dict(run_id=self.run(ident, group=seq['group']), revision=self.revision)

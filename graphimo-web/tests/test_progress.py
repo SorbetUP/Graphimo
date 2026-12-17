@@ -222,6 +222,7 @@ assert 'graphimo_web' not in sys.modules
                 page.locator('.node-header').first.click(button='right')
             page.locator('#context-variants').click()
             page.locator('#ask-input').fill('[{"start":3},{"start":"$previous.epoch"}]')
+            expect(page.get_by_label('Fresh Python kernel', exact=False)).not_to_be_checked()
             (tmp_path/'hold').touch()
             with page.expect_response('**/api/experiments/variant') as submitted:
                 page.locator('#ask-confirm').click()
@@ -594,3 +595,41 @@ def test_monitor_without_process_metrics(tmp_path, monkeypatch):
     kernel.sample()
     assert kernel.live_resources() is None
     assert kernel.finish_sampling() == []
+
+
+def test_clean_variant_kernel_and_standalone_workflow(tmp_path):
+    import subprocess, sys
+    from graphimo_web import experiments
+    path = tmp_path / 'count.py'
+    path.write_text("""# graphimo:node
+def count(case=0):
+    import builtins
+    from pathlib import Path
+    builtins.calls = getattr(builtins, 'calls', 0) + 1
+    with Path('calls.txt').open('a') as log:
+        print(case, builtins.calls, file=log)
+    return builtins.calls
+
+if __name__ == "__main__":
+    # graphimo:run
+    # graphimo:instance 11111111
+    g_count_11111111 = count()
+    pass
+    # graphimo:end
+""")
+    p = Project(path)
+    try:
+        p.run_variants(dict(id=NODE, group='fresh', revision=p.revision,
+                            cases=[{'case':1}, {'case':2}], fresh=True))
+        deadline = time.monotonic() + 30
+        while p.view()['busy'] and time.monotonic() < deadline:
+            time.sleep(.05)
+        assert not p.busy and not p.notice
+        later, earlier = experiments.recent(p)
+        run = experiments.read(p, later['id'])
+        assert run['parent'] == earlier['id']
+        assert run['variant'] == dict(index=2, total=2, fresh=True)
+        subprocess.run([sys.executable,'-IS',path.name], cwd=tmp_path,check=True)
+        assert (tmp_path/'calls.txt').read_text().splitlines() == ['1 1','2 1','2 1']
+    finally:
+        p.close()
