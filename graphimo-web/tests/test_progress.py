@@ -693,3 +693,27 @@ def test_deep_metric_names_survive_reopen(tmp_path):
         assert reopened.steps[NODE][-1]['metrics']['149'] == 149
     finally:
         reopened.close()
+
+
+def test_progress_cursor_across_legacy_steps_journal_and_interruption(tmp_path):
+    import json
+    from io import BytesIO
+    path = tmp_path / 'main.py'
+    path.write_text(SOURCE)
+    meta = tmp_path / '.graphimo/main'
+    meta.mkdir(parents=True)
+    old = dict(id='old', run_id='past', step=0)
+    (meta / 'steps.json').write_text(json.dumps({NODE: [old]}))
+    lines = [json.dumps([NODE, dict(id=str(i), run_id='current', step=i)]) + '\n' for i in range(70)]
+    (meta / 'steps.jsonl').write_text(''.join(lines)[:-1])
+    project = Project(path)
+    try:
+        assert project.progress(NODE, 'past')['items'][0]['id'] == 'old'
+        first = project.progress(NODE, 'current')
+        assert first['offset'] == 65 and first['more']
+        assert len(project.progress(NODE, 'current', 65)['items']) == 5
+        project.read_steps(BytesIO(''.join(lines).encode()))
+        assert project.progress(NODE, 'current', 65)['items'][-1]['step'] == 69
+        assert project.progress(NODE, 'current')['items'][0]['step'] == 0
+    finally:
+        project.close()
