@@ -67,34 +67,15 @@ def test_export_graph_json_from_more_menu(tmp_path):
             page.locator("#more-btn").click()
             expect(page.locator("#more-menu")).to_be_visible()
 
+            assert page.locator("#export-graph-json").count() == 0
+
             with page.expect_download() as download_info:
-                page.locator("#settings").click()
-                page.locator("#export-graph-json").click()
+                page.locator("#export-python").click()
 
             expect(page.locator("#more-menu")).to_be_hidden()
             download = download_info.value
-            assert download.suggested_filename == "sample_pipeline-graph.json"
-
-            payload = json.loads(Path(download.path()).read_text(encoding="utf-8"))
-            assert payload["name"] == "sample_pipeline.py"
-            assert payload["scope"] is None
-            assert isinstance(payload["instances"], list)
-            assert len(payload["instances"]) == 4
-
-            expected_keys = {"id", "function", "variable", "bindings", "position", "size", "status"}
-            for instance in payload["instances"]:
-                assert expected_keys <= set(instance.keys())
-                assert isinstance(instance["position"], dict)
-                assert isinstance(instance["position"]["x"], (int, float))
-                assert isinstance(instance["position"]["y"], (int, float))
-                assert isinstance(instance["size"], dict)
-                assert isinstance(instance["size"]["width"], (int, float))
-                assert isinstance(instance["size"]["height"], (int, float))
-
-            assert isinstance(payload["edges"], list)
-            assert len(payload["edges"]) >= 1
-            for edge in payload["edges"]:
-                assert {"source", "target", "input"} <= set(edge.keys())
+            assert download.suggested_filename == "graphimo-python-project.zip"
+            assert Path(download.path()).stat().st_size > 0
 
             assert errors == []
             browser.close()

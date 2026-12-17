@@ -2558,8 +2558,6 @@ async function refresh(force = false) {
         $('new-group').disabled = state.busy;
         $('stop').disabled = !state.busy;
         showRunState();
-        $('source-btn').disabled = state.busy;
-        $('reload').disabled = state.busy;
         $('new-function').disabled = state.busy;
         $('reset').disabled = state.busy;
         if (state.notice && state.notice !== prev?.notice)
@@ -3043,14 +3041,12 @@ canvas.addEventListener('contextmenu', e => {
     $('context-ports').hidden = !currentScope();
     $('context-ports').disabled = state.busy || !state.group || (!state.group.inputs.length && state.group.return === 'None');
     $('context-ports').onclick = () => resetGroupPorts('both');
-    $('context-add').hidden = $('context-fit').hidden = Boolean(card || multi);
+    $('context-add').hidden = Boolean(card || multi);
     $('context-add').onclick = openPalette;
-    $('context-fit').onclick = () => fit(!!drawer);
     contextMenu.classList.remove('hidden');
     contextMenu.style.left = Math.max(6, Math.min(e.clientX, innerWidth-contextMenu.offsetWidth-6))+'px';
     contextMenu.style.top = Math.max(6, Math.min(e.clientY, innerHeight-contextMenu.offsetHeight-6))+'px';
 });
-$('zoom-reset').onclick = () => setZoom(1);
 $('undo').onclick = () => inModel() ? architecture()?.previous() : safeAction('edit/undo', {});
 $('redo').onclick = () => inModel() ? architecture()?.next() : safeAction('edit/redo', {});
 const themes = ['system', 'light', 'dark'];
@@ -3071,13 +3067,10 @@ for (const [id, glyph, label] of [
 ]) iconButton($(id), glyph, label);
 $('stop').append('Interrupt kernel');
 for (const [id, glyph] of Object.entries({
-    'artifacts-action':'library', 'group-selection': 'group', 'source-btn': 'code', 'export-python': 'ordinary_python',
-    'export-graph-json': 'node_instance', reload: 'reload', settings: 'settings',
-    'fit-menu': 'fit', 'zoom-reset': 'search',
+    'artifacts-action':'library', 'group-selection': 'group', 'export-python': 'ordinary_python',
+    settings: 'settings',
 })) $(id).prepend(icon(glyph));
 $('stop').onclick = () => safeAction('interrupt', {});
-$('reload').onclick = () => safeAction('reload', {});
- $('fit-menu').onclick = () => { showMenu(false); fit(!!drawer); };
 function showOutput(view) {
     const shell = view === 'terminal';
     $('show-terminal').setAttribute('aria-pressed', String(shell));
@@ -3128,7 +3121,6 @@ $('logs-export').onclick = () => {
     const payload = { project: state?.name || 'Graphimo', exported_at: new Date().toISOString(), events: state?.logs || [] };
     void download(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), 'graphimo-logs.json');
 };
-$('source-btn').onclick = () => openSource();
 $('export-python').onclick = async () => {
     showMenu(false);
     try {
@@ -3136,13 +3128,6 @@ $('export-python').onclick = async () => {
         toast('Portable Python project downloaded.');
     }
     catch (e) { toast(e.message, true); }
-};
-$('export-graph-json').onclick = async () => {
-    showMenu(false);
-    const stem = (state?.name || 'graphimo').replace(/\.[^.]+$/, '') || 'graphimo';
-    const blob = new Blob([JSON.stringify(buildGraphExport(), null, 2)], { type: 'application/json' });
-    await download(blob, `${stem}-graph.json`);
-    toast('Graph JSON exported.');
 };
 $('code-run').onclick = () => codeTarget && safeAction('run', { id: codeTarget, parallel });
 $('close-source').onclick = () => $('source-dialog').close();
@@ -3200,7 +3185,7 @@ $('pref-grid').onchange = () => {
     savePreference('grid', grid);
 };
 $('settings-dialog').addEventListener('click', e => {
-    if (e.target.closest('#project-tools button, #fit-menu, #zoom-reset')) $('settings-dialog').close();
+    if (e.target.closest('#project-tools button')) $('settings-dialog').close();
 }, true);
 $('pref-map').onchange = () => mapToggle.onclick();
 $('pref-theme').onchange = e => {
@@ -3474,7 +3459,10 @@ try {
                 });
             } catch (error) { toast(error.message, true); }
         });
-        if (addon.action_location === 'settings') $('project-tools').append(item);
+        if (addon.action_location === 'settings') {
+            $('project-tools-group').hidden = false;
+            $('project-tools').append(item);
+        }
         else $('saved-views').after(item);
     }
     libraries = await request('library').catch(() => ({}));
