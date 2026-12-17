@@ -147,7 +147,7 @@ def create_app(project: Project, token=None, *, collection=None):
 
     @app.get("/api/bootstrap")
     def bootstrap():
-        return {"token": token, "collection": collection is not None}
+        return {"token": token, "collection": collection is not None, "canvas": project.viewport_id}
 
     if collection is not None:
         @app.get("/api/canvases")
@@ -161,9 +161,16 @@ def create_app(project: Project, token=None, *, collection=None):
                 with project.lock:
                     project.check_idle()
                     project.check_disk()
+                    if data["op"] == "open" and "canvas" in data:
+                        matches = [name for name in collection.names()
+                                   if (collection.path(name) / ".canvas-id").read_text().strip() == data["canvas"]]
+                        if len(matches) != 1:
+                            raise GraphError("Canvas missing or identifier duplicated")
+                        data["name"] = matches[0]
                     folder = collection.change(data["op"], data["name"], data.get("target"), source=data.get("source"))
                     if data["op"] in ("create", "open"):
                         collection.activate(folder)
+                        return dict(ok=True, canvas=collection.active.viewport_id)
                 return dict(ok=True)
             except OSError as exc:
                 raise GraphError(str(exc)) from exc
