@@ -765,3 +765,25 @@ html, body, #canvas, .canvas { overscroll-behavior-x: none; }
 
 #project-tools { flex-wrap: wrap; }
 #project-tools button { font-size: 12px; }
+
+.result-dialog:has(.addon-manager) { width:min(520px,96vw); }
+.addon-manager { display:grid; gap:14px; grid-template-columns:minmax(0,1fr); }
+.addon-list { border:1px solid var(--line); border-radius:12px; overflow:auto; max-height:44vh; }
+.addon-list:empty { display:none; }
+.addon-row { padding:12px 14px; overflow-wrap:anywhere; }
+.addon-row + .addon-row { border-top:1px solid var(--line); }
+.addon-row label { display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; }
+.addon-row input { appearance:none; padding:2px; margin:0; width:34px; min-width:34px; height:20px; border:0; border-radius:12px; background:var(--muted); cursor:pointer; }
+.addon-row input:checked { background:var(--primary); }
+.addon-row input::after { content:''; display:block; width:16px; height:16px; background:white; border-radius:50%; }
+.addon-row input:checked::after { transform:translateX(14px); }
+.addon-manager small { display:block; color:var(--muted); line-height:1.55; }
+.addon-sources { display:flex; flex-wrap:wrap; gap:6px; }
+.addon-sources button { border-color:var(--line); font-size:12px; }
+.addon-folders { width:100%; overflow-wrap:anywhere; }
+.addon-folders:empty { display:none; }
+.addon-manager > button { background:var(--primary); color:white; }
+.artifact-record { grid-template-columns:minmax(0,1fr) auto; align-items:center; padding:10px 12px; border:1px solid var(--line); border-radius:10px; }
+.artifact-record small:first-child { font-size:12px; font-weight:600; color:var(--ink); }
+.artifact-record button { font-size:11px; min-height:24px; color:var(--primary); }
+.artifact-record .artifact-id, .artifact-record small:last-child { grid-column:1/-1; }

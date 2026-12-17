@@ -2108,7 +2108,11 @@ function renderLibrary() {
             const pins = Array.isArray(artifact.pins) && artifact.pins.length ? ' · pinned' : '';
             const detail = el('small', '', `${artifact.kind || 'artifact'} · ${formatBytes(artifact.size_bytes)}${pins}`);
             const created = artifact.created_unix ? new Date(artifact.created_unix * 1000).toLocaleString() : 'Date unavailable';
-            card.append(id, detail, el('small', '', created));
+            const copy = button('Copy ID', async () => {
+                try { await navigator.clipboard.writeText(fullId); toast('Artifact ID copied'); }
+                catch { window.getSelection().selectAllChildren(id); toast('ID selected · use Copy'); }
+            });
+            card.append(detail, copy, id, el('small', '', created));
             list.append(card);
         }
         if (artifactLoading && !artifactItems.length) list.append(el('p', 'hint', 'Loading artifacts…'));
@@ -3363,7 +3367,23 @@ try {
     $('project-menu-label').after(button('Addons', async () => {
         try {
             const settings = await request('addon-settings');
-            const form = el('div', 'settings-body');
+            const form = el('div', 'addon-manager');
+            const sources = el('div', 'addon-sources');
+            const search = el('input');
+            search.type = 'search';
+            search.placeholder = 'Search installed addons';
+            search.setAttribute('aria-label', search.placeholder);
+            const list = el('div', 'addon-list');
+            const empty = el('p', 'hint', 'No matching addons');
+            form.append(search, list, empty, sources);
+            search.oninput = () => {
+                let matches = 0;
+                for (const row of list.children) {
+                    row.hidden = !row.textContent.toLowerCase().includes(search.value.trim().toLowerCase());
+                    if (!row.hidden) matches++;
+                }
+                empty.hidden = !!matches;
+            };
             const disabled = new Set(settings.disabled);
             async function changePackage(data) {
                 try {
@@ -3377,11 +3397,11 @@ try {
                     toast('Package changed. Restart Graphimo to reload addons.');
                 } catch (error) { toast(error.message, true); }
             }
-            form.append(button('Install or update from wheel', async () => {
+            sources.append(button('Install or update from wheel', async () => {
                 const wheel = await ask({title:'Trusted local addon', message:'Absolute .whl path. Dependencies must already be installed.', value:''});
                 if (wheel) await changePackage({operation:'install', wheel});
             }));
-            const local = el('div', 'settings-body');
+            const local = el('div', 'addon-folders');
             const renderFolders = folders => {
                 local.replaceChildren();
                 for (const folder of folders) {
@@ -3401,11 +3421,11 @@ try {
                 } catch (error) { toast(error.message, true); }
             }
             renderFolders(settings.folders);
-            form.append(button('Add local folder', async () => {
+            sources.append(button('Add local folder', async () => {
                 const folder = await ask({title:'Local addon folder', message:'Absolute path containing manifest.json', value:''});
                 if (folder) await changeFolder('add', folder);
             }), local);
-            if (settings.dev) form.append(button('Reload interface', () => location.reload()));
+            if (settings.dev) sources.append(button('Reload interface', () => location.reload()));
             for (const item of settings.items) {
                 const label = el('label');
                 const input = el('input');
@@ -3413,13 +3433,19 @@ try {
                 input.disabled = item.locked;
                 input.checked = !item.locked && !disabled.has(item.id);
                 input.onchange = () => input.checked ? disabled.delete(item.id) : disabled.add(item.id);
-                label.append(input, ' ' + item.id);
-                form.append(label);
-                if (item.requires?.length) form.append(el('small', '', 'Requires ' + item.requires.join(', ')));
-                if (item.package) form.append(button('Uninstall ' + item.package.name + ' ' + item.package.version,
+                const row = el('div', 'addon-row');
+                const title = addons.find(a => a.id === item.id)?.title;
+                input.setAttribute('aria-label', item.id);
+                label.append(el('strong', '', title || item.id), input);
+                row.append(label);
+                if (title && title !== item.id) row.append(el('small', '', item.id));
+                list.append(row);
+                if (item.requires?.length) row.append(el('small', '', 'Requires ' + item.requires.join(', ')));
+                if (item.package) row.append(button('Uninstall ' + item.package.name + ' ' + item.package.version,
                     () => changePackage({operation:'uninstall', name:item.package.name})));
-                if (item.error || item.locked) form.append(el('small', '', item.error || 'Disabled by server'));
+                if (item.error || item.locked) row.append(el('small', '', item.error || 'Disabled by server'));
             }
+            search.oninput();
             form.append(el('small', '', 'Applies when you reopen this canvas or restart the server.'),
                 button('Save preferences', async () => {
                     try {
