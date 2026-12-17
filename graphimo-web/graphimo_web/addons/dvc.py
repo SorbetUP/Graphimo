@@ -88,3 +88,8 @@ def cache_key(root, *, inputs=(), outputs=(), remote=None):
         stat = path.stat()
         stamps[name] = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
     return stamps
+
+
+def output_key(root, *, inputs=(), outputs=(), remote=None):
+    """Outputs acquire their identity only after a successful call."""
+    return cache_key(root, inputs=outputs) if outputs else None
