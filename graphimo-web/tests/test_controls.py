@@ -315,3 +315,14 @@ def test_previous_slider_import_and_checkpoint(tmp_path):
     result = {}
     restore(result, 'x', checkpoint)
     assert result['x'].value == 4
+
+def test_migrated_slider_runs_standalone(tmp_path):
+    import subprocess, sys
+    from graphimo_core.migrate import migrate
+    from graphimo_core.new import TEMPLATE
+    path = tmp_path / 'old.py'
+    path.write_text(TEMPLATE.replace('    return value * 2', '    from graphimo_web.controls import slider as tune\n    return tune("rate", 0, 10, value).value'))
+    assert migrate(path)
+    assert not migrate(path)
+    subprocess.run([sys.executable, '-I', '-S', '-c',
+                    "import runpy,sys; assert runpy.run_path(sys.argv[1])['example'](3) == 3", str(path)], check=True)
