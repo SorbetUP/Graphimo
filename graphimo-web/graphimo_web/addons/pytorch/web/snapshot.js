@@ -10,7 +10,7 @@ window.renderSnapshot = data => {
     function format(value) {
         return Number.isFinite(value) ? value.toPrecision(4) : '—';
     }
-    for (const [name,row] of Object.entries(data.layers || {}).slice(0,16)) {
+    for (const [name,row] of Object.entries(data.layers || {})) {
         if (typeof row?.kind !== 'string') continue;
         const node = {name,kind:row.kind,inputs:[]};
         const shape = row.weight?.shape;
@@ -31,11 +31,12 @@ window.renderSnapshot = data => {
         chart.style.height = '70px';
         chart.innerHTML = figure.svg;
         panel.append(chart);
-        for (const key of ['activation','weight','gradient']) {
+        for (const key of ['input_sample','activation','weight','gradient']) {
             const item = row[key];
             if (!Array.isArray(item?.sample)) continue;
             const line = document.createElement('p');
-            line.textContent = key+' · sampled RMS '+format(item.rms)+' · ['+item.sample.map(format).join(', ')+']';
+            line.textContent = (key === 'input_sample' ? 'input' : key)+' · sampled RMS '+format(item.rms)+' · ['+item.sample.map(format).join(', ')+']';
+            if (Number.isFinite(item.zero_fraction)) line.textContent += ' · '+(100*item.zero_fraction).toFixed(1)+'% zeros';
             if (item.nonfinite) line.textContent += ' · '+item.nonfinite+' non-finite';
             if (item.std === 0) line.textContent += ' · constant sample';
             if (Number.isFinite(item.std)) line.textContent += ' · σ '+format(item.std);

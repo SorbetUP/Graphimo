@@ -299,3 +299,29 @@ if __name__ == "__main__":
         assert all(torch.equal(expected[key],actual[key]) for key in expected)
     finally:
         p.close()
+
+
+def test_explicit_deep_layers_and_checkpoint_state(monkeypatch):
+    torch = pytest.importorskip('torch')
+    from graphimo_web.addons.pytorch import diagnostics
+    from graphimo_web import kernel_support
+    import io
+    monkeypatch.delenv('GRAPHIMO_DISABLE_ADDONS', raising=False)
+    model = torch.nn.Sequential(*(torch.nn.Linear(2, 2) for _ in range(20)))
+    optimizer = torch.optim.Adam(model.parameters())
+    scheduler = torch.optim.lr_scheduler.StepLR(optimizer, 1)
+    stream = io.BytesIO()
+    monkeypatch.setattr(kernel_support, 'publish_file', lambda step, name, write: write(stream))
+    samples = []
+    with diagnostics.observe(model, optimizer, layers=[str(i) for i in range(20)],
+                             every=1, checkpoint_every=1, emit=lambda _, x: samples.append(x),
+                             states={'scheduler':scheduler}):
+        model(torch.ones(4,2)).sum().backward()
+        optimizer.step()
+    assert len(samples[0]['layers']) == 20
+    assert samples[0]['layers']['19']['input_sample']['shape'] == [4,2]
+    assert '19.activation_zero_fraction' in samples[0]
+    stream.seek(0)
+    saved = torch.load(stream, weights_only=True)
+    assert saved['states']['scheduler'] == scheduler.state_dict()
+    assert not any(m._forward_hooks for m in model)
