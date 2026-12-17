@@ -78,8 +78,31 @@ class Canvases:
                 if 'main.py' in files or '.canvas-entry' in files:
                     yield Path(base).relative_to(self.root).as_posix()
 
-    def change(self, op, name, target=None):
+    def import_file(self, name, filename, source):
+        from .source import ProjectSource
+        if (not isinstance(filename, str) or Path(filename).name != filename
+                or not filename.endswith('.py') or filename.startswith('.') or '\\' in filename):
+            raise GraphError('Invalid Python filename')
+        if not isinstance(source, str):
+            raise GraphError('Expected UTF-8 Python')
+        ProjectSource(source)
+        dest = self.path(name)
+        if dest.exists():
+            raise GraphError('Name already in use')
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=dest.parent, prefix='.new-') as tmp:
+            stage = Path(tmp) / 'canvas'
+            stage.mkdir()
+            (stage / filename).write_bytes(source.encode())
+            (stage / '.canvas-entry').write_text(filename)
+            (stage / '.canvas-id').write_text(uuid.uuid4().hex)
+            stage.rename(dest)
+        return dest
+
+    def change(self, op, name, target=None, *, source=None):
         with self.writer:
+            if op == 'upload':
+                return self.import_file(name, target, source)
             if op == 'import':
                 return self.adopt(name)
             src = self.path(name)
@@ -124,7 +147,7 @@ class Canvases:
         p = Path(source)
         if p.is_symlink():
             raise GraphError('Cannot duplicate linked files')
-        if p.parts[-6:-2] == ('.graphimo', 'main', 'artifacts', 'objects'):
+        if len(p.parts) >= 6 and p.parts[-6] == '.graphimo' and p.parts[-4:-2] == ('artifacts', 'objects'):
             try:
                 os.link(p, destination)
                 return destination

@@ -161,7 +161,7 @@ def create_app(project: Project, token=None, *, collection=None):
                 with project.lock:
                     project.check_idle()
                     project.check_disk()
-                    folder = collection.change(data["op"], data["name"], data.get("target"))
+                    folder = collection.change(data["op"], data["name"], data.get("target"), source=data.get("source"))
                     if data["op"] in ("create", "open"):
                         collection.activate(folder)
                 return dict(ok=True)

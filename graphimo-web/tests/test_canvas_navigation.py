@@ -70,6 +70,11 @@ def test_navigate_and_present(tmp_path):
             page.locator('#more-btn').click()
             page.get_by_role('button', name='Canvases').click()
             expect(page.locator('#result-title')).to_have_text('Lab/Automation')
+            page.locator('.canvas-sidebar input[type=file]').set_input_files(str(path))
+            page.locator('#ask-input').fill('Imported/Single')
+            page.locator('#ask-confirm').click()
+            expect(page.get_by_role('button', name='Single', exact=True)).to_be_visible()
+            assert (tmp_path/'Imported/Single/main.py').read_bytes() == path.read_bytes()
             page.get_by_placeholder('Find a canvas or folder').fill('Example')
             with page.expect_navigation():
                 page.get_by_role('button', name='Example', exact=True).click()

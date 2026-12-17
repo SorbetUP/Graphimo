@@ -57,8 +57,28 @@ export async function browse({request, el, button, ask}) {
         search.oninput = filter;
         filter();
     }
+    const file = el('input');
+    file.type = 'file';
+    file.accept = '.py';
+    file.hidden = true;
+    file.onchange = async () => {
+        const selected = file.files[0];
+        file.value = '';
+        if (!selected || busy) return;
+        busy = true;
+        try {
+            const name = await ask({title:'Copy Python canvas', value:selected.name.slice(0,-3),
+                message:'For single Graphimo .py files only. Use Import project to retain history and local modules.'});
+            if (!name) return;
+            const source = new TextDecoder('utf-8', {fatal:true}).decode(await selected.arrayBuffer());
+            await request('canvases', {op:'upload', name, target:selected.name, source});
+            search.value = name;
+            await refresh();
+        } catch (error) { message.textContent = error.message; }
+        finally { busy = false; }
+    };
     await refresh();
-    body.replaceChildren(search, button('New canvas', () => change('create')), button('Import project', () => change('import')), message, list);
+    body.replaceChildren(search, button('New canvas', () => change('create')), button('Import project', () => change('import')), button('Import .py', () => file.click()), file, message, list);
     dialog.classList.add('canvas-sidebar');
     dialog.addEventListener('close', () => dialog.classList.remove('canvas-sidebar'), {once:true});
     dialog.showModal();
