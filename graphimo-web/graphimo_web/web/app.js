@@ -3201,10 +3201,11 @@ try {
         if (!addon.action) continue;
         const item = button(addon.action, async () => {
             try {
+                resultId = null;
                 const module = await import('/addons/' + addon.id + '/action.js');
                 await module.open({
                     views:savedViews(), button, el, ask, toast, request,
-                    nodes:state.instances, outputGrid,
+                    nodes:state.instances, outputGrid, renderOutputs, renderMime,
                     key:viewportKey + ':' + addon.id,
                     dialog:$('result-dialog'), title:$('result-title'), body:$('result-body'),
                 });

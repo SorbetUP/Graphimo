@@ -48,6 +48,17 @@ def test_navigate_and_present(tmp_path):
             expect(page.locator('#result-title')).to_contain_text('Second')
             page.keyboard.press('ArrowLeft')
             expect(page.get_by_label('View caption')).to_have_value('Automation')
+            page.get_by_text('Preview Markdown').click()
+            expect(page.locator('#result-body .notebook-html')).to_contain_text('Automation')
+            with page.expect_response('**/api/addon-action/presentation') as saved:
+                page.get_by_role('button', name='Save to project').click()
+            assert saved.value.ok
+            page.locator('#result-close').click()
+            page.evaluate("localStorage.clear()")
+            page.reload()
+            page.locator('#more-btn').click()
+            page.get_by_role('button', name='Presentation').click()
+            expect(page.get_by_label('View caption')).to_have_value('Automation')
             page.locator('#result-close').click()
             page.locator('#more-btn').click()
             page.get_by_role('button', name='Canvases').click()
