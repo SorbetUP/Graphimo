@@ -49,6 +49,8 @@ def test_navigate_and_present(tmp_path):
             expect(page.locator('#result-title')).to_contain_text('Second')
             page.keyboard.press('ArrowLeft')
             expect(page.get_by_label('View caption')).to_have_value('Automation')
+            page.get_by_label('Move example', exact=True).press('ArrowRight')
+            expect(page.locator('#result-body .selected-output').first).to_have_css('transform','matrix(1, 0, 0, 1, 8, 0)')
             page.get_by_text('Preview Markdown').click()
             expect(page.locator('#result-body .notebook-html')).to_contain_text('Automation')
             with page.expect_response('**/api/addon-action/presentation') as saved:
@@ -60,6 +62,7 @@ def test_navigate_and_present(tmp_path):
             page.locator('#more-btn').click()
             page.get_by_role('button', name='Presentation').click()
             expect(page.get_by_label('View caption')).to_have_value('Automation')
+            expect(page.locator('#result-body .selected-output').first).to_have_css('transform','matrix(1, 0, 0, 1, 8, 0)')
             page.locator('#result-close').click()
             page.locator('#more-btn').click()
             page.get_by_role('button', name='Canvases').click()
