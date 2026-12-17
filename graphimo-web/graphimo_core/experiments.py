@@ -5,6 +5,7 @@ import json
 import re
 import time
 from .source import GraphError
+from .groups import shared_module
 
 
 def frozen_files(root, source):
@@ -65,7 +66,9 @@ def sources(project):
     files = project.graph_snapshot()['files']
     for definition in project.model.definitions.values():
         if definition.source_path:
-            path = (project.root / definition.source_path).resolve()
+            path = project.root / definition.source_path
+            if not shared_module(project.root, path):
+                path = path.resolve()
             if path.is_relative_to(project.root) and path.is_file():
                 files[str(path.relative_to(project.root))] = path.read_text()
     files[project.path.name] = project.model.source
@@ -290,7 +293,9 @@ def checkout(project, run_id, revision, restore_results=False):
             layouts.update(view['meta_layout'])
             extra[str((project.meta/'meta_layout.json').relative_to(project.root))] = json.dumps(layouts)
         for name, text in files.items():
-            path = (project.root / name).resolve()
+            path = project.root / name
+            if not shared_module(project.root, path):
+                path = path.resolve()
             if not path.is_relative_to(project.root) or not path.is_file() or path.read_text() != text:
                 raise GraphError(f'Imported source differs: {name}')
         before = project.graph_snapshot()

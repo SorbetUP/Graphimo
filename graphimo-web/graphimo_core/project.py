@@ -153,7 +153,10 @@ class Project(EditHistory):
         definition = model.definitions.get(instance.function) if instance else None
         if not definition or not definition.imported or not definition.source_path:
             raise GraphError('This block does not come from an imported Python module')
-        path = (self.root / definition.source_path).resolve()
+        from .groups import shared_module
+        path = self.root / definition.source_path
+        if not shared_module(self.root, path):
+            path = path.resolve()
         if not path.is_relative_to(self.root) or not path.is_file():
             raise GraphError('The imported module source is unavailable')
         return {
@@ -338,7 +341,10 @@ class Project(EditHistory):
             raise GraphError('Only an imported Python block or Group can be copied for editing')
         if not definition.source_path or not definition.entry:
             raise GraphError('The imported block source path is unavailable')
-        original_path=(self.root/definition.source_path).resolve()
+        from .groups import shared_module
+        original_path = self.root / definition.source_path
+        if not shared_module(self.root, original_path):
+            original_path = original_path.resolve()
         if not original_path.is_relative_to(self.root) or not original_path.is_file():
             raise GraphError('The imported block source is outside this project')
         alias=f'{definition.entry}_copy_{ident[:6]}'

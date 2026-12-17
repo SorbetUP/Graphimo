@@ -2317,11 +2317,15 @@ function paletteEntries() {
     }
     if (!currentScope()) for (const [scope, names] of Object.entries(libraries)) for (const name of names) {
         if (state?.definitions.some(d => d.name === name)) continue;
-        entries.push({key: scope + ':' + name, scope, family: 'function', name: displayFunctionName(name),
-            signature: '', description: scope + ' · Independent copy', place: async () => {
-                const result = await action('library/add', {name, scope, ...palettePoint()});
-                select(result.id);
-            }});
+        const add = async linked => {
+            const result = await action('library/add', {name, scope, linked, ...palettePoint()});
+            select(result.id);
+        };
+        const entry = {key: scope + ':' + name, scope, family: 'function', name: displayFunctionName(name),
+            signature: '', description: scope + ' · Independent copy', place: () => add(false)};
+        if (scope.startsWith('Project · ')) entries.push({...entry, key: 'link:' + entry.key,
+            signature: 'import ' + name, description: scope + ' · Shared import', place: () => add(true)});
+        entries.push(entry);
     }
     for (const addon of addons) {
         if (!addon.palette || !addon.viewer_url) continue;

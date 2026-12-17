@@ -109,3 +109,44 @@ def test_library_follows_folder_ancestry(tmp_path):
         select('B/Other')
         assert 'Project · A' not in client.get('/api/library').json()
         assert client.post('/api/library/add', json=params).status_code == 400
+
+
+def test_shared_import_and_independent_copy(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+    from graphimo_core import experiments
+    monkeypatch.setenv('GRAPHIMO_DISABLE_ADDONS', '1')
+    shelf = Canvases(tmp_path, 1024**2)
+    a, b = [shelf.change('create', 'BodyPart/' + n) for n in ('Alpha', 'Beta')]
+    lib = tmp_path / 'BodyPart/.components'
+    lib.mkdir()
+    module = lib / 'preprocess.py'
+    original = 'def preprocess():\n    return 17\n'
+    module.write_text(original)
+    with TestClient(shelf.serve()) as client:
+        for folder in (a, b):
+            client.headers['x-graphimo-token'] = client.get('/api/bootstrap').json()['token']
+            assert client.post('/api/canvases',json=dict(op='open', name='BodyPart/' + folder.name)).is_success
+            client.headers['x-graphimo-token'] = client.get('/api/bootstrap').json()['token']
+            response = client.post('/api/library/add', json=dict(name='preprocess', scope='Project · BodyPart', linked=True))
+            assert response.is_success, response.text
+        project = shelf.active
+        ident = response.json()['id']
+
+        def run(value):
+            project.run()
+            project.worker.join(30)
+            assert project.state[ident]['ports'][0]['text'] == str(value), project.notice
+        run(17)
+        run_id = project.read_json('run-head.json', None)
+        copy = shelf.change('duplicate', 'BodyPart/Alpha', 'Independent')
+        stamp = module.stat().st_mtime_ns
+        module.write_text(original.replace('17', '23'))
+        os.utime(module, ns=(stamp, stamp))
+        run(23)
+        assert experiments.read(project, run_id, True)['files']['shared_preprocess.py'] == original
+        for folder, expected in ((a, 23), (b, 23), (copy, 17)):
+            code = 'import main; assert main.preprocess() == ' + str(expected)
+            subprocess.run([sys.executable, '-S', '-c', code], cwd=folder, check=True)
+        with pytest.raises(GraphError, match='shared import'):
+            shelf.change('move', 'BodyPart/Alpha', 'Elsewhere/Alpha')
