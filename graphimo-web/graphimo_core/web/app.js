@@ -464,6 +464,32 @@ function renderTrends(container, n) {
         container.append(row);
     }
 }
+// Only fetch visual records as they come into view. Never restore Python here.
+const savedObserver = new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+        if (!isIntersecting || !target.isConnected) continue;
+        savedObserver.unobserve(target);
+        target.loadPreview();
+    }
+});
+customElements.define('saved-output', class extends HTMLElement {
+    connectedCallback() { if (!this.started) savedObserver.observe(this); }
+    disconnectedCallback() { savedObserver.unobserve(this); }
+    async loadPreview() {
+        if (this.started) return;
+        this.started = true;
+        try {
+            const snapshot = await request('snapshot', {id:this.node.id, version:this.node.runtime.saved_preview});
+            if (!this.isConnected) return;
+            const runtime = {historical:true, status:'stale', outputs:snapshot.outputs, ports:snapshot.ports};
+            renderOutputs(this, {...this.node, runtime}, false);
+            requestAnimationFrame(drawEdges);
+        } catch (error) {
+            this.textContent = 'Preview unavailable · ' + error.message;
+        }
+    }
+});
+
 function renderOutputs(container, n, expanded = false) {
     renderTrends(container, n);
     const ctx = { widgets: state.widgets || {}, disabled: state.busy || n.runtime.status !== 'valid', expanded, historical: !!n.runtime.restored || !!n.runtime.historical, resize: drawEdges, isDisabled: () => state.instances.find(x => x.id === n.id)?.runtime.status !== 'valid', customWidget: customWidgetAction, widget: (id, value, click) => safeAction('widget', { id, state: value, click }), control: (name, value) => safeAction('control', { id: n.id, name, value }) };
@@ -1563,7 +1589,12 @@ function renderNodes() {
             const add = button('+ Group input', addGroupInput, state.busy, 'add-group-input');
             card.append(add, el('small','drop-caption','Drop a block here to expose its free inputs'));
         }
-        if (d.kind !== 'group' && (r.outputs?.length || r.ports?.some(p => p.shape || p.table) || r.reason)) {
+        if (r.saved_preview && !currentScope()) {
+            const label = button('Saved · not live', () => openSnapshotPreview(n, {id:r.saved_preview}), false, 'saved-label');
+            const preview = el('saved-output', 'saved-output node-result');
+            preview.node = n;
+            card.append(label, preview);
+        } else if (d.kind !== 'group' && (r.outputs?.length || r.ports?.some(p => p.shape || p.table) || r.reason)) {
             const outputWrap = el('div', 'node-output-wrap');
             const result = el('div', 'node-result');
             const expand = iconButton(el('button', 'node-expand'), 'fit', 'Open full output');

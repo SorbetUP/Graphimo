@@ -661,6 +661,13 @@ class Project(EditHistory):
             for i, n in self.model.instances.items():
                 s=copy.deepcopy(self.state[i])
                 d=self.model.definitions[n.function]
+                records = self.history.get(i)
+                if records and s['status'] in ('idle', 'stale') and not (s.get('ports') or s.get('outputs')):
+                    record = records[-1]
+                    s.update(status='stale', historical=True, saved_preview=record['id'])
+                    if record.get('signature') == self.signature(i):
+                        s['ports'] = [{k:v for k,v in port.items() if k != 'architecture'}
+                                      for port in record.get('ports', [])]
                 # An explicit historical selection is usable by the kernel but
                 # does not certify the current Python source or upstream versions.
                 if s.get('historical') and s['status'] == 'valid':

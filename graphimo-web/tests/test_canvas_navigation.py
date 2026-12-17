@@ -156,6 +156,7 @@ def test_dev_reload_and_restart(tmp_path):
         if not os.path.exists("hold"):
             break
         time.sleep(.05)
+    print("persisted output")
     return os.getpid()''')
                     .replace('    pass', '    # graphimo:instance 12345678\n    g_example_12345678 = example()\n    pass'))
     with socket.socket() as sock:
@@ -225,7 +226,12 @@ def test_dev_reload_and_restart(tmp_path):
             page.reload()
             expect(page.locator('.node.selected')).to_have_count(1)
             assert page.url == address
-            assert client.state()['instances'][0]['runtime']['status'] != 'valid'
+            runtime = client.state()['instances'][0]['runtime']
+            assert runtime['status'] != 'valid'
+            assert runtime['ports'][0]['text'] == pid
+            expect(page.locator('.node .saved-output')).to_contain_text('persisted output')
+            expect(page.locator('.node .saved-label')).to_contain_text('Saved')
+            assert len(client.experiments()) == 2
             browser.close()
     finally:
         proc.terminate()

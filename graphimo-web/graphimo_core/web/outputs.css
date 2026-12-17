@@ -325,3 +325,7 @@
 .draft-recovery { padding:8px 12px; max-height:32vh; overflow:auto; flex:none; }
 .draft-recovery summary { cursor:pointer; color:var(--primary); }
 .draft-recovery textarea { width:100%; height:16vh; font:12px/1.5 monospace; }
+
+.node .saved-label { color:var(--muted); font-size:11px; margin:4px 8px; }
+.saved-output { display:block; overflow:auto; max-height:180px; }
+.saved-output:empty { min-height:1px; }
