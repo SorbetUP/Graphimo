@@ -22,6 +22,7 @@ def test_collection(tmp_path, monkeypatch):
         client.headers['x-graphimo-token'] = client.get('/api/bootstrap').json()['token']
         assert client.get('/api/addons').json() == []
         assert client.get('/api/canvases').json()['active'] == 'Automation/0'
+        assets = shelf.assets
         first = shelf.active
         assert first.kernel.manager is None
         ref = first.store.put_bytes(b'abc')
@@ -39,6 +40,7 @@ def test_collection(tmp_path, monkeypatch):
         assert response.is_success, response.text
         print('open ms', (time.perf_counter()-start)*1000)
         assert client.get('/api/state').status_code == 401
+        assert shelf.assets is assets
         assert shelf.active.viewport_id != first.viewport_id
         assert shelf.active.store.read_bytes(shelf.active.store.get(ref.artifact_id)) == b'abc'
         shelf.active.edit('undo', {})
