@@ -2170,7 +2170,7 @@ function showRunState() {
 // its family and its description; the keyboard alone selects and places. Only
 // the types the engine can really create are offered here: a node of the graph,
 // a widget control or a group.
-let addons = [], personalBlocks = [], collectionMode = false;
+let addons = [], libraries = {}, collectionMode = false;
 const PALETTE_FAMILIES = { function: 'Function', control: 'Control', group: 'Group', metablock: 'MetaBlock' };
 const PALETTE_CONTROLS = {
     Slider: ['w.FloatSlider(value=0.5, min=0, max=1)', 'Float slider 0–1, returns the live value.'],
@@ -2258,11 +2258,11 @@ function paletteEntries() {
     if ($('search').value.trim()) for (const [label, [expression, description]] of Object.entries(PALETTE_CONTROLS)) {
         entries.push({key: 'control:' + label, family:'control', name:label, signature:'', description, place:() => placeControl(label, expression)});
     }
-    if (!currentScope()) for (const name of personalBlocks) {
+    if (!currentScope()) for (const [scope, names] of Object.entries(libraries)) for (const name of names) {
         if (state?.definitions.some(d => d.name === name)) continue;
-        entries.push({key: 'personal:' + name, family: 'function', name: displayFunctionName(name),
-            signature: '', description: 'Personal library', place: async () => {
-                const result = await action('library/add', {name, ...palettePoint()});
+        entries.push({key: scope + ':' + name, scope, family: 'function', name: displayFunctionName(name),
+            signature: '', description: scope + ' · Independent copy', place: async () => {
+                const result = await action('library/add', {name, scope, ...palettePoint()});
                 select(result.id);
             }});
     }
@@ -2291,6 +2291,7 @@ function paletteCard(entry, indexable, showFamily) {
     card.disabled = state.busy;
     card.dataset.paletteEntry = entry.key;
     card.dataset.family = entry.family;
+    if (entry.scope) card.dataset.scope = entry.scope;
     card.dataset.index = String(indexable ? paletteVisible.length : -1);
     card.setAttribute('aria-label', `${entry.name} · ${PALETTE_FAMILIES[entry.family]} · ${entry.description}`);
     const body = el('span', 'palette-body');
@@ -2890,8 +2891,20 @@ canvas.addEventListener('contextmenu', e => {
     $('context-save').hidden = !!currentScope() || node?.definition.kind !== 'node' || node.definition.imported;
     $('context-save').onclick = async () => {
         try {
-            personalBlocks = await request('library/save', {name: node.function});
-            toast('Saved to personal library');
+            const save = async scope => {
+                try {
+                    libraries = await request('library/save', {name: node.function, scope});
+                    $('result-dialog').close();
+                    renderLibrary();
+                    toast('Saved to ' + scope);
+                } catch (error) { toast(error.message, true); }
+            };
+            $('result-title').textContent = 'Share ' + node.function;
+            const choices = el('div', 'settings-body');
+            choices.append(el('small', '', 'Other canvases can insert an independent copy. Existing code stays unchanged.'));
+            for (const scope of Object.keys(libraries)) choices.append(button(scope, () => save(scope)));
+            $('result-body').replaceChildren(choices);
+            $('result-dialog').showModal();
         } catch (error) { toast(error.message, true); }
     };
     $('context-history').hidden = !node?.history.length || !!currentScope();
@@ -3279,7 +3292,7 @@ try {
         });
         $('saved-views').after(item);
     }
-    personalBlocks = await request('library').catch(() => []);
+    libraries = await request('library').catch(() => ({}));
     await refresh(true);
     const canvas = state.viewport_id;
     const destination = () => '#' + [canvas, ...scopes.map(s => s.owner.split('/').at(-1)), activeModel].filter(Boolean).join('/');

@@ -86,3 +86,22 @@ def test_independent_canvases_share_only_immutable_content(tmp_path):
     assert a.read_bytes(ref) == b'common'
     assert a.gc()['bytes_reclaimed'] == 6
     shelf.active.close()
+
+
+def test_library_follows_folder_ancestry(tmp_path):
+    shelf = Canvases(tmp_path, 1024**2)
+    for name in ['A/One', 'A/Sub/Two', 'B/Other']:
+        shelf.change('create', name)
+    with TestClient(shelf.serve()) as client:
+        def select(name):
+            client.headers['x-graphimo-token'] = client.get('/api/bootstrap').json()['token']
+            assert client.post('/api/canvases',json=dict(op='open', name=name)).is_success
+            client.headers['x-graphimo-token'] = client.get('/api/bootstrap').json()['token']
+        select('A/One')
+        params = dict(name='example', scope='Project · A')
+        assert client.post('/api/library/save', json=params).is_success
+        select('A/Sub/Two')
+        assert client.get('/api/library').json()['Project · A'] == ['example']
+        select('B/Other')
+        assert 'Project · A' not in client.get('/api/library').json()
+        assert client.post('/api/library/add', json=params).status_code == 400
