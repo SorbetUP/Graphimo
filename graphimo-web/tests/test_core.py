@@ -454,3 +454,31 @@ def test_canvas_assets_match_running_server(tmp_path, monkeypatch):
     with TestClient(server.create_app(Project(path), token='secret')) as client:
         script.write_text('new protocol')
         assert client.get('/assets/app.js').text == 'old protocol'
+
+
+def test_run_reuses_edges_for_invalidation_and_parent_versions(project, monkeypatch):
+    model = project.model
+    deps = model.deps()
+    children = model.children(model.edges())
+    for node in model.instances:
+        expected = {node}
+        for child in model.order():
+            if expected.intersection(deps[child]):
+                expected.add(child)
+        assert model.descendants([node], children=children) == expected
+
+    execute = project.execute_nodes
+    batches = []
+    def checked(ids, parents, downstream, **kwargs):
+        assert parents == deps and downstream == children
+        batches.append(ids)
+        with monkeypatch.context() as patch:
+            patch.setattr(model, 'edges', lambda: pytest.fail('Recomputed edges during execution'))
+            execute(ids, parents, downstream, **kwargs)
+    monkeypatch.setattr(project, 'execute_nodes', checked)
+    run(project, parallel=True)
+    assert sorted(i for batch in batches for i in batch) == sorted(model.instances)
+    for node, parents in deps.items():
+        assert project.history[node][-1]['parents'] == {
+            parent: project.state[parent]['version'] for parent in parents
+        }

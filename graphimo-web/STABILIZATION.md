@@ -14,6 +14,9 @@ Référence Chromium 1280 × 720 — canvas, bibliothèque et logs avant modific
 - [ ] F après B–E · Optimiser vue, transfert, rendu/routage, mutations, sérialisation, historique et déduplication selon A.
 - [ ] G après F · Historique Python, comparaisons, variantes, restauration, DVC, PyTorch, monitoring, présentation et interactions agent/humain. Suite finale sur commit figé, rapport et push.
 
+### Depuis 7bfe8e2
+- A/F · bench_daily.py --short sur M4 Max, 100 appels indépendants sum(range(10)), cinq exécutions forcées, médiane des quatre chaudes avant/après réutilisation des dépendances. Python 0,02/0,02 ms, Core 5249/5246 ms, addons 5236/5372 ms. Aucun gain global établi. CPU parent cumulé Core 7,00/7,05 s, RSS parent 57/56,9 Mio et enfant 145,6/145,6 Mio, stockage 636229/636307 octets. Repos deux secondes sans navigateur 0–0,1 % CPU. Trois tests parallélisme et provenance réussis.
+
 ### Depuis 1be8f2d · M4 Max
 - B–C · Agent réel face à un brouillon Chromium, import Python partagé ou copie depuis les bibliothèques parentes. Liens symboliques relatifs, duplication matérialisée, déplacement refusé si la cible changerait. Test BodyPart sans addons, source historique conservée, modification de même taille et date, Python -S. Reste la gestion unifiée et le partage par import des classes apprises.
 - D · Correction du 409 pendant un retour navigateur, attente bornée 500 ms des requêtes en cours. Chromium 130 canvas, calcul, aperçu, PID, redémarrage, précédent/suivant et lien direct. Les transitions rechargent encore la page.

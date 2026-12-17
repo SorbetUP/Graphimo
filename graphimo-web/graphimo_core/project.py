@@ -248,8 +248,10 @@ class Project(EditHistory):
             if isinstance(bundle, dict) and bundle.get('name'):
                 found[bundle['name']]=bundle
         return found
-    def input_controls(self, ident):
-        return {name: bundle['value'] for parent in self.model.deps()[ident]
+    def input_controls(self, ident, parents=None):
+        if parents is None:
+            parents = self.model.deps()[ident]
+        return {name: bundle['value'] for parent in parents
                 for name, bundle in self.node_controls(parent).items()}
 
     def sync_control(self, node_id, name, number):
@@ -934,22 +936,30 @@ class Project(EditHistory):
                 with self.lock:
                     self.phase='running'
             m=self.model
-            deps=m.deps()
-            blocked=m.blocked()
-            todo=[i for i in m.order() if i in self.queued and i not in blocked]
+            edges = m.edges()
+            deps = m.deps(edges)
+            children = m.children(edges)
+            queued = set(self.queued).difference(m.blocked(edges))
+            # The first pending node is ready by topological order. Only
+            # parallel waves need to search for other independent nodes.
+            todo = dict.fromkeys(i for i in m.order(deps) if i in queued)
             while todo and not self.cancelled:
-                ready=[i for i in todo if not (deps[i]&set(todo))]
+                ready = []
+                for i in todo:
+                    if not any(parent in todo for parent in deps[i]):
+                        ready.append(i)
+                        if not parallel or len(ready) == 4:
+                            break
                 if not ready:
-                    break
-                ready=ready[: 4] if parallel else ready[: 1]
-                jobs=[]
+                    raise GraphError('No runnable node in execution plan')
+                jobs = []
                 for i in ready:
-                    todo.remove(i)
+                    del todo[i]
                     if any(self.state[p]['status'] != 'valid' for p in deps[i]):
                         continue
                     jobs.append(i)
                 if jobs:
-                    self.execute_nodes(jobs, run_id=run_id)
+                    self.execute_nodes(jobs, deps, children, run_id=run_id)
         except Exception as e:
             run_error=str(e)
             with self.lock:
@@ -991,7 +1001,7 @@ class Project(EditHistory):
                             self.log('system', self.notice, kind='run_error', run_id=run_id)
                     if not self.busy:
                         self.variants = None
-    def execute_nodes(self, ids, *, run_id=None):
+    def execute_nodes(self, ids, deps, children, *, run_id=None):
         with tempfile.TemporaryDirectory(dir=self.meta) as temp:
             jobs=[]
             records={}
@@ -1003,7 +1013,7 @@ class Project(EditHistory):
                 records[i]=context
                 with self.lock:
                     context['previous'] = self.state[i]
-                    self.invalidate(self.model.descendants({i}))
+                    self.invalidate(self.model.descendants({i}, children=children))
                     self.state[i]={'status': 'running', 'run_id': run_id, 'ports': [], 'outputs': [], 'inner': {}}
                     self.log(i, 'Started', run_id=run_id, kind='node_start')
                 def event(e, i=i, ctx=context):
@@ -1082,9 +1092,9 @@ class Project(EditHistory):
                         'ports': ctx['ports'],
                         'signature': self.signature(i),
                         'observer_outputs': self.observer_outputs(i),
-                        'controls': self.input_controls(i),
+                        'controls': self.input_controls(i, deps[i]),
                         'digest': iteration.digest(ctx['buffer'].items, ctx['ports']),
-                        'parents': {p: self.state[p].get('version') for p in self.model.deps()[i]},
+                        'parents': {p: self.state[p].get('version') for p in deps[i]},
                         'arity': len(self.model.definitions[self.model.instances[i].function].outputs),
                     }
                     with self.lock, self.writer:
