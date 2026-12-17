@@ -188,20 +188,16 @@ def test_browser_workflow(tmp_path):
             new=page.locator('.node').filter(has_text='normalize').last
             expect(new).to_have_attribute('data-status', 'blocked')
             ident=new.get_attribute('id').removeprefix('node-')
-            page.locator('#more-btn').click()
-            page.locator('#settings').click()
-            page.locator('#fit-menu').click()
+            page.keyboard.press('Shift+Digit1')
             page.locator('#out-1a2b3c4d-0').click()
             page.locator(f'#in-{ident}-data').click()
             expect(page.locator(f'#node-{ident}')).not_to_have_attribute('data-status', 'blocked', timeout=8000)
             page.locator('#more-btn').click()
             page.locator('#settings').click()
-            page.locator('#source-btn').click()
-            assert 'graphimo:node' in page.locator('#source-editor').input_value()
-            page.locator('#close-source').click()
-            page.locator('#more-btn').click()
-            page.locator('#settings').click()
-            page.locator('#fit-menu').click()
+            for removed_id in ('#fit-menu', '#zoom-reset', '#source-btn', '#reload', '#export-graph-json'):
+                assert page.locator(removed_id).count() == 0, removed_id
+            page.locator('#close-settings').click()
+            page.keyboard.press('Shift+Digit1')
             if os.environ.get('GRAPHIMO_SCREENSHOT'):
                 page.screenshot(path=os.environ['GRAPHIMO_SCREENSHOT'])
             page.locator('#more-btn').click()

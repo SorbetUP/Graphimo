@@ -123,9 +123,7 @@ def test_visual_browser(tmp_path):
                     pytest.skip('Browser environment policy blocks offline navigation too.')
                 raise
             expect(page.locator('.node')).to_have_count(len(state['instances']))
-            page.locator('#more-btn').click()
-            page.locator('#settings').click()
-            page.locator('#fit-menu').click()
+            page.keyboard.press('Shift+Digit1')
             fit_metrics = page.evaluate("""() => {
                 const canvas = document.querySelector('#canvas').getBoundingClientRect();
                 const nodes = [...document.querySelectorAll('.node')].map(node => node.getBoundingClientRect());
@@ -160,9 +158,7 @@ def test_visual_browser(tmp_path):
             page.locator('#add-tool').click()
             drawer = page.locator('#library')
             expect(drawer).to_be_visible()
-            page.locator('#more-btn').click()
-            page.locator('#settings').click()
-            page.locator('#fit-menu').click()
+            page.keyboard.press('Shift+Digit1')
             drawer_fit = page.evaluate("""() => {
                 const canvas = document.querySelector('#canvas').getBoundingClientRect();
                 const drawer = document.querySelector('#library').getBoundingClientRect();
@@ -277,7 +273,7 @@ def test_visual_browser(tmp_path):
             page.mouse.wheel(0, 1200)
             zoom_after_wheel = float(page.locator('#zoom-label').inner_text().removesuffix('%'))
             assert .8 <= zoom_after_wheel / zoom_before_wheel <= 1.2, (zoom_before_wheel, zoom_after_wheel)
-            page.locator('#zoom-reset').evaluate('(el) => el.click()')
+            page.keyboard.press('Shift+Digit2')
             zoom_before_drawer = page.locator('#zoom-label').inner_text()
             viewport_before_drawer = page.evaluate("Object.entries(localStorage).filter(([key]) => key.startsWith('graphimo-viewport:')).sort()")
             assert page.locator('.history-pill').is_visible()

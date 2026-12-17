@@ -51,9 +51,8 @@
 <label>Appearance<select id="pref-theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
 <label>Grid and snapping<input type="checkbox" id="pref-grid"></label>
 <label>Minimap<input type="checkbox" id="pref-map"></label>
-<div class="runtime-actions"><button id="fit-menu">Fit graph</button><button id="zoom-reset">Zoom 100%</button></div>
-</fieldset><fieldset><legend>Project tools</legend>
-<div class="runtime-actions" id="project-tools"><button id="source-btn">Python source</button><button id="reload">Reload source</button><button id="export-graph-json">Export graph JSON</button></div>
+</fieldset><fieldset id="project-tools-group" hidden><legend>Addon tools</legend>
+<div class="runtime-actions" id="project-tools"></div>
 </fieldset><fieldset><legend>Logs</legend>
 <label>Show images in logs<input type="checkbox" id="pref-images"></label>
 <label>Follow new logs<input type="checkbox" id="pref-follow"></label>
@@ -75,7 +74,7 @@
     <button id="context-clear">Deselect all</button>
     <button id="context-delete" class="danger">Delete selection</button>
     <button id="context-ports">Reset group inputs and outputs</button>
-    <button id="context-add">Add block</button><button id="context-fit">Fit graph</button>
+    <button id="context-add">Add block</button>
 </div>
 <section id="terminal" class="panel drawer hidden" aria-label="Project terminal">
     <div class="panel-heading">
