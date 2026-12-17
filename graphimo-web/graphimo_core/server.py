@@ -325,7 +325,7 @@ def create_app(project: Project, token=None, *, collection=None):
 
     @app.get("/api/presets")
     def presets_catalog():
-        return presets.catalog(project.disabled_addons)
+        return presets.catalog(extensions.plugins)
 
     @app.post("/api/presets/install")
     def preset_install(data: dict):
@@ -402,7 +402,7 @@ def create_app(project: Project, token=None, *, collection=None):
             config = project.read_json('observers.json', {})
             current = config.get(ident, config.get(name, {}))
             if 'settings' not in data:
-                return dict(settings=current, examples=observer_examples(project.disabled_addons))
+                return dict(settings=current, examples=observer_examples(extensions.plugins))
             project.check_idle()
             project.check_disk()
             project.check_edit_revision('source', data)

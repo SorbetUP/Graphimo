@@ -120,8 +120,7 @@ def discover(disabled=()):
     return plugins, errors
 
 
-def observer_examples(disabled=()):
-    plugins, _ = discover(disabled)
+def observer_examples(plugins):
     examples = {}
     for name, plugin in sorted(plugins.items()):
         try:
@@ -132,10 +131,3 @@ def observer_examples(disabled=()):
         except Exception:
             continue
     return examples
-
-
-def provider(name, disabled=()):
-    """Runtime-only extensions need no palette, UI or model schema."""
-    if name in disabled or not enabled(name):
-        return None
-    return discover(disabled)[0].get(name)

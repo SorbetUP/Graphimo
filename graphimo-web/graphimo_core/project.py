@@ -771,13 +771,12 @@ class Project(EditHistory):
             self.loaded_hash=digest
             self.push_controls()
     def observer_outputs(self, ident):
-        from .addons import provider
         settings = self.observers.get(ident, self.observers.get(self.model.instances[ident].function, {}))
         stamps = {}
         if isinstance(settings, dict):
             for name, options in settings.items():
                 try:
-                    plugin = provider(name, self.disabled_addons)
+                    plugin = self.kernel.resource_plugins.get(name)
                     if plugin is None:
                         raise ValueError('Observer unavailable')
                     hook = getattr(plugin, 'output_key', None)
@@ -788,7 +787,6 @@ class Project(EditHistory):
         return stamps
 
     def refresh_observers(self):
-        from .addons import provider
         try:
             self.observers = self.read_json('observers.json', {})
             if not isinstance(self.observers, dict):
@@ -805,7 +803,7 @@ class Project(EditHistory):
             stamps = {}
             for name, options in settings.items():
                 try:
-                    hook = getattr(provider(name, self.disabled_addons), 'cache_key', None)
+                    hook = getattr(self.kernel.resource_plugins.get(name), 'cache_key', None)
                     if hook:
                         stamps[name] = hook(self.root, **options)
                         json.dumps(stamps[name], allow_nan=False)
@@ -1218,4 +1216,7 @@ class Project(EditHistory):
             self.interrupt()
         if self.worker:
             self.worker.join(timeout=3)
-        self.kernel.close()
+        try:
+            self.kernel.close()
+        finally:
+            self.kernel.close_canvas()

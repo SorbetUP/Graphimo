@@ -24,14 +24,13 @@ import sys
 
 @contextmanager
 def observe_call(options, args, snapshot_path=None):
-    from .addons import provider
     with ExitStack() as stack:
         if snapshot_path:
             token = _attachment_dir.set(Path(snapshot_path).parent)
             stack.callback(_attachment_dir.reset, token)
         for name, config in options.items():
             try:
-                addon = provider(name)
+                addon = runtime_addons().get(name)
                 if addon is None:
                     print(f'Observer {name} unavailable', file=sys.stderr)
                     continue
@@ -55,11 +54,11 @@ def _release(name, observer, *exc_info):
 @lru_cache(maxsize=1)
 def runtime_addons():
     from graphimo_core.addons import discover
-    return tuple(discover()[0].values())
+    return discover()[0]
 
 
 def checkpoint_kind(value):
-    for addon in runtime_addons():
+    for addon in runtime_addons().values():
         with suppress(Exception):
             hook = getattr(addon, 'checkpoint_kind', None)
             if hook and (kind := hook(value)):
@@ -69,7 +68,7 @@ def checkpoint_kind(value):
 
 def describe(value):
     info={'type': type(value).__name__}
-    for addon in runtime_addons():
+    for addon in runtime_addons().values():
         with suppress(Exception):
             hook = getattr(addon, 'describe_output', None)
             if hook and (preview := hook(value)):
@@ -172,7 +171,7 @@ def _input_stamp(value, seen=None):
         return hash((key, tuple((_input_stamp(k, seen), _input_stamp(v, seen)) for k, v in value.items())))
     if kind is bytearray:
         return hash((key, bytes(value)))
-    for addon in runtime_addons():
+    for addon in runtime_addons().values():
         hook = getattr(addon, 'mutation_stamp', None)
         if hook and (stamp := hook(value)) is not None:
             return key, stamp
