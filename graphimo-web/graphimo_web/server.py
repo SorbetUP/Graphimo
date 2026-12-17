@@ -484,6 +484,10 @@ def create_app(project: Project, token=None, *, collection=None):
         from .experiments import read, series
         with project.lock, project.writer:
             project.check_edit_revision('source', {'revision': data['revision']})
+            if data.get('local') is True:
+                from .experiments import LOCAL_RUNS
+                return dict(id=scopes.add_definition('local_experiments', LOCAL_RUNS,
+                            x=data.get('x', 80), y=data.get('y', 80)))
             ids = data['runs']
             if not isinstance(ids, list) or not ids:
                 raise GraphError('Select at least one experiment')

@@ -40,6 +40,27 @@ def frozen_reader(project, name, payload):
     return source
 
 
+LOCAL_RUNS = """def local_experiments():
+    # Local query. Run this block to refresh. Share the runs folder with the program.
+    import json
+    from pathlib import Path
+    script = Path(__file__).resolve()
+    directory = script.parent / '.graphimo' / script.stem / 'runs'
+    if not directory.is_dir():
+        raise FileNotFoundError(f'Local run history unavailable: {directory}')
+    rows = []
+    for path in directory.glob('*.json'):
+        try:
+            row = json.loads(path.read_text(encoding='utf-8'))
+            if (isinstance(row, dict) and row.get('id') == path.stem
+                    and row.get('status') != 'running' and isinstance(row.get('started'), (int, float))):
+                rows.append(row)
+        except (OSError, ValueError):
+            continue
+    return sorted(rows, key=lambda row: row['started'])
+"""
+
+
 def sources(project):
     files = project.graph_snapshot()['files']
     for definition in project.model.definitions.values():
@@ -142,7 +163,10 @@ def recent(project):
         except (GraphError, OSError, ValueError, KeyError, TypeError):
             # Leave damaged files intact and keep the remaining history usable.
             continue
-        rows.append({k: data.get(k) for k in ('id', 'started', 'status', 'parent', 'canvas', 'name', 'note', 'group', 'controls', 'variant')})
+        item = {k: data.get(k) for k in ('id', 'started', 'status', 'parent', 'canvas', 'name', 'note', 'group', 'controls', 'variant')}
+        item['metrics'] = sorted({key for _, step in project.run_steps.get(path.stem, ())
+                                  for key in step.get('metrics', {})})
+        rows.append(item)
     return sorted(rows, key=lambda row: row['started'], reverse=True)
 
 
