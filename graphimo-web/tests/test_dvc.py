@@ -102,6 +102,14 @@ if __name__ == "__main__":
         p.worker.join(30)
         from graphimo_web.experiments import read
         assert read(p,cached)['planned'] == []
+        version = p.state['11111111']['version']
+        (tmp_path/'trained.bin').unlink()
+        p.restore('11111111', version)
+        assert p.state['11111111']['historical']
+        missing = p.run()
+        p.worker.join(45)
+        assert read(p,missing)['planned'] == ['11111111']
+        assert (tmp_path/'trained.bin').read_bytes() == expected
         (tmp_path/'data.bin').write_bytes(b'changed')
         updated = p.run()
         p.worker.join(45)

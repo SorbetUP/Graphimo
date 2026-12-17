@@ -725,6 +725,23 @@ class Project(EditHistory):
             self.kernel.load(self.model.preamble, self.path)
             self.loaded_hash=digest
             self.push_controls()
+    def observer_outputs(self, ident):
+        from .addons import provider
+        settings = self.observers.get(ident, self.observers.get(self.model.instances[ident].function, {}))
+        stamps = {}
+        if isinstance(settings, dict):
+            for name, options in settings.items():
+                try:
+                    plugin = provider(name)
+                    if plugin is None:
+                        raise ValueError('Observer unavailable')
+                    hook = getattr(plugin, 'output_key', None)
+                    if hook and (value := hook(self.root, **options)) is not None:
+                        stamps[name] = self.hash(json.dumps(value, sort_keys=True, allow_nan=False))
+                except Exception:
+                    stamps[name] = uuid.uuid4().hex
+        return stamps
+
     def refresh_observers(self):
         from .addons import provider
         try:
@@ -752,6 +769,10 @@ class Project(EditHistory):
                     stamps[name] = uuid.uuid4().hex
             keys[ident] = self.hash(json.dumps([settings, stamps], sort_keys=True))
         changed = {i for i in self.model.instances if keys.get(i) != self.observer_keys.get(i)}
+        for ident in keys:
+            runtime = self.state[ident]
+            if runtime['status'] == 'valid' and runtime.get('observer_outputs', {}) != self.observer_outputs(ident):
+                changed.add(ident)
         if changed:
             self.invalidate(self.model.descendants(changed))
         self.observer_keys = keys
@@ -1015,6 +1036,7 @@ class Project(EditHistory):
                         'reason': checkpoint.get('reason'),
                         'ports': ctx['ports'],
                         'signature': self.signature(i),
+                        'observer_outputs': self.observer_outputs(i),
                         'controls': self.input_controls(i),
                         'digest': iteration.digest(ctx['buffer'].items, ctx['ports']),
                         'parents': {p: self.state[p].get('version') for p in self.model.deps()[i]},
@@ -1026,7 +1048,8 @@ class Project(EditHistory):
                         history.setdefault(i, []).append(record)
                         self.persist('history.json', history)
                         self.history = history
-                        self.state[i].update(status='valid', version=record['id'], seconds=record['seconds'])
+                        self.state[i].update(status='valid', version=record['id'], seconds=record['seconds'],
+                                             observer_outputs=record['observer_outputs'])
                         if any(self.state[parent].get('historical') for parent in record['parents']):
                             self.state[i]['historical'] = True
                         self.log(i, f"Completed in {record['seconds']:.2f}s", run_id=run_id, kind='node_end')
@@ -1079,6 +1102,9 @@ class Project(EditHistory):
                 parents_match = parents_match and self.input_controls(i) == rec.get('controls', {})
                 # Explicit restore selects historical output even if parent versions differ.
                 self.state[i]={'status': 'valid', 'ports': rec['ports'], 'outputs': outputs, 'version': version, 'restored': True, 'historical': not parents_match or rec['signature'] != self.signature(i)}
+                self.state[i]['observer_outputs'] = rec.get('observer_outputs', {})
+                if self.state[i]['observer_outputs'] != self.observer_outputs(i):
+                    self.state[i]['historical'] = True
                 for name in self.node_controls(i).keys() & self.controls.keys():
                     self.sync_control(i, name, self.controls[name])
         finally:
