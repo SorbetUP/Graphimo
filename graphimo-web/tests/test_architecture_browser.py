@@ -251,6 +251,19 @@ def test_terminal_and_byhand_reference(tmp_path):
             expect(page.locator('#architecture')).to_be_visible()
             expect(source).to_have_value(tiny)
             assert page.url == model_url
+            for index in range(2):
+                source.evaluate("""(el, index) => {
+                    const position = Object.keys(localStorage).find(k => k.startsWith('byhand:position:'));
+                    localStorage.setItem(position.replace(':position:', ':draft:'),
+                        JSON.stringify({file:'older', text:'draft ' + index}));
+                }""", index)
+                page.reload()
+                expect(source).to_have_value(tiny)
+                expect(frame.locator('a[download^="draft"]')).to_have_count(index + 1)
+            page.reload()
+            expect(source).to_have_value(tiny)
+            expect(frame.locator('a[download^="draft"]')).to_have_count(2)
+            assert len(runs) == 1
             page.locator('#model-back').click()
             card.hover()
             card.locator('.node-open').click()
