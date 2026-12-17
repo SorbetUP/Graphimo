@@ -86,8 +86,16 @@ def observe(model, optimizer, *, layers=None, every=10, start=0, emit=None, chec
             try:
                 import torch
                 from ...kernel_support import publish_file
+                import random
+                import sys
                 state = dict(step=step, model=model.state_dict(), optimizer=opt.state_dict(),
-                             rng=torch.get_rng_state())
+                             phase='after_optimizer_step', training=model.training,
+                             rng=torch.get_rng_state(), python_rng=random.getstate())
+                # Do not import NumPy for monitoring. Keep weights_only compatibility.
+                if 'numpy' in sys.modules:
+                    with suppress(Exception):
+                        kind, keys, pos, cached, value = sys.modules['numpy'].random.get_state()
+                        state['numpy_rng'] = (kind, keys.tolist(), pos, cached, value)
                 if states:
                     state['states'] = {key: obj.state_dict() for key, obj in states.items()}
                 if torch.cuda.is_initialized():
