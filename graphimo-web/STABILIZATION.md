@@ -1,5 +1,10 @@
 # Graphimo · stabilisation
 
+Priorité régressions, optimisations suspendues (~52 ms/petit bloc, précédente mesure).
+- 8770 exécutait encore graphimo_web. Chromium avant relance : 404 iframe byhand.pytorch et deux JS xterm. Après relance graphimo_core, Sequential ouvert, code visible. Anciennes pages encore en 401 à recharger.
+- Huit imports slider dans deux canvas sauvegardés puis migrés. À l’ouverture serveur, sauvegarde source avant migration des imports directs. Chromium sur ancien canvas : Run puis clavier 1 → 2. Python -I -S testé. Autres formes d’import et restauration d’anciennes sources à auditer.
+- Présentation via More → Presentation. Chromium : plein écran, navigation, Markdown, déplacement, sauvegarde et réouverture. Reste à vérifier images, formules, tous les pipelines, installation neuve et mise à jour complète.
+
 Branche sb/graphimo-spec-v2, départ 14dafba. Tests sur projets temporaires.
 Suite lancée au départ — 157 réussis en 255,46 s. Les serveurs enfants ont pu lire des changements pendant la suite.
 Référence Chromium 1280 × 720 — canvas, bibliothèque et logs avant modification.

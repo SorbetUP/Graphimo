@@ -31,6 +31,9 @@ def artifact_roles(history):
 
 
 def create_app(project: Project, token=None, *, collection=None):
+    if 'graphimo_web.controls' in project.model.source:
+        from .migrate import migrate_project
+        migrate_project(project)
     token = token or secrets.token_urlsafe(32)
 
     @asynccontextmanager
