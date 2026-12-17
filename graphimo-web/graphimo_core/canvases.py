@@ -1,5 +1,6 @@
 """One active canvas per collection. A canvas directory moves with its history."""
 from contextlib import asynccontextmanager
+import json
 import os
 from pathlib import Path
 import shutil
@@ -70,6 +71,28 @@ class Canvases:
             raise
         return folder
 
+    @staticmethod
+    def _metadata(entry, filename):
+        path = entry.parent / '.graphimo' / entry.stem / filename
+        if path.resolve() != path:
+            raise GraphError('Linked canvas metadata is unavailable')
+        if not path.exists():
+            return {}
+        data = json.loads(path.read_text(encoding='utf-8'))
+        if not isinstance(data, dict):
+            raise GraphError('Invalid canvas metadata')
+        return data
+
+    def preview_history(self, name, ident):
+        entry = self.entry(self.change('open', name))
+        records = self._metadata(entry, 'history.json').get(ident, [])
+        if not isinstance(records, list):
+            raise GraphError('Invalid block history')
+        return [dict(run=r.get('run_id'), at=r.get('at'),
+                     values=[str(port.get('text') or port.get('summary') or port.get('type') or '')[:500]
+                             for port in r['ports'] if isinstance(port, dict)])
+                for r in reversed(records) if isinstance(r, dict) and isinstance(r.get('ports'), list)]
+
     def preview(self, name):
         """Read a saved graph without creating a Project, registry or kernel."""
         from .groups import local_imports
@@ -79,7 +102,14 @@ class Canvases:
         try:
             model = ProjectSource(source, local_imports(source, folder))
             nodes = [dict(id=i, name=model.instances[i].function) for i in model.order()]
-            return dict(source=source, nodes=nodes, edges=model.edges())
+            result = dict(source=source, nodes=nodes, edges=model.edges())
+            try:
+                layout = self._metadata(self.entry(folder), 'layout.json')
+                for node in nodes:
+                    node['position'] = layout.get(node['id'])
+            except (OSError, ValueError, GraphError):
+                result['layout_error'] = True
+            return result
         except (GraphError, SyntaxError, OSError, ValueError) as exc:
             return dict(source=source, error=str(exc))
 

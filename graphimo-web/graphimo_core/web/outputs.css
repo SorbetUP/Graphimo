@@ -317,3 +317,7 @@
 .preview-flow svg { display:block; fill:none; stroke:var(--muted); }
 .canvas-entry .preview-flow button { position:absolute; width:118px; height:32px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; background:var(--surface); color:var(--ink); border:1px solid var(--line); }
 .canvas-entry .preview-flow button:hover { border-color:var(--primary); }
+
+.preview-history:not(:empty) { display:grid; gap:6px; padding:8px; color:var(--muted); font-size:12px; }
+.preview-history select { min-width:0; width:100%; }
+.preview-history pre { margin:0; color:var(--ink); max-height:12vh; }

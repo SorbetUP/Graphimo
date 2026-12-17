@@ -130,6 +130,16 @@ def test_dev_reload_and_restart(tmp_path):
     # graphimo:instance 22222222
     g_example_22222222 = example(value=g_example_11111111)
     pass'''))
+    from graphimo_core.project import Project
+    saved = Project(other)
+    try:
+        saved.set_layout('11111111', -200, -100)
+        saved.set_layout('22222222', -200, 200)
+        saved.run()
+        saved.worker.join(30)
+        assert saved.state['22222222']['status'] == 'valid'
+    finally:
+        saved.close()
     gate = path.parent / 'hold'
     path.write_text(TEMPLATE.replace('return value * 2', '''import os, time
     for _ in range(300):
@@ -188,6 +198,12 @@ def test_dev_reload_and_restart(tmp_path):
             page.get_by_role('button', name='Other', exact=True).click()
             expect(page.locator('.preview-flow button')).to_have_count(2)
             expect(page.locator('.preview-flow path')).to_have_count(1)
+            cards = page.locator('.preview-flow button')
+            assert cards.first.bounding_box()['x'] == cards.last.bounding_box()['x']
+            cards.last.click()
+            expect(page.locator('.preview-history')).to_contain_text('4.0')
+            page.get_by_role('button', name='Auto layout').click()
+            assert cards.first.bounding_box()['x'] < cards.last.bounding_box()['x']
             assert client.state()['busy']
             gate.unlink()
             page.locator('#result-close').click()
