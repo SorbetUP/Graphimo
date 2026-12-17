@@ -198,7 +198,7 @@ def test_minimap_and_grid_snap(tmp_path):
             page.set_viewport_size({'width': 896, 'height': 822})
             page.locator('#more-btn').click()
             page.locator('#settings').click()
-            runtime_buttons = page.locator('.runtime-actions button')
+            runtime_buttons = page.locator('.runtime-actions:visible').last.locator('button')
             assert runtime_buttons.nth(1).bounding_box()['x'] >= runtime_buttons.first.bounding_box()['x'] + runtime_buttons.first.bounding_box()['width'] + 6
             page.locator('#pref-theme').select_option('dark')
             page.locator('#pref-follow').uncheck()
