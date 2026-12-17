@@ -14,6 +14,12 @@ Référence Chromium 1280 × 720 — canvas, bibliothèque et logs avant modific
 - [ ] F après B–E · Optimiser vue, transfert, rendu/routage, mutations, sérialisation, historique et déduplication selon A.
 - [ ] G après F · Historique Python, comparaisons, variantes, restauration, DVC, PyTorch, monitoring, présentation et interactions agent/humain. Suite finale sur commit figé, rapport et push.
 
+### Depuis 1be8f2d · M4 Max
+- B–C · Agent réel face à un brouillon Chromium, import Python partagé ou copie depuis les bibliothèques parentes. Liens symboliques relatifs, duplication matérialisée, déplacement refusé si la cible changerait. Test BodyPart sans addons, source historique conservée, modification de même taille et date, Python -S. Reste la gestion unifiée et le partage par import des classes apprises.
+- D · Correction du 409 pendant un retour navigateur, attente bornée 500 ms des requêtes en cours. Chromium 130 canvas, calcul, aperçu, PID, redémarrage, précédent/suivant et lien direct. Les transitions rechargent encore la page.
+- A/F · bench_scale.py, un processus Core sans addons. 130 canvas issus d’une vraie exécution, deux tours après modification 1,776/1,740 s, RSS 96,5/96,8 Mio, zéro enfant en fin de tour. Avant indexation 1,792/1,746 s et 97/97,3 Mio. Journal JSONL synthétique 100k mesures 9,77 Mo, ouverture 193 → 210 ms, RSS 156,7 → 156,5 Mio. Première page du dernier run, médiane 31 lectures 6,632 → 0,009 ms. Chargement intégral encore présent. 18 tests progress.
+- bench_scale.py --torch CPU 1 thread. 10 contrôles sur cubes float32 256³ avant/après NumPy 336/336 ms, PyTorch 14/24 µs (compteur de version), mutation détectée. MLP 200 pas Adam, médiane de 3 séries sans/avec observation tous les 10 pas, 37,77/45,44 → 37,87/44,77 ms, sorties identiques, RSS final 458 Mio. Hors stockage des échantillons, GPU non testé. Restent les autres charges A, gestion complète C/E et parcours G.
+
 ### Suite depuis bee7682 · M4 Max
 - B · Brouillons MetaBlock en conflit retrouvables après plusieurs rechargements (Chromium, deux conflits simulés sans nouvelle exécution). Reste le parcours simultané humain/agent complet.
 - C · Publication explicite depuis le sélecteur vers les dossiers communs, écriture exclusive atomique Python et addon, contrôle de révision. Chromium et tests de collision. Copies indépendantes uniquement, imports partagés et gestion graphique commune restent ouverts.
