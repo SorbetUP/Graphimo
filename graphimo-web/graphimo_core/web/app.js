@@ -681,7 +681,7 @@ async function openExperiments(preselected = []) {
             const select = el('select');
             select.setAttribute('aria-label', label);
             for (const run of runs)
-                select.add(new Option((run.name ? run.name+' · ' : '') + new Date(run.started * 1000).toLocaleString() + ' · ' + run.status + ' · ' + run.id.slice(0,8), run.id));
+                select.add(new Option(runDisplayName(run) + ' · ' + new Date(run.started * 1000).toLocaleString() + ' · ' + run.status + ' · ' + run.id.slice(0,8), run.id));
             if (selectedList.length >= 2) {
                 select.value = selectedList[index === 0 ? selectedList.length - 1 : 0];
             } else {
@@ -713,46 +713,97 @@ async function openExperiments(preselected = []) {
                 const diff = await request('experiments/compare', {earlier, later});
                 if (ticket !== generation) return;
                 output.replaceChildren();
-                const line = (label, detail) => {
-                    const row = el('div');
-                    row.append(el('strong', '', label), el('span', '', detail));
-                    output.append(row);
-                };
+                const earlierRun = runs.find(r => r.id === earlier);
                 const run = runs.find(r => r.id === later);
-                const fields = {};
-                for (const key of ['name','group','note']) {
-                    const row = el('label', '', key[0].toUpperCase()+key.slice(1));
-                    const input = el(key === 'note' ? 'textarea' : 'input');
-                    input.value = run[key] || '';
-                    input.maxLength = 4096;
-                    fields[key] = input;
-                    row.append(input);
-                    output.append(row);
+                const earlierDur = Number.isFinite(earlierRun?.seconds) ? earlierRun.seconds : (Number.isFinite(earlierRun?.duration) ? earlierRun.duration : null);
+                const laterDur = Number.isFinite(run?.seconds) ? run.seconds : (Number.isFinite(run?.duration) ? run.duration : null);
+
+                // 1. Horizontal Run Timeline
+                const timeline = el('div', 'cmp-timeline');
+                const recentRuns = [...runs].slice(0, 8).reverse();
+                for (const item of recentRuns) {
+                    const isEarlier = item.id === earlier;
+                    const isLater = item.id === later;
+                    const failed = ['error', 'failed', 'interrupted'].includes(item.status);
+                    const nodeBtn = el('button', 'cmp-tl-node' + (isEarlier ? ' is-earlier' : '') + (isLater ? ' is-later' : '') + (failed ? ' is-failed' : ''));
+                    nodeBtn.type = 'button';
+                    const durText = Number.isFinite(item.seconds) ? `${item.seconds.toFixed(1)} s` : (failed ? 'Failed' : item.status);
+                    const dateText = item.started ? formatHistoryDay(item.started) : '';
+                    nodeBtn.append(
+                        el('span', 'cmp-tl-top', runDisplayName(item)),
+                        el('span', 'cmp-tl-sub', durText),
+                        el('span', 'cmp-tl-dot'),
+                        el('span', 'cmp-tl-date', dateText),
+                    );
+                    nodeBtn.onclick = e => {
+                        choices[e.shiftKey ? 0 : 1].value = item.id;
+                        update();
+                    };
+                    timeline.append(nodeBtn);
                 }
-                output.append(button('Save run details', async () => {
-                    try {
-                        const values = Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]));
-                        Object.assign(run, await request('experiments/annotate',{run_id:later, fields:values, expected:run}));
-                        for (const field of [...choices, overlays]) {
-                            const option = [...field.options].find(o => o.value === later);
-                            option.text = (run.name || run.id.slice(0,8)) + ' · ' + run.status + ' · ' + run.id.slice(0,8);
-                        }
-                        tree.querySelector('[data-run="'+later+'"]').textContent = (run.name || later.slice(0,8))+' · '+run.status;
-                        toast('Run details saved');
-                    } catch(e) { toast(e.message,true); }
-                }, ['running','unfinished'].includes(run.status)));
+                output.append(timeline);
+
+                // 2. Headline + KPI Cards
+                const changed = Object.entries(diff.blocks).filter(([id,delta]) =>
+                    state.instances.some(n => n.id === id) &&
+                    ['signature','digest','status'].some(k => k in delta)).map(([id]) => id);
+                const patchLines = (diff.patch || '').split('\n');
+                const addedLines = patchLines.filter(l => l.startsWith('+') && !l.startsWith('+++')).length;
+                const removedLines = patchLines.filter(l => l.startsWith('-') && !l.startsWith('---')).length;
+
+                const hero = el('div', 'cmp-hero');
+                const headlineBox = el('div', 'cmp-headline');
+                let headlineText = `${runDisplayName(run)} vs ${runDisplayName(earlierRun)}`;
+                if (earlierDur != null && laterDur != null && earlierDur > 0) {
+                    const pct = Math.round(Math.abs(earlierDur - laterDur) / earlierDur * 100);
+                    if (pct >= 1) {
+                        headlineText = `${runDisplayName(run)} is ${pct}% ${laterDur <= earlierDur ? 'faster' : 'slower'} than ${runDisplayName(earlierRun)}`;
+                    }
+                }
+                headlineBox.append(
+                    el('h3', '', headlineText),
+                    el('p', 'hint', `${changed.length} block${changed.length === 1 ? '' : 's'} changed · ${diff.files.length} file${diff.files.length === 1 ? '' : 's'} modified · status: ${run?.status || 'unknown'}`),
+                );
+                const kpis = el('div', 'cmp-kpis');
+                const addKpi = (label, value, deltaText = '', tone = '') => {
+                    const kpi = el('div', 'cmp-kpi');
+                    kpi.append(el('span', 'cmp-kpi-label', label), el('strong', 'cmp-kpi-val', value));
+                    if (deltaText) kpi.append(el('span', 'cmp-kpi-delta' + (tone ? ' ' + tone : ''), deltaText));
+                    kpis.append(kpi);
+                };
+                if (laterDur != null) {
+                    let deltaText = '';
+                    let tone = '';
+                    if (earlierDur != null) {
+                        const d = laterDur - earlierDur;
+                        deltaText = `${d <= 0 ? '▼' : '▲'} ${Math.abs(d).toFixed(1)} s ${d <= 0 ? 'faster' : 'slower'}`;
+                        tone = d <= 0 ? 'is-good' : 'is-bad';
+                    }
+                    addKpi('Duration', `${laterDur.toFixed(1)} s`, deltaText, tone);
+                }
+                addKpi('Blocks changed', `${changed.length} / ${Object.keys(diff.blocks).length || state.instances.length}`);
+                addKpi('Code diff', diff.patch ? `+${addedLines} −${removedLines}` : 'Unchanged', diff.files.join(', '));
+                hero.append(headlineBox, kpis);
+                output.append(hero);
+
+                // 3. Chart Section (kept as direct <section> inside .run-comparison for tests)
+                const chart = el('section', 'cmp-chart-card');
+                output.append(chart);
+                compareSeries(chart, earlier, later,
+                    [...overlays.selectedOptions].map(o=>o.value).filter(k=>k!==earlier && k!==later)).catch(e => chart.textContent = e.message);
+
+                // 4. Structured Details Card
+                const detailsCard = el('div', 'cmp-details');
+                const line = (label, detail) => {
+                    const row = el('div', 'cmp-detail-row');
+                    row.append(el('strong', '', label), el('span', '', detail));
+                    detailsCard.append(row);
+                };
                 for (const [name, values] of Object.entries(diff.observers || {}))
                     line('Observers · '+name,values.map(v=>JSON.stringify(v || {})).join(' → '));
                 line('Parent', run.parent || 'No recorded parent');
                 if (diff.canvas.length) line('Canvas', diff.canvas.join(', '));
                 line('Python', diff.files.join(', ') || 'Unchanged');
-                if (diff.patch) {
-                    const details = el('details');
-                    const patch = el('pre', '', diff.patch);
-                    patch.style.cssText = 'max-height:40vh;overflow:auto;white-space:pre';
-                    details.append(el('summary','','Inspect Python changes'), patch);
-                    output.append(details);
-                }
                 for (const [name, values] of Object.entries(diff.controls))
                     line(name, values.map(v => v ?? 'default').join(' → '));
                 for (const [id, delta] of Object.entries(diff.blocks)) {
@@ -763,9 +814,15 @@ async function openExperiments(preselected = []) {
                             : k + ' ' + values.map(v => v ?? '—').join(' → '));
                     line(name, detail.join(' · ') || 'Unchanged');
                 }
-                const changed = Object.entries(diff.blocks).filter(([id,delta]) =>
-                    state.instances.some(n => n.id === id) &&
-                    ['signature','digest','status'].some(k => k in delta)).map(([id]) => id);
+                output.append(detailsCard);
+
+                if (diff.patch) {
+                    const details = el('details', 'cmp-patch');
+                    const patch = el('pre', '', diff.patch);
+                    patch.style.cssText = 'max-height:40vh;overflow:auto;white-space:pre';
+                    details.append(el('summary','','Inspect Python changes'), patch);
+                    output.append(details);
+                }
                 if (changed.length) output.append(button('Select changed blocks on canvas', () => {
                     $('result-dialog').close();
                     showDrawer(null);
@@ -773,10 +830,36 @@ async function openExperiments(preselected = []) {
                     for (const id of changed) select(id,false,true);
                     fit();
                 }));
-                const chart = el('section');
-                output.append(chart);
-                compareSeries(chart, earlier, later,
-                    [...overlays.selectedOptions].map(o=>o.value).filter(k=>k!==earlier && k!==later)).catch(e => chart.textContent = e.message);
+
+                // 5. Run Metadata & Branch
+                const metaDetails = el('div', 'cmp-meta-details');
+                metaDetails.append(el('strong', '', 'Edit run name & notes'));
+                const fields = {};
+                for (const key of ['name','group','note']) {
+                    const row = el('label', '', key[0].toUpperCase()+key.slice(1));
+                    const input = el(key === 'note' ? 'textarea' : 'input');
+                    input.value = run[key] || '';
+                    input.placeholder = key === 'name' ? runDisplayName(run) : '';
+                    input.maxLength = 4096;
+                    fields[key] = input;
+                    row.append(input);
+                    metaDetails.append(row);
+                }
+                metaDetails.append(button('Save run details', async () => {
+                    try {
+                        const values = Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]));
+                        Object.assign(run, await request('experiments/annotate',{run_id:later, fields:values, expected:run}));
+                        for (const field of [...choices, overlays]) {
+                            const option = [...field.options].find(o => o.value === later);
+                            option.text = runDisplayName(run) + ' · ' + run.status + ' · ' + run.id.slice(0,8);
+                        }
+                        tree.querySelector('[data-run="'+later+'"]').textContent = runDisplayName(run)+' · '+run.status;
+                        if (category === 'artifacts') renderLibrary();
+                        toast('Run details saved');
+                    } catch(e) { toast(e.message,true); }
+                }, ['running','unfinished'].includes(run.status)));
+                output.append(metaDetails);
+
                 const restore = el('input');
                 restore.type = 'checkbox';
                 const restoreLabel = el('label','','Restore available results from this trusted run');
@@ -813,7 +896,7 @@ async function openExperiments(preselected = []) {
         const stack = (children.get(null) || []).map(run => [run,0]);
         while (stack.length) {
             const [run, depth] = stack.pop();
-            const item = button((depth ? '↳ ' : '') + (run.name || run.id.slice(0,8)) + ' · ' + run.status, () => {
+            const item = button((depth ? '↳ ' : '') + runDisplayName(run) + ' · ' + run.status, () => {
                 choices[1].value = run.id;
                 choices[0].value = keys.has(run.parent) ? run.parent : run.id;
                 tree.open = false;
@@ -1281,6 +1364,15 @@ async function loadHistoryRuns() {
         historyRunsLoading = false;
         if (category === 'artifacts' && historyTab === 'runs') renderLibrary();
     }
+}
+const RUN_ADJ = ['brisk', 'calm', 'vivid', 'swift', 'amber', 'crisp', 'bold', 'clear', 'keen', 'warm', 'neat', 'pure', 'solar', 'lunar', 'solid', 'agile'];
+const RUN_NOUN = ['comet', 'pulse', 'prism', 'ridge', 'spark', 'orbit', 'vector', 'delta', 'forge', 'drift', 'crest', 'beacon', 'flux', 'nexus', 'scope', 'trail'];
+function runDisplayName(run) {
+    if (run?.name && String(run.name).trim()) return String(run.name).trim();
+    const id = String(run?.id || '000000');
+    let h = 0;
+    for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+    return `${RUN_ADJ[h % RUN_ADJ.length]}-${RUN_NOUN[(h >>> 4) % RUN_NOUN.length]}-${String(h % 97 + 3).padStart(2, '0')}`;
 }
 function formatHistoryDay(unixSec) {
     if (!unixSec) return 'Recent';
@@ -2183,7 +2275,7 @@ function renderLibrary() {
 
         if (!historyRunsLoaded && !historyRunsLoading) void loadHistoryRuns();
         const matchingRuns = historyRuns.filter(r =>
-            `${r.name || 'Manual'} ${r.status || ''} ${r.id || ''}`.toLowerCase().includes(q));
+            `${runDisplayName(r)} ${r.name || ''} ${r.status || ''} ${r.id || ''}`.toLowerCase().includes(q));
         let lastDay = '';
         let dayGroup = null;
         for (const run of matchingRuns) {
@@ -2207,7 +2299,7 @@ function renderLibrary() {
             };
             const check = el('span', 'history-run-check', isSelected ? '✓' : '');
             const info = el('div', 'history-run-info');
-            info.append(el('span', 'history-run-title', run.name || 'Manual'));
+            info.append(el('span', 'history-run-title', runDisplayName(run)));
             const meta = el('span', 'history-run-meta');
             const hhmm = run.started ? new Date(run.started * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--';
             const dur = Number.isFinite(run.seconds) ? `${run.seconds.toFixed(1)} s` : (Number.isFinite(run.duration) ? `${run.duration.toFixed(1)} s` : null);
