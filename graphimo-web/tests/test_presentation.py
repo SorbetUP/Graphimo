@@ -113,6 +113,22 @@ def test_presentation_workbench_rail_layout_notes_and_export(tmp_path):
             assert 'Slide One' in exported_html
             assert 'Presenter talking point' not in exported_html
 
+            # Laser pointer activates SVG trail on pointer move
+            page.locator('.ex-pill-laser').click()
+            expect(page.locator('.ex-laser-overlay')).to_be_visible()
+            page.mouse.move(400, 300)
+            page.mouse.move(460, 340)
+            expect(page.locator('.ex-laser-dot')).to_be_visible()
+
+            # Canvas tour closes modal and presents frames directly on #canvas
+            page.get_by_role('button', name='Canvas tour').click()
+            expect(page.locator('#result-dialog')).to_be_hidden()
+            expect(page.locator('body.ex-canvas-presenting')).to_have_count(1)
+            expect(page.locator('.ex-canvas-frame')).to_be_visible()
+            expect(page.locator('body > .ex-pill')).to_be_visible()
+            page.locator('body > .ex-pill').get_by_role('button', name='Exit').click()
+            expect(page.locator('body.ex-canvas-presenting')).to_have_count(0)
+
             browser.close()
     finally:
         proc.terminate()

@@ -16,6 +16,82 @@ function escapeHtml(value) {
         .replaceAll('"', '&quot;');
 }
 
+function createLaserController(host) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'ex-laser-overlay');
+    const trail = document.createElementNS(ns, 'path');
+    trail.setAttribute('class', 'ex-laser-trail');
+    const dot = document.createElementNS(ns, 'circle');
+    dot.setAttribute('class', 'ex-laser-dot');
+    dot.setAttribute('r', '5');
+    dot.style.display = 'none';
+    svg.append(trail, dot);
+
+    let active = false;
+    let rafId = 0;
+    let points = [];
+
+    function draw() {
+        const now = performance.now();
+        points = points.filter(p => now - p.t < 420);
+        if (points.length > 1) {
+            const d = points.map((p, idx) => `${idx === 0 ? 'M' : 'L'}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+            trail.setAttribute('d', d);
+            const newest = points[points.length - 1];
+            const age = (now - newest.t) / 420;
+            trail.setAttribute('stroke-width', String(Math.max(1.5, 4.5 * (1 - age))));
+            trail.setAttribute('opacity', String(Math.max(0, 0.85 * (1 - age))));
+        } else {
+            trail.setAttribute('d', '');
+        }
+        if (active || points.length) {
+            rafId = requestAnimationFrame(draw);
+        } else {
+            rafId = 0;
+        }
+    }
+
+    function onMove(e) {
+        if (!active) return;
+        dot.style.display = '';
+        dot.setAttribute('cx', String(e.clientX));
+        dot.setAttribute('cy', String(e.clientY));
+        points.push({x: e.clientX, y: e.clientY, t: performance.now()});
+        if (!rafId) rafId = requestAnimationFrame(draw);
+    }
+
+    function onLeave() {
+        dot.style.display = 'none';
+    }
+
+    return {
+        isActive: () => active,
+        toggle(force) {
+            const next = typeof force === 'boolean' ? force : !active;
+            if (next === active) return active;
+            active = next;
+            if (active) {
+                host.append(svg);
+                window.addEventListener('pointermove', onMove);
+                window.addEventListener('pointerleave', onLeave);
+                if (!rafId) rafId = requestAnimationFrame(draw);
+            } else {
+                dot.style.display = 'none';
+                points = [];
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerleave', onLeave);
+                svg.remove();
+                if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+            }
+            return active;
+        },
+        destroy() {
+            this.toggle(false);
+        },
+    };
+}
+
 function buildExportHtml(slides) {
     const sections = slides.map((slide, idx) => `
     <section class="slide${idx === 0 ? ' is-active' : ''}" data-index="${idx}">
@@ -37,18 +113,18 @@ function buildExportHtml(slides) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Presentation</title>
 <style>
-:root { color-scheme: light dark; --bg: #f6f7fb; --panel: #ffffff; --ink: #16181d; --muted: #667085; --line: #e2e5ec; --accent: #3b6ef5; }
+:root { color-scheme: light dark; --bg: #f8f9fa; --panel: #ffffff; --ink: #1b1b1f; --muted: #6e6e7a; --line: #e4e5ea; --accent: #6965db; }
 @media (prefers-color-scheme: dark) {
-    :root { --bg: #111318; --panel: #191c23; --ink: #f1f3f7; --muted: #98a2b3; --line: #2a2f3a; --accent: #6c93ff; }
+    :root { --bg: #121215; --panel: #1c1c21; --ink: #f0f0f5; --muted: #9898a6; --line: #2d2d36; --accent: #a8a5ff; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; font: 15px/1.6 system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--ink); }
-.deck { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; padding: 24px 20px 64px; }
-.slide { display: none; width: min(1160px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: clamp(20px, 3vw, 40px); box-shadow: 0 12px 32px #0001; }
+.deck { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 20px 76px; }
+.slide { display: none; width: min(1160px, 100%); background: var(--panel); border: 1.5px solid var(--line); border-radius: 14px; padding: clamp(20px, 3vw, 40px); box-shadow: 0 12px 32px #0001; }
 .slide.is-active { display: flex; flex-direction: column; gap: 18px; }
 .slide-head { display: flex; align-items: baseline; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
 .slide-head h1 { margin: 0; font-size: clamp(20px, 2.4vw, 28px); }
-.slide-num { font: 600 12px/1 ui-monospace, monospace; color: var(--muted); }
+.slide-num { font: 600 12px/1 ui-monospace, monospace; color: var(--accent); }
 .slide-image { text-align: center; }
 .slide-image img { max-width: 100%; max-height: 48vh; border-radius: 8px; }
 .slide-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); }
@@ -56,8 +132,9 @@ body { margin: 0; font: 15px/1.6 system-ui, -apple-system, sans-serif; backgroun
 .slide-grid[data-layout="single"] { grid-template-columns: minmax(0, 1fr); }
 .slide-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--bg); overflow: auto; }
 .slide-card img, .slide-card svg { max-width: 100%; height: auto; }
-.nav { position: fixed; bottom: 16px; right: 20px; display: flex; gap: 8px; background: var(--panel); border: 1px solid var(--line); padding: 6px 8px; border-radius: 10px; box-shadow: 0 8px 24px #0002; }
-.nav button { font: inherit; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+.nav { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; background: var(--panel); border: 1px solid var(--line); padding: 5px 8px; border-radius: 12px; box-shadow: 0 8px 24px #0002; }
+.nav button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.nav button:hover { background: rgba(105, 101, 219, 0.12); }
 @media print {
     body { background: #fff; color: #111; }
     .nav { display: none; }
@@ -69,9 +146,9 @@ body { margin: 0; font: 15px/1.6 system-ui, -apple-system, sans-serif; backgroun
 <body>
 <main class="deck">${sections}</main>
 <div class="nav">
-    <button type="button" id="prev">←</button>
-    <span id="counter" style="align-self:center;font-size:13px;color:var(--muted)">1 / ${slides.length}</span>
-    <button type="button" id="next">→</button>
+    <button type="button" id="prev">‹</button>
+    <span id="counter" style="align-self:center;font-size:13px;color:var(--muted);padding:0 6px">1 / ${slides.length}</span>
+    <button type="button" id="next">›</button>
 </div>
 <script>
 const slides = [...document.querySelectorAll('.slide')];
@@ -94,7 +171,129 @@ window.addEventListener('keydown', e => {
 </html>`;
 }
 
-export async function open({views, button, el, nodes, outputGrid, renderOutputs, renderMime, request, key, dialog, title, body, toast, ask}) {
+function startCanvasTour({pages, startIndex, camera, worldEl, canvasEl, button, el, onExit}) {
+    if (!camera || !worldEl || !canvasEl) return false;
+    const savedCam = camera.get();
+    let idx = Math.max(0, Math.min(startIndex, pages.length - 1));
+    let animId = 0;
+
+    document.body.classList.add('ex-canvas-presenting');
+    const frame = el('div', 'ex-canvas-frame');
+    const tag = el('div', 'ex-canvas-frame-tag');
+    frame.append(tag);
+    worldEl.append(frame);
+
+    const laser = createLaserController(document.body);
+    const pill = el('div', 'ex-pill');
+    const prevBtn = button('‹', () => go(idx - 1));
+    const counter = el('span', '', '');
+    counter.style.cssText = 'padding:0 8px;font-size:13px;font-weight:600';
+    const nextBtn = button('›', () => go(idx + 1));
+    const laserBtn = button('● Laser', () => {
+        const on = laser.toggle();
+        laserBtn.classList.toggle('is-active', on);
+    });
+    laserBtn.classList.add('ex-pill-laser');
+    const exitBtn = button('Exit', stop);
+    pill.append(prevBtn, counter, nextBtn, el('span', 'ex-pill-sep'), laserBtn, exitBtn);
+    document.body.append(pill);
+
+    function animateTo(targetPan, targetZoom) {
+        if (animId) cancelAnimationFrame(animId);
+        const start = camera.get();
+        const t0 = performance.now();
+        const duration = 360;
+        function step(now) {
+            const raw = Math.min(1, (now - t0) / duration);
+            const ease = 1 - Math.pow(1 - raw, 3);
+            camera.set(
+                {
+                    x: start.pan.x + (targetPan.x - start.pan.x) * ease,
+                    y: start.pan.y + (targetPan.y - start.pan.y) * ease,
+                },
+                start.zoom + (targetZoom - start.zoom) * ease,
+            );
+            if (raw < 1) animId = requestAnimationFrame(step);
+            else animId = 0;
+        }
+        animId = requestAnimationFrame(step);
+    }
+
+    function go(nextIdx) {
+        if (!pages[nextIdx]) return;
+        idx = nextIdx;
+        const page = pages[idx];
+        prevBtn.disabled = idx === 0;
+        nextBtn.disabled = idx === pages.length - 1;
+        counter.textContent = `${idx + 1} / ${pages.length} · ${page.name}`;
+        tag.textContent = `${idx + 1}. ${page.name}`;
+
+        const activeSet = new Set(page.ids || []);
+        for (const nodeEl of worldEl.querySelectorAll('.node')) {
+            const nid = nodeEl.id.replace(/^node-/, '');
+            nodeEl.classList.toggle('ex-dimmed', activeSet.size > 0 && !activeSet.has(nid));
+        }
+
+        const box = camera.bounds(page.ids);
+        if (box) {
+            const pad = 44;
+            frame.style.display = '';
+            frame.style.left = (box.x - pad) + 'px';
+            frame.style.top = (box.y - pad) + 'px';
+            frame.style.width = (box.width + pad * 2) + 'px';
+            frame.style.height = (box.height + pad * 2) + 'px';
+
+            const rect = canvasEl.getBoundingClientRect();
+            const vw = rect.width || window.innerWidth;
+            const vh = rect.height || window.innerHeight;
+            const fw = box.width + pad * 2;
+            const fh = box.height + pad * 2;
+            const targetZoom = Math.max(0.25, Math.min(1.6, Math.min((vw - 120) / fw, (vh - 140) / fh)));
+            const cx = box.x + box.width / 2;
+            const cy = box.y + box.height / 2;
+            animateTo({x: vw / 2 - cx * targetZoom, y: vh / 2 - cy * targetZoom}, targetZoom);
+        } else {
+            frame.style.display = 'none';
+        }
+    }
+
+    function onKey(e) {
+        if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+            e.preventDefault();
+            go(idx + 1);
+        } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+            e.preventDefault();
+            go(idx - 1);
+        } else if (e.key.toLowerCase() === 'l') {
+            e.preventDefault();
+            const on = laser.toggle();
+            laserBtn.classList.toggle('is-active', on);
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            stop();
+        }
+    }
+
+    function stop() {
+        if (animId) cancelAnimationFrame(animId);
+        window.removeEventListener('keydown', onKey, true);
+        laser.destroy();
+        frame.remove();
+        pill.remove();
+        document.body.classList.remove('ex-canvas-presenting');
+        for (const nodeEl of worldEl.querySelectorAll('.node.ex-dimmed')) {
+            nodeEl.classList.remove('ex-dimmed');
+        }
+        camera.set(savedCam.pan, savedCam.zoom);
+        if (onExit) onExit(idx);
+    }
+
+    window.addEventListener('keydown', onKey, true);
+    go(idx);
+    return true;
+}
+
+export async function open({views, button, el, nodes, outputGrid, renderOutputs, renderMime, request, key, dialog, title, body, toast, ask, camera, worldEl, canvasEl}) {
     ensureStyles();
     const byId = new Map(nodes.map(node => [node.id, node]));
     const call = data => request('addon-action/presentation', data);
@@ -114,6 +313,8 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
     let cleanSnapshot = JSON.stringify(pages);
 
     dialog.classList.add('pres-dialog');
+    const laser = createLaserController(dialog);
+
     const toolbar = el('div', 'panel-actions pres-toolbar');
     const previous = button('←', () => show(index - 1));
     const next = button('→', () => show(index + 1));
@@ -188,6 +389,15 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
         finally { exportBtn.disabled = false; }
     });
 
+    const canvasTourBtn = button('Canvas tour', () => {
+        if (!camera) return toast('Canvas camera unavailable', true);
+        dialog.close();
+        startCanvasTour({
+            pages, startIndex: index, camera, worldEl, canvasEl, button, el,
+            onExit: () => {},
+        });
+    });
+
     // Modal dialogs cannot themselves be fullscreen targets.
     const fullscreen = button('Full screen', async () => {
         if (presenting) return exit();
@@ -210,7 +420,7 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
     function changed() { if (!document.fullscreenElement) exit(); }
     document.addEventListener('fullscreenchange', changed);
 
-    toolbar.append(toggleRail, previous, next, save, exportBtn, fullscreen);
+    toolbar.append(toggleRail, previous, next, save, exportBtn, canvasTourBtn, fullscreen);
     title.after(toolbar);
 
     const progress = el('div', 'pres-progress');
@@ -220,7 +430,7 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
     const shell = el('div', 'pres-shell');
     const rail = el('aside', 'pres-rail');
     const railHead = el('div', 'pres-rail-head');
-    railHead.append(el('span', '', 'Slides'), button('+ New', async () => {
+    railHead.append(el('span', '', 'Frames'), button('+ New', async () => {
         const name = await ask({title: 'New view', value: ''});
         if (name) {
             pages.push({name, ids: []});
@@ -299,6 +509,25 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
             thumb.append(top, meta);
             railList.append(thumb);
         });
+    }
+
+    function buildBottomPill(i) {
+        const pill = el('div', 'ex-pill');
+        const pPrev = button('‹', () => show(i - 1), i === 0);
+        pPrev.title = 'Previous slide';
+        const pCount = el('span', '', `${i + 1} / ${pages.length}`);
+        pCount.style.cssText = 'padding:0 8px;font-size:12px;font-weight:600;color:var(--ex-muted)';
+        const pNext = button('›', () => show(i + 1), i === pages.length - 1);
+        pNext.title = 'Next slide';
+        const pLaser = button('● Laser', () => {
+            const on = laser.toggle();
+            pLaser.classList.toggle('is-active', on);
+        });
+        pLaser.classList.add('ex-pill-laser');
+        pLaser.classList.toggle('is-active', laser.isActive());
+        pLaser.title = 'Laser pointer (L)';
+        pill.append(pPrev, pCount, pNext, el('span', 'ex-pill-sep'), pLaser);
+        return pill;
     }
 
     function show(i) {
@@ -396,6 +625,13 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
             })
         );
 
+        const frameWrap = el('div', 'pres-frame-wrap');
+        const frameLabel = button(`Frame ${i + 1} · ${page.name}`, async () => {
+            const name = await ask({title: 'View title', value: page.name});
+            if (name) { page.name = name; updateDirty(); show(i); }
+        });
+        frameLabel.className = 'pres-frame-label';
+
         const slide = el('article', 'pres-slide');
         const grid = outputGrid([]);
         grid.className = 'pres-grid';
@@ -484,7 +720,7 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
             card.append(head);
 
             const size = page.sizes[id];
-            if (size && (page.layout === 'freeform')) {
+            if (size && page.layout === 'freeform') {
                 card.style.width = size[0] + 'px';
                 card.style.height = size[1] + 'px';
             }
@@ -516,6 +752,7 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
         }
 
         slide.append(grid);
+        frameWrap.append(frameLabel, slide);
 
         const notes = el('details', 'pres-notes');
         if (page.notes) notes.open = true;
@@ -529,7 +766,7 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
         };
         notes.append(summary, notesArea);
 
-        stage.replaceChildren(tools, slide, notes);
+        stage.replaceChildren(tools, frameWrap, notes, buildBottomPill(i));
         if (presenting) {
             toggle.click();
             caption.hidden = true;
@@ -545,7 +782,11 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
             return;
         }
         if (event.target.closest('input,textarea,select,[contenteditable],.node-result')) return;
-        if (event.key === 'ArrowRight' || event.key === 'PageDown' || (presenting && event.key === ' ')) {
+        if (event.key.toLowerCase() === 'l') {
+            event.preventDefault();
+            const on = laser.toggle();
+            dialog.querySelector('.ex-pill-laser')?.classList.toggle('is-active', on);
+        } else if (event.key === 'ArrowRight' || event.key === 'PageDown' || (presenting && event.key === ' ')) {
             event.preventDefault();
             show(index + 1);
         } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
@@ -563,6 +804,7 @@ export async function open({views, button, el, nodes, outputGrid, renderOutputs,
     dialog.addEventListener('keydown', navigate);
     dialog.addEventListener('close', () => {
         document.removeEventListener('fullscreenchange', changed);
+        laser.destroy();
         exit();
         dialog.classList.remove('pres-dialog', 'is-presenting');
         toolbar.remove();
