@@ -79,7 +79,7 @@ function createLaserController(host) {
     };
 }
 
-export async function mount({worldEl, canvasEl, button, el, toast, request, renderMime, getZoom, camera, onMutate}) {
+export async function mount({worldEl, canvasEl, button, el, toast, request, renderMime, getZoom, camera, clearNodeSelection, onMutate}) {
     ensureStyles();
     const call = data => request('addon-action/presentation', data);
     const layer = el('div', 'pres-world-layer');
@@ -107,6 +107,7 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
     }
 
     function selectItem(id) {
+        if (id !== null) clearNodeSelection?.();
         selectedItemId = id;
         for (const node of layer.querySelectorAll('.pres-canvas-item')) {
             node.classList.toggle('is-selected', node.dataset.presId === id);
