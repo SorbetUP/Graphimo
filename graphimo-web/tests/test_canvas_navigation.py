@@ -67,6 +67,7 @@ def test_navigate_and_present(tmp_path):
             page.locator('#ask-input').fill('Lab/Automation')
             with page.expect_navigation():
                 page.locator('#ask-confirm').click()
+            expect(page.locator('#project-name')).to_have_text('main.py')
             page.locator('#add-tool').click()
             page.locator('#search').fill('normalize')
             expect(page.locator('.palette-card').filter(has_text='Independent copy')).to_be_visible()

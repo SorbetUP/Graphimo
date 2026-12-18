@@ -3249,7 +3249,7 @@ $('run-force').onclick = () => {
     safeAction('run', { force: true, parallel });
     $('settings-dialog').close();
 };
-let copiedBlocks;
+let copiedBlocks, lastCopiedAddon;
 async function pasteBlocks() {
     if (!copiedBlocks || copiedBlocks.scope !== currentScope()?.path)
         return toast('Copy blocks in this graph first.');
@@ -3311,10 +3311,20 @@ window.addEventListener('keydown', e => {
                         line.classList.toggle('highlight', highlight);
                 }
                 renderMinimap();
-            } else if (key === 'c' && ids.length) {
-                copiedBlocks = {scope:currentScope()?.path, ids, count:0};
-                toast('Copied ' + ids.length + (ids.length === 1 ? ' block' : ' blocks'));
-            } else if (key === 'v' && !e.repeat) pasteBlocks();
+            } else if (key === 'c') {
+                lastCopiedAddon = null;
+                if (ids.length) {
+                    copiedBlocks = {scope:currentScope()?.path, ids, count:0};
+                    toast('Copied ' + ids.length + (ids.length === 1 ? ' block' : ' blocks'));
+                } else {
+                    for (const ctrl of canvasAddons.values()) {
+                        if (ctrl.onCopy?.()) { lastCopiedAddon = ctrl; break; }
+                    }
+                }
+            } else if (key === 'v' && !e.repeat) {
+                if (lastCopiedAddon) lastCopiedAddon.onPaste?.();
+                else pasteBlocks();
+            }
             return;
         }
         if (key === 'z') { e.preventDefault(); safeAction(e.shiftKey ? 'edit/redo' : 'edit/undo', {}); }
