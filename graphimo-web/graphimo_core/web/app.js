@@ -659,25 +659,19 @@ async function openExperiments(preselected = []) {
         resultId = null;
         const body = $('result-body');
         $('result-title').textContent = 'Compare runs';
-        const form = el('div', 'settings-body');
+        const form = el('div', 'settings-body cmp-shell');
         const output = el('div', 'run-comparison');
-        const search = el('input');
+        const topBar = el('div', 'cmp-top-bar');
+        const selectorsRow = el('div', 'cmp-selectors');
+        const actionsRow = el('div', 'cmp-bar-actions');
+        const search = el('input', 'cmp-search');
         search.type = 'search';
-        search.placeholder = 'Name, metric, group, parent, parameter, date';
+        search.placeholder = 'Filter runs…';
         search.setAttribute('aria-label', 'Find runs');
-        form.append(search);
-        if (!currentScope()) {
-            const query = button('Add local history query', async () => {
-                if (!await ask({title:'Read local run manifests?', message:'Run this block to refresh. Requires the local .graphimo runs folder. For portable data, add a frozen selection instead.'})) return;
-                const {id} = await action('experiments/block', {local:true, revision:state.revision, ...palettePoint()});
-                $('result-dialog').close();
-                focusHistoryBlock(id);
-            });
-            form.append(query);
-        }
         const selectedList = Array.isArray(preselected) ? preselected.filter(id => runs.some(r => r.id === id)) : [];
         const choices = ['Earlier', 'Later'].map((label, index) => {
-            const row = el('label', '', label);
+            const row = el('label', 'cmp-select-pill');
+            row.append(el('span', '', label));
             const select = el('select');
             select.setAttribute('aria-label', label);
             for (const run of runs)
@@ -688,21 +682,32 @@ async function openExperiments(preselected = []) {
                 select.selectedIndex = Math.min(1-index, runs.length-1);
             }
             row.append(select);
-            form.append(row);
             return select;
         });
+        selectorsRow.append(choices[0].parentElement, el('span', 'cmp-vs', 'vs'), choices[1].parentElement, search);
         const overlays = el('select');
         overlays.multiple = true;
         overlays.size = Math.min(5,runs.length);
         overlays.setAttribute('aria-label','Additional runs');
         for (const option of choices[1].options) overlays.add(option.cloneNode(true));
-        const more = el('details');
+        const more = el('details', 'cmp-popover');
         if (selectedList.length > 2) {
             more.open = true;
             for (const opt of overlays.options) opt.selected = selectedList.slice(1, -1).includes(opt.value);
         }
         more.append(el('summary','','Overlay additional runs'), overlays);
-        form.append(more);
+        actionsRow.append(more);
+        if (!currentScope()) {
+            const query = button('Add local history query', async () => {
+                if (!await ask({title:'Read local run manifests?', message:'Run this block to refresh. Requires the local .graphimo runs folder. For portable data, add a frozen selection instead.'})) return;
+                const {id} = await action('experiments/block', {local:true, revision:state.revision, ...palettePoint()});
+                $('result-dialog').close();
+                focusHistoryBlock(id);
+            });
+            actionsRow.append(query);
+        }
+        topBar.append(selectorsRow, actionsRow);
+        form.append(topBar);
         overlays.onchange = () => update();
         let generation = 0;
         async function update() {
@@ -792,7 +797,10 @@ async function openExperiments(preselected = []) {
                 compareSeries(chart, earlier, later,
                     [...overlays.selectedOptions].map(o=>o.value).filter(k=>k!==earlier && k!==later)).catch(e => chart.textContent = e.message);
 
-                // 4. Structured Details Card
+                // 4 & 5. Bottom 2-column grid (Details + Run metadata/branch)
+                const bottomGrid = el('div', 'cmp-bottom-grid');
+                const leftCol = el('div', 'cmp-col');
+                const rightCol = el('div', 'cmp-col');
                 const detailsCard = el('div', 'cmp-details');
                 const line = (label, detail) => {
                     const row = el('div', 'cmp-detail-row');
@@ -814,16 +822,16 @@ async function openExperiments(preselected = []) {
                             : k + ' ' + values.map(v => v ?? '—').join(' → '));
                     line(name, detail.join(' · ') || 'Unchanged');
                 }
-                output.append(detailsCard);
+                leftCol.append(detailsCard);
 
                 if (diff.patch) {
                     const details = el('details', 'cmp-patch');
                     const patch = el('pre', '', diff.patch);
                     patch.style.cssText = 'max-height:40vh;overflow:auto;white-space:pre';
                     details.append(el('summary','','Inspect Python changes'), patch);
-                    output.append(details);
+                    leftCol.append(details);
                 }
-                if (changed.length) output.append(button('Select changed blocks on canvas', () => {
+                if (changed.length) leftCol.append(button('Select changed blocks on canvas', () => {
                     $('result-dialog').close();
                     showDrawer(null);
                     select(null,false);
@@ -831,7 +839,6 @@ async function openExperiments(preselected = []) {
                     fit();
                 }));
 
-                // 5. Run Metadata & Branch
                 const metaDetails = el('div', 'cmp-meta-details');
                 metaDetails.append(el('strong', '', 'Edit run name & notes'));
                 const fields = {};
@@ -858,14 +865,15 @@ async function openExperiments(preselected = []) {
                         toast('Run details saved');
                     } catch(e) { toast(e.message,true); }
                 }, ['running','unfinished'].includes(run.status)));
-                output.append(metaDetails);
+                rightCol.append(metaDetails);
 
+                const branchCard = el('div', 'cmp-branch-card');
                 const restore = el('input');
                 restore.type = 'checkbox';
                 const restoreLabel = el('label','','Restore available results from this trusted run');
                 restoreLabel.prepend(restore);
-                if (run.canvas) output.append(restoreLabel);
-                if (run.canvas) output.append(button('Branch from later graph', async () => {
+                if (run.canvas) branchCard.append(restoreLabel);
+                if (run.canvas) branchCard.append(button('Branch from later graph', async () => {
                     const revision = state.revision;
                     if (!await ask({title:'Restore graph and start a branch?', message:'Replace managed Python, addon state, layout, controls and recorded observers. Observers can write files on the next run. Restoring values can execute saved Python. External data and the environment are excluded.', confirmLabel:'Restore graph'})) return;
                     try {
@@ -876,14 +884,17 @@ async function openExperiments(preselected = []) {
                         fit();
                     } catch (e) { toast(e.message, true); }
                 }, state.busy));
-                if (run.canvas) output.append(button('Download graph + addon state', () =>
+                if (run.canvas) branchCard.append(button('Download graph + addon state', () =>
                     download('experiments/' + later + '/python?workspace=true', 'canvas-' + later + '.zip').catch(e => toast(e.message, true))));
-                output.append(button('Download later Python', () =>
+                branchCard.append(button('Download later Python', () =>
                     download('experiments/' + later + '/python', 'graphimo-' + later + '.zip').catch(e => toast(e.message, true))));
+                rightCol.append(branchCard);
+                bottomGrid.append(leftCol, rightCol);
+                output.append(bottomGrid);
             } catch (e) { if (ticket === generation) output.textContent = e.message; }
         }
         for (const field of choices) field.onchange = update;
-        const tree = el('details');
+        const tree = el('details', 'cmp-popover');
         tree.append(el('summary', '', 'Run lineage · ' + runs.length));
         const items = new Map();
         const children = new Map();
@@ -917,8 +928,10 @@ async function openExperiments(preselected = []) {
                 items.get(run.id)?.classList.toggle('hidden',hide);
             }
         };
-        form.append(tree,output);
+        actionsRow.append(tree);
+        form.append(output);
         body.replaceChildren(form);
+        $('result-dialog').classList.add('cmp-dialog');
         $('result-dialog').showModal();
         await update();
     } catch (e) { toast(e.message, true); }
@@ -1092,6 +1105,7 @@ $('result-close').onclick = () => $('result-dialog').close();
 $('result-dialog').onclose = () => {
     resultId = null;
     $('save-view').hidden = true;
+    $('result-dialog').classList.remove('cmp-dialog');
 };
 function inlineInput(n, p, linked, instances) {
     if (linked) {
