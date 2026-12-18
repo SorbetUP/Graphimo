@@ -390,8 +390,10 @@ export async function openComparison({button, el, toast, request, key, dialog, t
     }
 
     if (dialog.open) dialog.close();
+    document.body.classList.add('cmp-active');
     dialog.addEventListener('close', () => {
         dialog.classList.remove('cmp-dialog');
+        document.body.classList.remove('cmp-active');
     }, {once: true});
 
     renderChips();

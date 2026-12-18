@@ -816,8 +816,12 @@ html, body, #canvas, .canvas { overscroll-behavior-x: none; }
 .history-compare-cta:hover { filter: brightness(1.06); }
 :root:not([data-theme="dark"]) .history-compare-cta { color: #ffffff; }
 
-/* Unified History -> Compare panels (docked to the left of History) */
-#result-dialog.cmp-dialog[open] { position: fixed; top: 14px; bottom: 14px; left: 14px; right: calc(var(--drawer-width, 340px) + 28px); width: auto; height: auto; max-width: none; max-height: none; margin: 0; z-index: 9; }
+/* Unified History -> Compare panels (docked to the left of compact History) */
+body.cmp-active #library.is-history { width: max(165px, calc(var(--drawer-width, 340px) * 0.5)); transition: width 160ms ease; }
+body.cmp-active #library.is-history .history-run-card { padding: 6px 7px; gap: 7px; }
+body.cmp-active #library.is-history .history-run-title { font-size: 12px; }
+body.cmp-active #library.is-history .history-run-meta { font-size: 10px; }
+#result-dialog.cmp-dialog[open] { position: fixed; top: 14px; bottom: 14px; left: 14px; right: calc(max(165px, var(--drawer-width, 340px) * 0.5) + 26px); width: auto; height: auto; max-width: none; max-height: none; margin: 0; z-index: 9; }
 @media (max-width: 820px) { #result-dialog.cmp-dialog[open] { right: 14px; } }
 #result-dialog.cmp-dialog #result-body { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; max-height: none; padding: 0; overflow: hidden; }
 .cmp-root { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
