@@ -108,6 +108,26 @@ def test_presentation_metablocks_on_canvas(tmp_path):
             frames.nth(1).get_by_label('Slide title').fill('First')
             frames.nth(1).get_by_label('Slide title').press('Enter')
 
+            # Drag top frame by its bottom border and resize from its bottom-right corner
+            box_before = frames.nth(1).bounding_box()
+            edge = frames.nth(1).locator('.pres-frame-edge-bottom').bounding_box()
+            page.mouse.move(edge['x'] + edge['width'] / 2, edge['y'] + edge['height'] / 2)
+            page.mouse.down()
+            page.mouse.move(edge['x'] + edge['width'] / 2 + 40, edge['y'] + edge['height'] / 2 + 25)
+            page.mouse.up()
+            box_moved = frames.nth(1).bounding_box()
+            assert box_moved['x'] > box_before['x'] + 20
+            assert box_moved['y'] > box_before['y'] + 10
+
+            corner = frames.nth(1).locator('.pres-frame-corner-se').bounding_box()
+            page.mouse.move(corner['x'] + corner['width'] / 2, corner['y'] + corner['height'] / 2)
+            page.mouse.down()
+            page.mouse.move(corner['x'] + corner['width'] / 2 + 50, corner['y'] + corner['height'] / 2 + 30)
+            page.mouse.up()
+            box_resized = frames.nth(1).bounding_box()
+            assert box_resized['width'] > box_moved['width'] + 25
+            assert box_resized['height'] > box_moved['height'] + 15
+
             # Add a Text Block and edit text directly without touching Python code
             page.locator('#add-tool').click()
             page.locator('#search').fill('Text Block')
@@ -135,19 +155,46 @@ def test_presentation_metablocks_on_canvas(tmp_path):
             expect(page.locator('.pres-canvas-text .pres-text-render')).to_contain_text('Hello Slides')
             expect(page.locator('.pres-canvas-image img')).to_be_visible()
 
-            # Start Presentation Mode and navigate slides with ArrowRight / ArrowLeft / Escape
+            # Present button is hidden until a frame is selected
+            expect(page.locator('#pres-start-btn')).to_be_hidden()
+
+            # Select the "First" frame (nth(1)) -> Present button appears and starts at 1 / 2 · First
+            page.locator('.pres-canvas-frame').nth(1).locator('.pres-frame-edge-bottom').click()
+            expect(page.locator('#pres-start-btn')).to_be_visible()
             page.locator('#pres-start-btn').click()
             expect(page.locator('body.pres-presenting')).to_have_count(1)
-            expect(page.locator('.pres-present-pill')).to_contain_text('1 / 2 · First')
+            expect(page.locator('nav.dock .pres-dock-controls')).to_contain_text('1 / 2 · First')
+            expect(page.locator('#select-tool')).to_be_hidden()
+            expect(page.locator('.pres-canvas-frame').nth(0)).to_be_hidden()
 
             page.keyboard.press('ArrowRight')
-            expect(page.locator('.pres-present-pill')).to_contain_text('2 / 2 · Second')
+            expect(page.locator('nav.dock .pres-dock-controls')).to_contain_text('2 / 2 · Second')
+            expect(page.locator('.pres-canvas-frame').nth(1)).to_be_hidden()
 
             page.keyboard.press('ArrowLeft')
-            expect(page.locator('.pres-present-pill')).to_contain_text('1 / 2 · First')
+            expect(page.locator('nav.dock .pres-dock-controls')).to_contain_text('1 / 2 · First')
 
             page.keyboard.press('Escape')
             expect(page.locator('body.pres-presenting')).to_have_count(0)
+            expect(page.locator('#select-tool')).to_be_visible()
+
+            # Selecting the "Second" frame (nth(0), order 2) starts presentation on 2 / 2 · Second
+            page.locator('.pres-canvas-frame').nth(0).locator('.pres-frame-edge-bottom').click()
+            page.locator('#pres-start-btn').click()
+            expect(page.locator('nav.dock .pres-dock-controls')).to_contain_text('2 / 2 · Second')
+            page.keyboard.press('Escape')
+
+            # Copy & paste a Frame with Ctrl+C / Ctrl+V
+            page.locator('.pres-canvas-frame').nth(0).locator('.pres-frame-edge-bottom').click()
+            page.keyboard.press('Control+c')
+            page.keyboard.press('Control+v')
+            expect(page.locator('.pres-canvas-frame')).to_have_count(3)
+
+            # Copy & paste an Image Block with Ctrl+C / Ctrl+V
+            page.locator('.pres-canvas-image').first.locator('.pres-image-body').click()
+            page.keyboard.press('Control+c')
+            page.keyboard.press('Control+v')
+            expect(page.locator('.pres-canvas-image')).to_have_count(2)
 
             browser.close()
     finally:

@@ -88,16 +88,35 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
     let items = [];
     let revision = null;
     let saving = Promise.resolve();
+    let selectedItemId = null;
+    let copiedItem = null;
+    let pasteCount = 0;
 
-    const presentBtn = button('▶ Present', () => startPresentation());
+    const presentBtn = button('▶ Present', () => startPresentation(selectedItemId));
     presentBtn.id = 'pres-start-btn';
     presentBtn.className = 'pres-canvas-present-btn';
     presentBtn.hidden = true;
     canvasEl?.append(presentBtn);
 
     function syncToolbar() {
-        presentBtn.hidden = !items.some(item => item.kind === 'frame');
+        const selected = items.find(it => it.id === selectedItemId);
+        if (!selected) selectedItemId = null;
+        presentBtn.hidden = !(selected && selected.kind === 'frame');
     }
+
+    function selectItem(id) {
+        selectedItemId = id;
+        for (const node of layer.querySelectorAll('.pres-canvas-item')) {
+            node.classList.toggle('is-selected', node.dataset.presId === id);
+        }
+        syncToolbar();
+    }
+
+    canvasEl?.addEventListener('pointerdown', e => {
+        if (!e.target.closest('.pres-canvas-item, #pres-start-btn')) {
+            selectItem(null);
+        }
+    });
 
     async function load() {
         try {
@@ -122,11 +141,12 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
         return saving;
     }
 
-    function attachDrag(handle, item, box) {
+    function attachDrag(handle, item, box, skipInteractive = true) {
         handle.onpointerdown = event => {
-            if (event.target.closest('input,button,textarea')) return;
+            if (skipInteractive && event.target.closest('input,button,textarea')) return;
             event.stopPropagation();
             event.preventDefault();
+            selectItem(item.id);
             const startX = item.x;
             const startY = item.y;
             const originX = event.clientX;
@@ -146,30 +166,40 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
         };
     }
 
-    function attachResize(handle, item, box, minW, minH) {
+    function attachResize(handle, item, box, minW, minH, corner = 'se') {
         handle.onpointerdown = event => {
             event.stopPropagation();
             event.preventDefault();
-            const startW = item.width;
-            const startH = item.height;
-            const originX = event.clientX;
-            const originY = event.clientY;
+            selectItem(item.id);
+            const startX = item.x, startY = item.y;
+            const startW = item.width, startH = item.height;
+            const originX = event.clientX, originY = event.clientY;
             const z = getZoom() || 1;
+            const west = corner.includes('w'), north = corner.includes('n');
             handle.setPointerCapture(event.pointerId);
             handle.onpointermove = e => {
-                item.width = Math.max(minW, Math.round(startW + (e.clientX - originX) / z));
-                item.height = Math.max(minH, Math.round(startH + (e.clientY - originY) / z));
+                const dx = (e.clientX - originX) / z;
+                const dy = (e.clientY - originY) / z;
+                const nextW = Math.max(minW, Math.round(west ? startW - dx : startW + dx));
+                const nextH = Math.max(minH, Math.round(north ? startH - dy : startH + dy));
+                if (west) item.x = Math.round(startX + (startW - nextW));
+                if (north) item.y = Math.round(startY + (startH - nextH));
+                item.width = nextW;
+                item.height = nextH;
+                box.style.left = item.x + 'px';
+                box.style.top = item.y + 'px';
                 box.style.width = item.width + 'px';
                 box.style.height = item.height + 'px';
             };
             handle.onlostpointercapture = () => {
                 handle.onpointermove = null;
-                if (item.width !== startW || item.height !== startH) save();
+                if (item.x !== startX || item.y !== startY || item.width !== startW || item.height !== startH) save();
             };
         };
     }
 
     function removeItem(id) {
+        if (selectedItemId === id) selectedItemId = null;
         items = items.filter(it => it.id !== id);
         renderAll();
         save();
@@ -216,12 +246,26 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
         delBtn.title = 'Remove frame';
         delBtn.setAttribute('aria-label', 'Remove frame');
 
-        head.append(orderInput, titleInput, playBtn, delBtn);
+        const grip = el('span', 'pres-frame-grip', '⠿');
+        grip.title = 'Drag to move frame';
+        head.append(grip, orderInput, titleInput, playBtn, delBtn);
         attachDrag(head, item, box);
 
-        const resize = el('div', 'pres-resize-handle');
-        attachResize(resize, item, box, 240, 160);
-        box.append(head, resize);
+        for (const side of ['top', 'right', 'bottom', 'left']) {
+            const edge = el('div', 'pres-frame-edge pres-frame-edge-' + side);
+            edge.title = 'Drag to move frame';
+            attachDrag(edge, item, box);
+            box.append(edge);
+        }
+        for (const corner of ['nw', 'ne', 'sw', 'se']) {
+            const handle = el('div', 'pres-frame-corner pres-frame-corner-' + corner);
+            handle.title = 'Drag to resize frame';
+            attachResize(handle, item, box, 240, 160, corner);
+            box.append(handle);
+        }
+        box.append(head);
+        if (item.id === selectedItemId) box.classList.add('is-selected');
+        box.addEventListener('pointerdown', () => selectItem(item.id), true);
         return box;
     }
 
@@ -233,14 +277,18 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
         box.style.width = item.width + 'px';
         box.style.height = item.height + 'px';
 
-        const head = el('div', 'pres-item-head');
-        head.append(el('span', '', 'Text'), button('×', () => removeItem(item.id)));
-        attachDrag(head, item, box);
+        const tools = el('div', 'pres-item-tools');
+        const grip = el('span', 'pres-item-grip', '⠿');
+        grip.title = 'Drag to move text';
+        attachDrag(grip, item, box, false);
+        const delBtn = button('×', () => removeItem(item.id));
+        delBtn.title = 'Delete text';
+        tools.append(grip, delBtn);
 
         const body = el('div', 'pres-text-body');
         const rendered = el('div', 'pres-text-render');
         const editor = el('textarea', 'pres-text-editor');
-        editor.placeholder = 'Write text or Markdown…';
+        editor.placeholder = 'Write text…';
         editor.setAttribute('aria-label', 'Text block content');
         editor.hidden = true;
 
@@ -248,7 +296,7 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             const text = item.text || '';
             if (!text.trim()) {
                 rendered.classList.add('is-placeholder');
-                rendered.textContent = 'Click to write text…';
+                rendered.textContent = 'Click to write…';
                 return;
             }
             rendered.classList.remove('is-placeholder');
@@ -260,7 +308,10 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             }
         }
 
-        body.onpointerdown = e => e.stopPropagation();
+        body.onpointerdown = e => {
+            e.stopPropagation();
+            selectItem(item.id);
+        };
         body.onclick = e => {
             e.stopPropagation();
             if (!editor.hidden) return;
@@ -283,8 +334,9 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
         refreshView();
 
         const resize = el('div', 'pres-resize-handle');
-        attachResize(resize, item, box, 180, 100);
-        box.append(head, body, resize);
+        attachResize(resize, item, box, 80, 32);
+        box.append(tools, body, resize);
+        if (item.id === selectedItemId) box.classList.add('is-selected');
         return box;
     }
 
@@ -296,17 +348,15 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
         box.style.width = item.width + 'px';
         box.style.height = item.height + 'px';
 
-        const head = el('div', 'pres-item-head');
-        const actions = el('div');
-        actions.style.display = 'flex';
-        actions.style.gap = '2px';
+        const tools = el('div', 'pres-item-tools');
+        const grip = el('span', 'pres-item-grip', '⠿');
+        grip.title = 'Drag to move image';
+        attachDrag(grip, item, box, false);
         const pickBtn = button('↺', () => fileInput.click());
         pickBtn.title = 'Replace image';
         const delBtn = button('×', () => removeItem(item.id));
-        delBtn.title = 'Remove image block';
-        actions.append(pickBtn, delBtn);
-        head.append(el('span', '', 'Image'), actions);
-        attachDrag(head, item, box);
+        delBtn.title = 'Remove image';
+        tools.append(grip, pickBtn, delBtn);
 
         const body = el('div', 'pres-image-body');
         const fileInput = el('input');
@@ -332,15 +382,16 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
                 const img = el('img');
                 img.src = item.image;
                 body.append(img);
+                attachDrag(body, item, box, false);
             } else {
-                const drop = el('div', 'pres-image-drop', 'Drop image here or click to choose');
+                const drop = el('div', 'pres-image-drop', 'Drop image or click');
                 drop.onclick = e => { e.stopPropagation(); fileInput.click(); };
+                body.onpointerdown = e => { e.stopPropagation(); selectItem(item.id); };
                 body.append(drop);
             }
         }
 
         fileInput.onchange = () => { if (fileInput.files[0]) loadFile(fileInput.files[0]); };
-        body.onpointerdown = e => e.stopPropagation();
         body.ondragover = e => { e.preventDefault(); e.stopPropagation(); body.classList.add('is-dragover'); };
         body.ondragleave = () => body.classList.remove('is-dragover');
         body.ondrop = e => {
@@ -354,8 +405,9 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
         renderImageContent();
 
         const resize = el('div', 'pres-resize-handle');
-        attachResize(resize, item, box, 160, 120);
-        box.append(head, body, resize);
+        attachResize(resize, item, box, 80, 60);
+        box.append(tools, body, resize);
+        if (item.id === selectedItemId) box.classList.add('is-selected');
         return box;
     }
 
@@ -383,7 +435,8 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
 
         document.body.classList.add('pres-presenting');
         const laser = createLaserController(document.body);
-        const pill = el('div', 'pres-present-pill');
+        const dock = document.querySelector('nav.dock') || document.body;
+        const controls = el('div', 'pres-dock-controls');
         const prevBtn = button('‹', () => go(idx - 1));
         prevBtn.setAttribute('aria-label', 'Previous slide');
         const counter = el('span', '', '');
@@ -394,8 +447,8 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             laserBtn.classList.toggle('is-active', laser.toggle());
         });
         const exitBtn = button('Exit', stop);
-        pill.append(prevBtn, counter, nextBtn, el('span', 'pres-pill-sep'), laserBtn, exitBtn);
-        document.body.append(pill);
+        controls.append(prevBtn, counter, nextBtn, el('span', 'pres-pill-sep'), laserBtn, exitBtn);
+        dock.append(controls);
 
         function animateTo(targetPan, targetZoom) {
             if (animId) cancelAnimationFrame(animId);
@@ -459,7 +512,7 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             if (animId) cancelAnimationFrame(animId);
             window.removeEventListener('keydown', onKey, true);
             laser.destroy();
-            pill.remove();
+            controls.remove();
             document.body.classList.remove('pres-presenting');
             for (const elFrame of layer.querySelectorAll('.is-active-slide')) {
                 elFrame.classList.remove('is-active-slide');
@@ -486,14 +539,43 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
                 const order = maxOrder + 1;
                 created = {id: makeId(), kind: 'frame', x, y, width: 620, height: 420, order, title: 'Slide ' + order};
             } else if (kind === 'text') {
-                created = {id: makeId(), kind: 'text', x, y, width: 320, height: 180, text: ''};
+                created = {id: makeId(), kind: 'text', x, y, width: 240, height: 64, text: ''};
             } else {
-                created = {id: makeId(), kind: 'image', x, y, width: 340, height: 240, image: ''};
+                created = {id: makeId(), kind: 'image', x, y, width: 260, height: 180, image: ''};
             }
             items.push(created);
+            selectedItemId = created.id;
             renderAll();
             await save();
             return created;
+        },
+        onCopy() {
+            const item = items.find(it => it.id === selectedItemId);
+            if (!item) return false;
+            copiedItem = JSON.parse(JSON.stringify(item));
+            pasteCount = 0;
+            toast(`Copied ${item.kind}`);
+            return true;
+        },
+        async onPaste() {
+            if (!copiedItem) return false;
+            const offset = ++pasteCount * 36;
+            const clone = JSON.parse(JSON.stringify(copiedItem));
+            clone.id = makeId();
+            clone.x = Math.round(clone.x + offset);
+            clone.y = Math.round(clone.y + offset);
+            if (clone.kind === 'frame') {
+                const maxOrder = items
+                    .filter(it => it.kind === 'frame')
+                    .reduce((m, it) => Math.max(m, Number(it.order) || 0), 0);
+                clone.order = maxOrder + 1;
+                clone.title = `${clone.title || 'Slide'} (copy)`;
+            }
+            items.push(clone);
+            selectedItemId = clone.id;
+            renderAll();
+            await save();
+            return true;
         },
     };
 }
