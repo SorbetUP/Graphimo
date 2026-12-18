@@ -9,6 +9,7 @@
 <section id="library" class="panel drawer library hidden" aria-label="Component library">
     <div class="panel-heading"><strong>Library</strong><div class="panel-heading-actions"><button id="refresh-library" aria-label="Refresh library" title="Refresh library"></button><button id="collapse-library" aria-label="Close library">×</button></div></div>
     <div id="library-content">
+        <div id="history-tabs" class="history-tabs hidden" role="group" aria-label="History sections"><button data-history-tab="runs" aria-pressed="true">Runs</button><button data-history-tab="files" aria-pressed="false">Files</button></div>
         <input id="search" type="search" placeholder="Search blocks…" aria-label="Search blocks">
         <div class="library-tabs" role="group" aria-label="Library categories">
         <button data-category="all" aria-pressed="true">Blocks</button>
@@ -43,7 +44,7 @@
 <nav class="utility-pill panel" aria-label="Project tools"><button id="logs-btn" aria-controls="terminal" aria-expanded="false">Terminal</button></nav>
 <div id="minimap" class="minimap panel" aria-label="Canvas mini-map"><svg id="minimap-svg" class="minimap-svg" aria-hidden="true"></svg></div>
 <div id="more-menu" class="panel popup-menu hidden">
-    <small id="project-menu-label">Project</small><button id="stop" disabled>Interrupt kernel</button><button id="artifacts-action">Artifacts</button><button id="saved-views" hidden>Saved views</button><div class="menu-divider"></div><button id="export-python">Share Python project</button><button id="settings">Settings</button>
+    <small id="project-menu-label">Project</small><button id="stop" disabled>Interrupt kernel</button><button id="artifacts-action">History</button><button id="saved-views" hidden>Saved views</button><div class="menu-divider"></div><button id="export-python">Share Python project</button><button id="settings">Settings</button>
 </div>
 
 <dialog id="source-dialog"><div class="dialog-head"><div><strong>Code</strong><small>Python source</small></div><button id="close-source" aria-label="Close source">×</button></div><textarea id="source-editor" spellcheck="false" aria-label="Python source"></textarea><div class="dialog-footer"><span id="source-error"></span><button id="save-source" class="primary">Save & rebuild graph</button></div></dialog>

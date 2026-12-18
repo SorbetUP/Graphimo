@@ -75,9 +75,12 @@ function setTool(value) {
 
 function setCategory(value) {
     category = value;
-    $('library').querySelector('.panel-heading strong').textContent = value === 'artifacts' ? 'Artifacts' : 'Library';
+    $('library').classList.toggle('is-history', value === 'artifacts');
+    $('library').querySelector('.panel-heading strong').textContent = value === 'artifacts' ? 'History' : 'Library';
     $('library').querySelector('.library-tabs').classList.toggle('hidden', value === 'artifacts');
-    $('search').placeholder = value === 'artifacts' ? 'Search artifacts, blocks or run IDs…' : 'Search blocks…';
+    $('history-tabs').classList.toggle('hidden', value !== 'artifacts');
+    $('refresh-library').classList.toggle('hidden', value === 'artifacts');
+    $('search').placeholder = value === 'artifacts' ? 'Search' : 'Search blocks…';
     document.querySelectorAll('[data-category]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.category === value)));
     $('palette').classList.toggle('hidden', value !== 'all');
     $('components').classList.toggle('hidden', value === 'all');
@@ -649,7 +652,7 @@ async function compareSeries(host, earlier, later, extra) {
     draw();
 }
 
-async function openExperiments() {
+async function openExperiments(preselected = []) {
     try {
         const runs = await request('experiments');
         if (!runs.length) return toast('Run a block first to record an experiment.');
@@ -672,13 +675,18 @@ async function openExperiments() {
             });
             form.append(query);
         }
+        const selectedList = Array.isArray(preselected) ? preselected.filter(id => runs.some(r => r.id === id)) : [];
         const choices = ['Earlier', 'Later'].map((label, index) => {
             const row = el('label', '', label);
             const select = el('select');
             select.setAttribute('aria-label', label);
             for (const run of runs)
                 select.add(new Option((run.name ? run.name+' · ' : '') + new Date(run.started * 1000).toLocaleString() + ' · ' + run.status + ' · ' + run.id.slice(0,8), run.id));
-            select.selectedIndex = Math.min(1-index, runs.length-1);
+            if (selectedList.length >= 2) {
+                select.value = selectedList[index === 0 ? selectedList.length - 1 : 0];
+            } else {
+                select.selectedIndex = Math.min(1-index, runs.length-1);
+            }
             row.append(select);
             form.append(row);
             return select;
@@ -689,6 +697,10 @@ async function openExperiments() {
         overlays.setAttribute('aria-label','Additional runs');
         for (const option of choices[1].options) overlays.add(option.cloneNode(true));
         const more = el('details');
+        if (selectedList.length > 2) {
+            more.open = true;
+            for (const opt of overlays.options) opt.selected = selectedList.slice(1, -1).includes(opt.value);
+        }
         more.append(el('summary','','Overlay additional runs'), overlays);
         form.append(more);
         overlays.onchange = () => update();
@@ -1254,6 +1266,41 @@ function ensurePresetCatalog() {
         if (category === 'presets') renderLibrary();
     }).catch(e => toast(e.message, true)).finally(() => { presetCatalogLoading = false; });
 }
+let historyTab = 'runs', historyRuns = [], historyRunsLoaded = false, historyRunsLoading = false;
+const historySelectedRuns = new Set();
+async function loadHistoryRuns() {
+    if (historyRunsLoading) return;
+    historyRunsLoading = true;
+    try {
+        historyRuns = await request('experiments');
+        historyRunsLoaded = true;
+    } catch {
+        historyRuns = [];
+        historyRunsLoaded = true;
+    } finally {
+        historyRunsLoading = false;
+        if (category === 'artifacts' && historyTab === 'runs') renderLibrary();
+    }
+}
+function formatHistoryDay(unixSec) {
+    if (!unixSec) return 'Recent';
+    const d = new Date(unixSec * 1000);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const target = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const diffDays = Math.round((today - target) / 86400000);
+    if (diffDays === 0) return 'Today';
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays > 1 && diffDays < 7) return d.toLocaleDateString(undefined, { weekday: 'long' });
+    return d.toLocaleDateString();
+}
+document.querySelectorAll('#history-tabs button').forEach(btn => {
+    btn.onclick = () => {
+        historyTab = btn.dataset.historyTab;
+        document.querySelectorAll('#history-tabs button').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+        renderLibrary();
+    };
+});
 async function loadArtifactPage(append = false) {
     if (artifactLoading) return;
     const requestId = ++artifactRequest;
@@ -2105,33 +2152,78 @@ function renderLibrary() {
     }
     list.replaceChildren();
     if (category === 'artifacts') {
-        if (!artifactLoaded && !artifactLoading) void loadArtifactPage();
-
-        const refreshArtifacts = button(artifactLoading ? 'Loading…' : 'Refresh artifacts', () => loadArtifactPage(false), artifactLoading, 'artifact-refresh');
-        list.append(refreshArtifacts);
-        if (!currentScope()) list.append(button('Compare runs', openExperiments));
-        const matchingArtifacts = artifactItems.filter(item => `${item.artifact_id} ${item.kind}`.toLowerCase().includes(q));
-        for (const artifact of matchingArtifacts) {
-            const card = el('div', 'artifact-record');
-            const fullId = artifact.artifact_id || 'Unknown artifact';
-            const visibleId = fullId.length > 24 ? `${fullId.slice(0, 12)}…${fullId.slice(-8)}` : fullId;
-            const id = el('div', 'artifact-id', visibleId);
-            id.title = fullId;
-            id.setAttribute('aria-label', `Artifact ID ${fullId}`);
-            id.tabIndex = 0;
-            const pins = Array.isArray(artifact.pins) && artifact.pins.length ? ' · pinned' : '';
-            const detail = el('small', '', `${artifact.kind || 'artifact'} · ${formatBytes(artifact.size_bytes)}${pins}`);
-            const created = artifact.created_unix ? new Date(artifact.created_unix * 1000).toLocaleString() : 'Date unavailable';
-            const copy = button('Copy ID', async () => {
-                try { await navigator.clipboard.writeText(fullId); toast('Artifact ID copied'); }
-                catch { window.getSelection().selectAllChildren(id); toast('ID selected · use Copy'); }
-            });
-            card.append(detail, copy, id, el('small', '', created));
-            list.append(card);
+        if (historyTab === 'files') {
+            if (!artifactLoaded && !artifactLoading) void loadArtifactPage();
+            const refreshArtifacts = button(artifactLoading ? 'Loading…' : 'Refresh files', () => loadArtifactPage(false), artifactLoading, 'artifact-refresh');
+            list.append(refreshArtifacts);
+            const matchingArtifacts = artifactItems.filter(item => `${item.artifact_id} ${item.kind}`.toLowerCase().includes(q));
+            for (const artifact of matchingArtifacts) {
+                const card = el('div', 'artifact-record');
+                const fullId = artifact.artifact_id || 'Unknown artifact';
+                const visibleId = fullId.length > 24 ? `${fullId.slice(0, 12)}…${fullId.slice(-8)}` : fullId;
+                const id = el('div', 'artifact-id', visibleId);
+                id.title = fullId;
+                id.setAttribute('aria-label', `Artifact ID ${fullId}`);
+                id.tabIndex = 0;
+                const pins = Array.isArray(artifact.pins) && artifact.pins.length ? ' · pinned' : '';
+                const detail = el('small', '', `${artifact.kind || 'artifact'} · ${formatBytes(artifact.size_bytes)}${pins}`);
+                const created = artifact.created_unix ? new Date(artifact.created_unix * 1000).toLocaleString() : 'Date unavailable';
+                const copy = button('Copy ID', async () => {
+                    try { await navigator.clipboard.writeText(fullId); toast('Artifact ID copied'); }
+                    catch { window.getSelection().selectAllChildren(id); toast('ID selected · use Copy'); }
+                });
+                card.append(detail, copy, id, el('small', '', created));
+                list.append(card);
+            }
+            if (artifactLoading && !artifactItems.length) list.append(el('p', 'hint', 'Loading files…'));
+            else if (!matchingArtifacts.length) list.append(el('p', 'hint', q ? 'No matching files' : 'No stored files yet.'));
+            if (artifactNext) list.append(button(artifactLoading ? 'Loading…' : 'Load more files', () => loadArtifactPage(true), artifactLoading, 'artifact-more'));
+            return;
         }
-        if (artifactLoading && !artifactItems.length) list.append(el('p', 'hint', 'Loading artifacts…'));
-        else if (!matchingArtifacts.length) list.append(el('p', 'hint', q ? 'No matching artifacts' : 'No stored artifacts yet.'));
-        if (artifactNext) list.append(button(artifactLoading ? 'Loading…' : 'Load more artifacts', () => loadArtifactPage(true), artifactLoading, 'artifact-more'));
+
+        if (!historyRunsLoaded && !historyRunsLoading) void loadHistoryRuns();
+        const matchingRuns = historyRuns.filter(r =>
+            `${r.name || 'Manual'} ${r.status || ''} ${r.id || ''}`.toLowerCase().includes(q));
+        let lastDay = '';
+        let dayGroup = null;
+        for (const run of matchingRuns) {
+            const day = formatHistoryDay(run.started);
+            if (day !== lastDay) {
+                lastDay = day;
+                list.append(el('div', 'history-day-label', day));
+                dayGroup = el('div', 'history-run-list');
+                list.append(dayGroup);
+            }
+            const selectedOrder = [...historySelectedRuns].indexOf(run.id);
+            const isSelected = selectedOrder !== -1;
+            const card = el('button', 'history-run-card' + (isSelected ? ' is-selected' : ''));
+            card.type = 'button';
+            if (isSelected) card.dataset.tone = String(selectedOrder % 3);
+            card.setAttribute('aria-pressed', String(isSelected));
+            card.onclick = () => {
+                if (historySelectedRuns.has(run.id)) historySelectedRuns.delete(run.id);
+                else historySelectedRuns.add(run.id);
+                renderLibrary();
+            };
+            const check = el('span', 'history-run-check', isSelected ? '✓' : '');
+            const info = el('div', 'history-run-info');
+            info.append(el('span', 'history-run-title', run.name || 'Manual'));
+            const meta = el('span', 'history-run-meta');
+            const hhmm = run.started ? new Date(run.started * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--';
+            const dur = Number.isFinite(run.seconds) ? `${run.seconds.toFixed(1)} s` : (Number.isFinite(run.duration) ? `${run.duration.toFixed(1)} s` : null);
+            const failed = run.status === 'error' || run.status === 'failed' || run.status === 'interrupted';
+            if (failed) {
+                meta.append(document.createTextNode(`${hhmm} · `), el('span', 'history-run-fail', 'Failed'), document.createTextNode(dur ? ` after ${dur}` : ''));
+            } else {
+                const outs = Number.isFinite(run.outputs) ? ` · ${run.outputs} output${run.outputs === 1 ? '' : 's'}` : '';
+                meta.textContent = `${hhmm}${dur ? ' · ' + dur : ''}${outs}`;
+            }
+            info.append(meta);
+            card.append(check, info);
+            dayGroup.append(card);
+        }
+        if (historyRunsLoading && !historyRuns.length) list.append(el('p', 'hint', 'Loading runs…'));
+
         list.append(el('div', 'artifact-section-title', 'Run snapshots'));
         let matches = 0;
         for (const n of state?.instances || []) {
@@ -2187,6 +2279,14 @@ function renderLibrary() {
             list.append(entry);
         }
         if (!matches) list.append(el('p', 'hint', q ? 'No matching snapshots' : 'Run a block to create result snapshots.'));
+        if (!currentScope()) {
+            const compareWrap = el('div', 'history-compare-wrap');
+            const nSel = historySelectedRuns.size;
+            const cta = button(nSel >= 2 ? `Compare ${nSel} runs` : 'Compare runs', () => openExperiments([...historySelectedRuns]), false, 'history-compare-cta');
+            cta.setAttribute('aria-label', 'Compare runs');
+            compareWrap.append(cta);
+            list.append(compareWrap);
+        }
         return;
     }
     if (category === 'presets') {
@@ -3554,6 +3654,7 @@ try {
                 worldEl:world, canvasEl:$('canvas'),
                 button, el, toast, request, renderMime,
                 getZoom:() => zoom, camera:makeCamera(),
+                clearNodeSelection:() => select(null),
                 onMutate:() => { undoSources.push(addon.id); redoSources.length = 0; },
             });
             if (ctrl) {
