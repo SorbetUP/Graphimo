@@ -1093,6 +1093,7 @@ function ensurePresetCatalog() {
 }
 let historyTab = 'runs', historyRuns = [], historyRunsLoaded = false, historyRunsLoading = false;
 const historySelectedRuns = new Set();
+const historySelectedFiles = new Set();
 async function loadHistoryRuns() {
     if (historyRunsLoading) return;
     historyRunsLoading = true;
@@ -1988,30 +1989,62 @@ function renderLibrary() {
     if (category === 'artifacts') {
         if (historyTab === 'files') {
             if (!artifactLoaded && !artifactLoading) void loadArtifactPage();
-            const refreshArtifacts = button(artifactLoading ? 'Loading…' : 'Refresh files', () => loadArtifactPage(false), artifactLoading, 'artifact-refresh');
-            list.append(refreshArtifacts);
             const matchingArtifacts = artifactItems.filter(item => `${item.artifact_id} ${item.kind}`.toLowerCase().includes(q));
+            let lastDay = '';
+            let dayGroup = null;
             for (const artifact of matchingArtifacts) {
-                const card = el('div', 'artifact-record');
                 const fullId = artifact.artifact_id || 'Unknown artifact';
-                const visibleId = fullId.length > 24 ? `${fullId.slice(0, 12)}…${fullId.slice(-8)}` : fullId;
-                const id = el('div', 'artifact-id', visibleId);
-                id.title = fullId;
-                id.setAttribute('aria-label', `Artifact ID ${fullId}`);
-                id.tabIndex = 0;
+                const day = formatHistoryDay(artifact.created_unix);
+                if (day !== lastDay) {
+                    lastDay = day;
+                    list.append(el('div', 'history-day-label', day));
+                    dayGroup = el('div', 'history-run-list');
+                    list.append(dayGroup);
+                }
+                const selectedOrder = [...historySelectedFiles].indexOf(fullId);
+                const isSelected = selectedOrder !== -1;
+                const card = el('button', 'history-run-card artifact-record' + (isSelected ? ' is-selected' : ''));
+                card.type = 'button';
+                if (isSelected) card.dataset.tone = String(selectedOrder % 3);
+                card.setAttribute('aria-pressed', String(isSelected));
+                card.onclick = () => {
+                    if (historySelectedFiles.has(fullId)) historySelectedFiles.delete(fullId);
+                    else historySelectedFiles.add(fullId);
+                    renderLibrary();
+                };
+                const check = el('span', 'history-run-check', isSelected ? '✓' : '');
+                const info = el('div', 'history-run-info');
+                info.append(el('span', 'history-run-title', artifact.kind || 'file'));
+                const meta = el('span', 'history-run-meta');
+                const hhmm = artifact.created_unix ? new Date(artifact.created_unix * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '--:--';
                 const pins = Array.isArray(artifact.pins) && artifact.pins.length ? ' · pinned' : '';
-                const detail = el('small', '', `${artifact.kind || 'artifact'} · ${formatBytes(artifact.size_bytes)}${pins}`);
-                const created = artifact.created_unix ? new Date(artifact.created_unix * 1000).toLocaleString() : 'Date unavailable';
-                const copy = button('Copy ID', async () => {
-                    try { await navigator.clipboard.writeText(fullId); toast('Artifact ID copied'); }
-                    catch { window.getSelection().selectAllChildren(id); toast('ID selected · use Copy'); }
-                });
-                card.append(detail, copy, id, el('small', '', created));
-                list.append(card);
+                const visibleId = fullId.length > 24 ? `${fullId.slice(0, 12)}…${fullId.slice(-8)}` : fullId;
+                const idSpan = el('span', 'artifact-id', visibleId);
+                idSpan.title = fullId;
+                idSpan.setAttribute('aria-label', `Artifact ID ${fullId}`);
+                meta.append(document.createTextNode(`${hhmm} · ${formatBytes(artifact.size_bytes)}${pins} · `), idSpan);
+                info.append(meta);
+                card.append(check, info);
+                dayGroup.append(card);
             }
             if (artifactLoading && !artifactItems.length) list.append(el('p', 'hint', 'Loading files…'));
             else if (!matchingArtifacts.length) list.append(el('p', 'hint', q ? 'No matching files' : 'No stored files yet.'));
             if (artifactNext) list.append(button(artifactLoading ? 'Loading…' : 'Load more files', () => loadArtifactPage(true), artifactLoading, 'artifact-more'));
+            const ctaWrap = el('div', 'history-compare-wrap');
+            const nFiles = historySelectedFiles.size;
+            const cta = button(
+                nFiles ? `Copy ${nFiles} ID${nFiles === 1 ? '' : 's'}` : (artifactLoading ? 'Refreshing…' : 'Refresh files'),
+                async () => {
+                    if (!nFiles) return loadArtifactPage(false);
+                    const text = [...historySelectedFiles].join('\n');
+                    try { await navigator.clipboard.writeText(text); toast(nFiles === 1 ? 'File ID copied' : `${nFiles} file IDs copied`); }
+                    catch { toast('Copy unavailable', true); }
+                },
+                !nFiles && artifactLoading,
+                'history-compare-cta'
+            );
+            ctaWrap.append(cta);
+            list.append(ctaWrap);
             return;
         }
 

@@ -295,10 +295,12 @@ def test_visual_browser(tmp_path):
             assert page.evaluate("Object.entries(localStorage).filter(([key]) => key.startsWith('graphimo-viewport:')).sort()") == viewport_before_drawer
             page.locator('#more-btn').click()
             page.locator('#artifacts-action').click()
+            page.locator('#history-tabs button[data-history-tab="files"]').click()
             expect(page.locator('.artifact-record')).to_contain_text('dataset')
             expect(page.locator('.artifact-record')).to_contain_text('1.5 KiB')
             expect(page.locator('.artifact-record .artifact-id')).to_have_text('a' * 12 + '…' + 'a' * 8)
             expect(page.locator('.artifact-record .artifact-id')).to_have_attribute('aria-label', 'Artifact ID ' + 'a' * 64)
+            page.locator('#history-tabs button[data-history-tab="runs"]').click()
             page.get_by_role('button', name='generate · 1 snapshots').click()
             page.get_by_role('button', name='Open snapshot generate').click()
             expect(page.locator('#result-dialog')).to_be_visible()
