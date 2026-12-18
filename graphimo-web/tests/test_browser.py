@@ -129,7 +129,7 @@ def test_browser_workflow(tmp_path):
             assert table_sizes[2]['pager'] == '4 / 4 rows · 1/1', table_sizes
             page.locator('#more-btn').click()
             page.locator('#artifacts-action').click()
-            expect(page.locator('#components')).to_contain_text('Manual')
+            expect(page.locator('#components')).to_contain_text('Today')
             page.locator('#history-tabs button[data-history-tab="files"]').click()
             expect(page.locator('#components')).to_contain_text('python-checkpoint')
             expect(page.locator('#components')).to_contain_text('run-output')
