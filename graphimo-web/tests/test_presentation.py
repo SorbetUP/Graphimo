@@ -196,6 +196,16 @@ def test_presentation_metablocks_on_canvas(tmp_path):
             page.keyboard.press('Control+v')
             expect(page.locator('.pres-canvas-image')).to_have_count(2)
 
+            # Ctrl+Z / Ctrl+Shift+Z / Delete work on presentation items
+            page.keyboard.press('Control+z')
+            expect(page.locator('.pres-canvas-image')).to_have_count(1)
+            page.keyboard.press('Control+Shift+z')
+            expect(page.locator('.pres-canvas-image')).to_have_count(2)
+            page.keyboard.press('Delete')
+            expect(page.locator('.pres-canvas-image')).to_have_count(1)
+            page.keyboard.press('Control+z')
+            expect(page.locator('.pres-canvas-image')).to_have_count(2)
+
             browser.close()
     finally:
         proc.terminate()

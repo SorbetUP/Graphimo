@@ -79,7 +79,7 @@ function createLaserController(host) {
     };
 }
 
-export async function mount({worldEl, canvasEl, button, el, toast, request, renderMime, getZoom, camera}) {
+export async function mount({worldEl, canvasEl, button, el, toast, request, renderMime, getZoom, camera, onMutate}) {
     ensureStyles();
     const call = data => request('addon-action/presentation', data);
     const layer = el('div', 'pres-world-layer');
@@ -91,6 +91,8 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
     let selectedItemId = null;
     let copiedItem = null;
     let pasteCount = 0;
+    const undoStack = [];
+    const redoStack = [];
 
     const presentBtn = button('▶ Present', () => startPresentation(selectedItemId));
     presentBtn.id = 'pres-start-btn';
@@ -141,6 +143,14 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
         return saving;
     }
 
+    function commitHistory(prevSnapshot) {
+        undoStack.push(prevSnapshot);
+        if (undoStack.length > 50) undoStack.shift();
+        redoStack.length = 0;
+        onMutate?.();
+        return save();
+    }
+
     function attachDrag(handle, item, box, skipInteractive = true) {
         handle.onpointerdown = event => {
             if (skipInteractive && event.target.closest('input,button,textarea')) return;
@@ -149,6 +159,7 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             selectItem(item.id);
             const startX = item.x;
             const startY = item.y;
+            const prevSnapshot = JSON.stringify(items);
             const originX = event.clientX;
             const originY = event.clientY;
             const z = getZoom() || 1;
@@ -161,7 +172,7 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             };
             handle.onlostpointercapture = () => {
                 handle.onpointermove = null;
-                if (item.x !== startX || item.y !== startY) save();
+                if (item.x !== startX || item.y !== startY) commitHistory(prevSnapshot);
             };
         };
     }
@@ -173,6 +184,7 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             selectItem(item.id);
             const startX = item.x, startY = item.y;
             const startW = item.width, startH = item.height;
+            const prevSnapshot = JSON.stringify(items);
             const originX = event.clientX, originY = event.clientY;
             const z = getZoom() || 1;
             const west = corner.includes('w'), north = corner.includes('n');
@@ -193,16 +205,17 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             };
             handle.onlostpointercapture = () => {
                 handle.onpointermove = null;
-                if (item.x !== startX || item.y !== startY || item.width !== startW || item.height !== startH) save();
+                if (item.x !== startX || item.y !== startY || item.width !== startW || item.height !== startH) commitHistory(prevSnapshot);
             };
         };
     }
 
     function removeItem(id) {
+        const prevSnapshot = JSON.stringify(items);
         if (selectedItemId === id) selectedItemId = null;
         items = items.filter(it => it.id !== id);
         renderAll();
-        save();
+        commitHistory(prevSnapshot);
     }
 
     function renderFrame(item) {
@@ -222,9 +235,11 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
         orderInput.setAttribute('aria-label', 'Slide order');
         orderInput.onchange = () => {
             const val = Math.max(1, parseInt(orderInput.value, 10) || 1);
+            if (val === item.order) { orderInput.value = String(val); return; }
+            const prevSnapshot = JSON.stringify(items);
             item.order = val;
             orderInput.value = String(val);
-            save();
+            commitHistory(prevSnapshot);
         };
 
         const titleInput = el('input', 'pres-frame-title');
@@ -233,9 +248,12 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
         titleInput.placeholder = 'Slide title';
         titleInput.setAttribute('aria-label', 'Slide title');
         titleInput.onchange = () => {
-            item.title = titleInput.value.trim() || 'Slide';
-            titleInput.value = item.title;
-            save();
+            const nextTitle = titleInput.value.trim() || 'Slide';
+            titleInput.value = nextTitle;
+            if (nextTitle === item.title) return;
+            const prevSnapshot = JSON.stringify(items);
+            item.title = nextTitle;
+            commitHistory(prevSnapshot);
         };
 
         const playBtn = button('▶', () => startPresentation(item.id));
@@ -323,11 +341,12 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
         editor.onpointerdown = e => e.stopPropagation();
         editor.onblur = () => {
             const changed = editor.value !== (item.text || '');
+            const prevSnapshot = changed ? JSON.stringify(items) : null;
             item.text = editor.value;
             editor.hidden = true;
             rendered.hidden = false;
             refreshView();
-            if (changed) save();
+            if (changed) commitHistory(prevSnapshot);
         };
 
         body.append(rendered, editor);
@@ -369,9 +388,10 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             if (file.size > 2 * 1024 * 1024) return toast('Choose an image under 2 MB', true);
             const reader = new FileReader();
             reader.onload = () => {
+                const prevSnapshot = JSON.stringify(items);
                 item.image = reader.result;
                 renderImageContent();
-                save();
+                commitHistory(prevSnapshot);
             };
             reader.readAsDataURL(file);
         }
@@ -524,7 +544,7 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
         go(idx);
     }
 
-    await load();
+    load();
 
     return {
         async place(palette, point) {
@@ -543,10 +563,11 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             } else {
                 created = {id: makeId(), kind: 'image', x, y, width: 260, height: 180, image: ''};
             }
+            const prevSnapshot = JSON.stringify(items);
             items.push(created);
             selectedItemId = created.id;
             renderAll();
-            await save();
+            await commitHistory(prevSnapshot);
             return created;
         },
         onCopy() {
@@ -571,11 +592,42 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
                 clone.order = maxOrder + 1;
                 clone.title = `${clone.title || 'Slide'} (copy)`;
             }
+            const prevSnapshot = JSON.stringify(items);
             items.push(clone);
             selectedItemId = clone.id;
             renderAll();
-            await save();
+            await commitHistory(prevSnapshot);
             return true;
+        },
+        onUndo() {
+            if (!undoStack.length) return false;
+            const prevIds = new Set(items.map(it => it.id));
+            redoStack.push(JSON.stringify(items));
+            items = JSON.parse(undoStack.pop());
+            const restored = items.find(it => !prevIds.has(it.id));
+            if (restored) selectedItemId = restored.id;
+            renderAll();
+            save();
+            return true;
+        },
+        onRedo() {
+            if (!redoStack.length) return false;
+            const prevIds = new Set(items.map(it => it.id));
+            undoStack.push(JSON.stringify(items));
+            items = JSON.parse(redoStack.pop());
+            const restored = items.find(it => !prevIds.has(it.id));
+            if (restored) selectedItemId = restored.id;
+            renderAll();
+            save();
+            return true;
+        },
+        onDelete() {
+            if (!selectedItemId || !items.some(it => it.id === selectedItemId)) return false;
+            removeItem(selectedItemId);
+            return true;
+        },
+        onEscape() {
+            selectItem(null);
         },
     };
 }
