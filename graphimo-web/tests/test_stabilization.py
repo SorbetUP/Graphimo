@@ -13,7 +13,7 @@ ROOT = Path(__file__).parents[1]
 
 def test_core_without_extensions(tmp_path):
     package = tmp_path / "graphimo_core"
-    shutil.copytree(ROOT / "graphimo_core", package, ignore=shutil.ignore_patterns("pytorch", "monitor", "dvc", "presentation", "__pycache__"))
+    shutil.copytree(ROOT / "graphimo_core", package, ignore=shutil.ignore_patterns("pytorch", "monitor", "dvc", "presentation", "experiments", "__pycache__"))
     subprocess.run([sys.executable, "-c", """
 from graphimo_core.server import presets
 from graphimo_core.addons import discover

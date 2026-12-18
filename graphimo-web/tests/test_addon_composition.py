@@ -16,7 +16,7 @@ def test_addon_dependency_order_and_failure(monkeypatch):
     assert plugins['child'].value == 12 and {'broken','cycle'} <= errors.keys()
     monkeypatch.setenv('GRAPHIMO_DISABLED','parent, byhand.pytorch')
     plugins, errors = addons.discover()
-    assert 'child' in errors and set(plugins) == {'dvc', 'presentation', 'monitor'}
+    assert 'child' in errors and set(plugins) == {'dvc', 'presentation', 'monitor', 'experiments'}
 
 
 def test_optional_monitor(monkeypatch, tmp_path):

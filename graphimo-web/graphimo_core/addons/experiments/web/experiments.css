@@ -1,0 +1,411 @@
+/* Aim / W&B-inspired Experiments & Compare Dashboard — scoped under #result-dialog.exp-dialog */
+#result-dialog.exp-dialog {
+    width: min(1440px, 96vw);
+    height: min(900px, 94vh);
+    max-height: 94vh;
+}
+
+#result-dialog.exp-dialog #result-body {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: none;
+    padding: 0;
+    overflow: hidden;
+}
+
+.exp-shell {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 270px minmax(0, 1fr);
+}
+
+.exp-shell.runs-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.exp-shell.runs-collapsed .exp-sidebar {
+    display: none;
+}
+
+/* Left Runs Sidebar */
+.exp-sidebar {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-right: 1px solid var(--line);
+    background: var(--bg);
+}
+
+.exp-sidebar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.exp-sidebar-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+}
+
+.exp-sidebar-controls input {
+    width: 100%;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 12px;
+}
+
+.exp-vis-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.exp-vis-actions {
+    display: flex;
+    gap: 4px;
+}
+
+.exp-vis-actions button {
+    padding: 2px 7px;
+    font-size: 11px;
+    border-radius: 6px;
+}
+
+.exp-run-list {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.exp-run-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 8px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    transition: background 110ms ease, border-color 110ms ease;
+}
+
+.exp-run-row:hover {
+    background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.exp-run-row.is-hidden {
+    opacity: 0.45;
+}
+
+.exp-eye {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    padding: 2px 4px;
+    font-size: 12px;
+    cursor: pointer;
+    border-radius: 4px;
+}
+
+.exp-eye:hover {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.exp-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    flex: none;
+}
+
+.exp-run-meta {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.exp-run-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.exp-run-sub {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+/* Main Workspace */
+.exp-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--surface);
+}
+
+.exp-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+}
+
+.exp-topbar-left,
+.exp-topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.exp-add-wrap {
+    position: relative;
+}
+
+.exp-add-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 30;
+    min-width: 190px;
+    padding: 5px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.exp-add-menu[hidden] {
+    display: none;
+}
+
+.exp-add-menu button {
+    text-align: left;
+    justify-content: flex-start;
+    padding: 7px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+}
+
+.exp-panels {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr));
+    gap: 14px;
+    align-content: start;
+}
+
+.exp-panel {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg);
+    overflow: hidden;
+    min-width: 0;
+}
+
+.exp-panel.is-wide {
+    grid-column: 1 / -1;
+}
+
+.exp-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+}
+
+.exp-panel-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.exp-panel-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.exp-panel-actions select {
+    font-size: 12px;
+    max-width: 210px;
+}
+
+.exp-panel-body {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+/* SVG Chart */
+.exp-chart-wrap {
+    position: relative;
+    width: 100%;
+}
+
+.exp-chart-svg {
+    width: 100%;
+    height: 240px;
+    display: block;
+}
+
+.exp-chart-grid line {
+    stroke: var(--line);
+    stroke-dasharray: 3 3;
+}
+
+.exp-chart-axis {
+    font: 10px/1 ui-monospace, monospace;
+    fill: var(--muted);
+}
+
+.exp-chart-tooltip {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 6px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    font: 11px/1.45 ui-monospace, monospace;
+    pointer-events: none;
+    max-width: 240px;
+}
+
+.exp-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.exp-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    font-size: 11px;
+}
+
+/* Runs Table */
+.exp-table-wrap {
+    overflow: auto;
+    max-height: 320px;
+}
+
+.exp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+.exp-table th,
+.exp-table td {
+    text-align: left;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+}
+
+.exp-table th {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 600;
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+}
+
+/* Diff panel */
+.exp-diff-selectors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.exp-diff-rows {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--surface);
+    overflow: hidden;
+}
+
+.exp-diff-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--line);
+    font-size: 12px;
+}
+
+.exp-diff-row:last-child {
+    border-bottom: 0;
+}
+
+.exp-diff-row span {
+    color: var(--muted);
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 860px) {
+    .exp-shell {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .exp-sidebar {
+        max-height: 200px;
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+    }
+}

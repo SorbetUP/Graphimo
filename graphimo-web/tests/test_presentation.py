@@ -206,6 +206,13 @@ def test_presentation_metablocks_on_canvas(tmp_path):
             page.keyboard.press('Control+z')
             expect(page.locator('.pres-canvas-image')).to_have_count(2)
 
+            # Ctrl+A selects all graph blocks AND all presentation items (Frame, Text, Image)
+            page.keyboard.press('Control+a')
+            expect(page.locator('.pres-canvas-frame.is-selected')).to_have_count(3)
+            expect(page.locator('.pres-canvas-text.is-selected')).to_have_count(1)
+            expect(page.locator('.pres-canvas-image.is-selected')).to_have_count(2)
+            expect(page.locator('.node.selected')).to_have_count(4)
+
             browser.close()
     finally:
         proc.terminate()
