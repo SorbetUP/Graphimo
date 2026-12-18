@@ -88,29 +88,42 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
     let items = [];
     let revision = null;
     let saving = Promise.resolve();
-    let selectedItemId = null;
-    let copiedItem = null;
+    let selectedItemIds = new Set();
+    let primaryItemId = null;
+    let copiedItems = [];
     let pasteCount = 0;
     const undoStack = [];
     const redoStack = [];
 
-    const presentBtn = button('▶ Present', () => startPresentation(selectedItemId));
+    const presentBtn = button('▶ Present', () => startPresentation(primaryItemId));
     presentBtn.id = 'pres-start-btn';
     presentBtn.className = 'pres-canvas-present-btn';
     presentBtn.hidden = true;
     canvasEl?.append(presentBtn);
 
     function syncToolbar() {
-        const selected = items.find(it => it.id === selectedItemId);
-        if (!selected) selectedItemId = null;
-        presentBtn.hidden = !(selected && selected.kind === 'frame');
+        const validIds = new Set(items.map(it => it.id));
+        for (const id of [...selectedItemIds]) if (!validIds.has(id)) selectedItemIds.delete(id);
+        if (!validIds.has(primaryItemId)) primaryItemId = [...selectedItemIds][0] || null;
+        const primary = items.find(it => it.id === primaryItemId);
+        presentBtn.hidden = !(primary && primary.kind === 'frame');
     }
 
-    function selectItem(id) {
-        if (id !== null) clearNodeSelection?.();
-        selectedItemId = id;
+    function selectItem(id, additive = false) {
+        if (id !== null && !additive) clearNodeSelection?.();
+        if (id === null) {
+            selectedItemIds.clear();
+            primaryItemId = null;
+        } else if (additive) {
+            if (selectedItemIds.has(id)) selectedItemIds.delete(id);
+            else selectedItemIds.add(id);
+            primaryItemId = selectedItemIds.has(id) ? id : ([...selectedItemIds][0] || null);
+        } else {
+            selectedItemIds = new Set([id]);
+            primaryItemId = id;
+        }
         for (const node of layer.querySelectorAll('.pres-canvas-item')) {
-            node.classList.toggle('is-selected', node.dataset.presId === id);
+            node.classList.toggle('is-selected', selectedItemIds.has(node.dataset.presId));
         }
         syncToolbar();
     }
@@ -213,7 +226,8 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
 
     function removeItem(id) {
         const prevSnapshot = JSON.stringify(items);
-        if (selectedItemId === id) selectedItemId = null;
+        selectedItemIds.delete(id);
+        if (primaryItemId === id) primaryItemId = [...selectedItemIds][0] || null;
         items = items.filter(it => it.id !== id);
         renderAll();
         commitHistory(prevSnapshot);
@@ -283,8 +297,8 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             box.append(handle);
         }
         box.append(head);
-        if (item.id === selectedItemId) box.classList.add('is-selected');
-        box.addEventListener('pointerdown', () => selectItem(item.id), true);
+        if (selectedItemIds.has(item.id)) box.classList.add('is-selected');
+        box.addEventListener('pointerdown', e => selectItem(item.id, e.shiftKey), true);
         return box;
     }
 
@@ -356,7 +370,7 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
         const resize = el('div', 'pres-resize-handle');
         attachResize(resize, item, box, 80, 32);
         box.append(tools, body, resize);
-        if (item.id === selectedItemId) box.classList.add('is-selected');
+        if (selectedItemIds.has(item.id)) box.classList.add('is-selected');
         return box;
     }
 
@@ -428,7 +442,7 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
         const resize = el('div', 'pres-resize-handle');
         attachResize(resize, item, box, 80, 60);
         box.append(tools, body, resize);
-        if (item.id === selectedItemId) box.classList.add('is-selected');
+        if (selectedItemIds.has(item.id)) box.classList.add('is-selected');
         return box;
     }
 
@@ -566,36 +580,52 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             }
             const prevSnapshot = JSON.stringify(items);
             items.push(created);
-            selectedItemId = created.id;
+            selectedItemIds = new Set([created.id]);
+            primaryItemId = created.id;
             renderAll();
             await commitHistory(prevSnapshot);
             return created;
         },
+        onSelectAll() {
+            if (!items.length) return false;
+            selectedItemIds = new Set(items.map(it => it.id));
+            primaryItemId = items.find(it => it.kind === 'frame')?.id || items[0].id;
+            for (const node of layer.querySelectorAll('.pres-canvas-item')) {
+                node.classList.toggle('is-selected', selectedItemIds.has(node.dataset.presId));
+            }
+            syncToolbar();
+            return true;
+        },
         onCopy() {
-            const item = items.find(it => it.id === selectedItemId);
-            if (!item) return false;
-            copiedItem = JSON.parse(JSON.stringify(item));
+            const selected = items.filter(it => selectedItemIds.has(it.id));
+            if (!selected.length) return false;
+            copiedItems = JSON.parse(JSON.stringify(selected));
             pasteCount = 0;
-            toast(`Copied ${item.kind}`);
+            toast(selected.length === 1 ? `Copied ${selected[0].kind}` : `Copied ${selected.length} items`);
             return true;
         },
         async onPaste() {
-            if (!copiedItem) return false;
+            if (!copiedItems.length) return false;
             const offset = ++pasteCount * 36;
-            const clone = JSON.parse(JSON.stringify(copiedItem));
-            clone.id = makeId();
-            clone.x = Math.round(clone.x + offset);
-            clone.y = Math.round(clone.y + offset);
-            if (clone.kind === 'frame') {
-                const maxOrder = items
-                    .filter(it => it.kind === 'frame')
-                    .reduce((m, it) => Math.max(m, Number(it.order) || 0), 0);
-                clone.order = maxOrder + 1;
-                clone.title = `${clone.title || 'Slide'} (copy)`;
-            }
             const prevSnapshot = JSON.stringify(items);
-            items.push(clone);
-            selectedItemId = clone.id;
+            const newIds = [];
+            let maxOrder = items
+                .filter(it => it.kind === 'frame')
+                .reduce((m, it) => Math.max(m, Number(it.order) || 0), 0);
+            for (const src of copiedItems) {
+                const clone = JSON.parse(JSON.stringify(src));
+                clone.id = makeId();
+                clone.x = Math.round(clone.x + offset);
+                clone.y = Math.round(clone.y + offset);
+                if (clone.kind === 'frame') {
+                    clone.order = ++maxOrder;
+                    clone.title = `${clone.title || 'Slide'} (copy)`;
+                }
+                items.push(clone);
+                newIds.push(clone.id);
+            }
+            selectedItemIds = new Set(newIds);
+            primaryItemId = newIds[0] || null;
             renderAll();
             await commitHistory(prevSnapshot);
             return true;
@@ -605,8 +635,11 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             const prevIds = new Set(items.map(it => it.id));
             redoStack.push(JSON.stringify(items));
             items = JSON.parse(undoStack.pop());
-            const restored = items.find(it => !prevIds.has(it.id));
-            if (restored) selectedItemId = restored.id;
+            const restored = items.filter(it => !prevIds.has(it.id)).map(it => it.id);
+            if (restored.length) {
+                selectedItemIds = new Set(restored);
+                primaryItemId = restored[0];
+            }
             renderAll();
             save();
             return true;
@@ -616,15 +649,25 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             const prevIds = new Set(items.map(it => it.id));
             undoStack.push(JSON.stringify(items));
             items = JSON.parse(redoStack.pop());
-            const restored = items.find(it => !prevIds.has(it.id));
-            if (restored) selectedItemId = restored.id;
+            const restored = items.filter(it => !prevIds.has(it.id)).map(it => it.id);
+            if (restored.length) {
+                selectedItemIds = new Set(restored);
+                primaryItemId = restored[0];
+            }
             renderAll();
             save();
             return true;
         },
         onDelete() {
-            if (!selectedItemId || !items.some(it => it.id === selectedItemId)) return false;
-            removeItem(selectedItemId);
+            const toDelete = items.filter(it => selectedItemIds.has(it.id));
+            if (!toDelete.length) return false;
+            const prevSnapshot = JSON.stringify(items);
+            const drop = new Set(toDelete.map(it => it.id));
+            items = items.filter(it => !drop.has(it.id));
+            selectedItemIds.clear();
+            primaryItemId = null;
+            renderAll();
+            commitHistory(prevSnapshot);
             return true;
         },
         onEscape() {

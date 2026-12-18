@@ -654,14 +654,14 @@ async function compareSeries(host, earlier, later, extra) {
 
 async function openExperiments(preselected = []) {
     try {
-        const runs = await request('experiments');
-        if (!runs.length) return toast('Run a block first to record an experiment.');
         resultId = null;
-        const body = $('result-body');
-        $('result-title').textContent = 'Compare runs';
-        const container = el('div', 'run-comparison');
-        body.replaceChildren(container);
-        $('result-dialog').showModal();
+        const module = await import('/addons/experiments/action.js');
+        await module.open({
+            button, el, ask, toast, request,
+            key: viewportKey + ':experiments',
+            dialog: $('result-dialog'), title: $('result-title'), body: $('result-body'),
+            preselected,
+        });
     } catch (e) { toast(e.message, true); }
 }
 // Save references, never a copy of runtime values or widget state.
@@ -3284,19 +3284,21 @@ window.addEventListener('keydown', e => {
                         line.classList.toggle('highlight', highlight);
                 }
                 renderMinimap();
+                for (const ctrl of canvasAddons.values()) ctrl.onSelectAll?.();
             } else if (key === 'c') {
                 lastCopiedAddon = null;
                 if (ids.length) {
                     copiedBlocks = {scope:currentScope()?.path, ids, count:0};
                     toast('Copied ' + ids.length + (ids.length === 1 ? ' block' : ' blocks'));
                 } else {
-                    for (const ctrl of canvasAddons.values()) {
-                        if (ctrl.onCopy?.()) { lastCopiedAddon = ctrl; break; }
-                    }
+                    copiedBlocks = null;
+                }
+                for (const ctrl of canvasAddons.values()) {
+                    if (ctrl.onCopy?.()) { lastCopiedAddon = ctrl; break; }
                 }
             } else if (key === 'v' && !e.repeat) {
                 if (lastCopiedAddon) lastCopiedAddon.onPaste?.();
-                else pasteBlocks();
+                if (copiedBlocks) pasteBlocks();
             }
             return;
         }
@@ -3330,10 +3332,8 @@ window.addEventListener('keydown', e => {
     if (key === 'delete' || key === 'backspace') {
         e.preventDefault();
         if (!e.repeat) {
-            if (!selectedIds.size) {
-                for (const ctrl of canvasAddons.values()) if (ctrl.onDelete?.()) return;
-            }
-            deleteBlocks([...selectedIds]);
+            for (const ctrl of canvasAddons.values()) ctrl.onDelete?.();
+            if (selectedIds.size) deleteBlocks([...selectedIds]);
         }
         return;
     }
