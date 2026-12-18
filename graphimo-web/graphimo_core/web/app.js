@@ -143,6 +143,10 @@ async function action(path, data = {}, opts = {}) {
             }
         }
         const result = await request(path, data);
+        if ((path.startsWith('edit/') || path.startsWith('group/edit/')) && !path.endsWith('/undo') && !path.endsWith('/redo')) {
+            undoSources.push('graph');
+            redoSources.length = 0;
+        }
         await refresh(true);
         return result;
     }
@@ -3250,6 +3254,7 @@ $('run-force').onclick = () => {
     $('settings-dialog').close();
 };
 let copiedBlocks, lastCopiedAddon;
+const undoSources = [], redoSources = [];
 async function pasteBlocks() {
     if (!copiedBlocks || copiedBlocks.scope !== currentScope()?.path)
         return toast('Copy blocks in this graph first.');
@@ -3288,6 +3293,7 @@ window.addEventListener('keydown', e => {
         showMenu(false);
         showDrawer(null);
         select(null);
+        for (const ctrl of canvasAddons.values()) ctrl.onEscape?.();
         return;
     }
     const editing = e.target.closest('input,textarea,select,[contenteditable]');
@@ -3327,15 +3333,41 @@ window.addEventListener('keydown', e => {
             }
             return;
         }
-        if (key === 'z') { e.preventDefault(); safeAction(e.shiftKey ? 'edit/redo' : 'edit/undo', {}); }
-        else if (key === 'y') { e.preventDefault(); safeAction('edit/redo', {}); }
+        if (key === 'z' && !e.shiftKey) {
+            e.preventDefault();
+            const top = undoSources.at(-1);
+            if (top && top !== 'graph' && canvasAddons.get(top)?.onUndo?.()) {
+                undoSources.pop();
+                redoSources.push(top);
+            } else {
+                if (top === 'graph') undoSources.pop();
+                redoSources.push('graph');
+                safeAction('edit/undo', {});
+            }
+        } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+            e.preventDefault();
+            const top = redoSources.at(-1);
+            if (top && top !== 'graph' && canvasAddons.get(top)?.onRedo?.()) {
+                redoSources.pop();
+                undoSources.push(top);
+            } else {
+                if (top === 'graph') redoSources.pop();
+                undoSources.push('graph');
+                safeAction('edit/redo', {});
+            }
+        }
         return;
     }
     if (editing || document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.toLowerCase();
     if (key === 'delete' || key === 'backspace') {
         e.preventDefault();
-        if (!e.repeat) deleteBlocks([...selectedIds]);
+        if (!e.repeat) {
+            if (!selectedIds.size) {
+                for (const ctrl of canvasAddons.values()) if (ctrl.onDelete?.()) return;
+            }
+            deleteBlocks([...selectedIds]);
+        }
         return;
     }
     if (key === 'v') { e.preventDefault(); setTool('select'); }
@@ -3522,6 +3554,7 @@ try {
                 worldEl:world, canvasEl:$('canvas'),
                 button, el, toast, request, renderMime,
                 getZoom:() => zoom, camera:makeCamera(),
+                onMutate:() => { undoSources.push(addon.id); redoSources.length = 0; },
             });
             if (ctrl) {
                 canvasAddons.set(addon.id, ctrl);
