@@ -3466,6 +3466,28 @@ try {
                     nodes:state.instances, outputGrid, renderOutputs, renderMime,
                     key:viewportKey + ':' + addon.id,
                     dialog:$('result-dialog'), title:$('result-title'), body:$('result-body'),
+                    canvasEl:canvas, worldEl:world,
+                    camera:{
+                        get: () => ({ pan: { ...pan }, zoom }),
+                        set: (nextPan, nextZoom) => { pan = { ...nextPan }; zoom = nextZoom; transform(); },
+                        bounds: ids => {
+                            const targets = (ids?.length ? ids : state.instances.map(n => n.id))
+                                .map(id => {
+                                    const p = positions[id];
+                                    if (!p) return null;
+                                    const card = $('node-' + id);
+                                    const w = Math.max(card?.offsetWidth || 0, nodeSizes[id]?.width || 0, CARD_WIDTH);
+                                    const h = Math.max(card?.offsetHeight || 0, nodeSizes[id]?.height || 0, 120);
+                                    return { x: p.x, y: p.y, w, h };
+                                }).filter(Boolean);
+                            if (!targets.length) return null;
+                            const minX = Math.min(...targets.map(r => r.x));
+                            const minY = Math.min(...targets.map(r => r.y));
+                            const maxX = Math.max(...targets.map(r => r.x + r.w));
+                            const maxY = Math.max(...targets.map(r => r.y + r.h));
+                            return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+                        },
+                    },
                 });
             } catch (error) { toast(error.message, true); }
         });
