@@ -655,10 +655,10 @@ async function compareSeries(host, earlier, later, extra) {
 async function openExperiments(preselected = []) {
     try {
         resultId = null;
-        const module = await import('/addons/experiments/action.js');
-        await module.open({
-            button, el, ask, toast, request,
-            key: viewportKey + ':experiments',
+        const { openComparison } = await import('/assets/compare.js');
+        await openComparison({
+            button, el, toast, request, runDisplayName,
+            key: viewportKey + ':history',
             dialog: $('result-dialog'), title: $('result-title'), body: $('result-body'),
             preselected,
         });
