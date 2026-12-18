@@ -1,3 +1,4 @@
+import base64
 import shutil
 import socket
 import subprocess
@@ -12,40 +13,52 @@ from graphimo_core.addons.presentation import project_action
 
 ROOT = Path(__file__).parents[1]
 
+# 1x1 transparent PNG
+PNG_1X1 = base64.b64decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+)
 
-def test_presentation_backend_preview_and_validation(tmp_path):
+
+def test_presentation_canvas_items_validation(tmp_path):
     items = project_action(tmp_path, {
         'preview': 'Intro text\n$$\nE = mc^2\n$$\nOutro',
     })
     assert [next(iter(item)) for item in items] == ['text/markdown', 'text/latex', 'text/markdown']
     assert 'E = mc^2' in items[1]['text/latex']
 
+    rev = project_action(tmp_path, {'entry': 'demo.py'})['revision']
     saved = project_action(tmp_path, {
-        'entry': 'demo',
-        'expected': project_action(tmp_path, {'entry': 'demo'})['revision'],
-        'pages': [{'name': 'Intro', 'ids': ['n1'], 'layout': 'two-col', 'notes': 'Remember to pause'}],
+        'entry': 'demo.py',
+        'expected': rev,
+        'items': [
+            {'id': 'f1', 'kind': 'frame', 'x': 0, 'y': 0, 'width': 600, 'height': 400, 'order': 1, 'title': 'Intro'},
+            {'id': 't1', 'kind': 'text', 'x': 20, 'y': 30, 'width': 280, 'height': 140, 'text': 'Hello'},
+            {'id': 'i1', 'kind': 'image', 'x': 320, 'y': 30, 'width': 240, 'height': 180, 'image': ''},
+        ],
     })
-    assert saved['pages'][0]['layout'] == 'two-col'
-    assert saved['pages'][0]['notes'] == 'Remember to pause'
+    assert len(saved['items']) == 3
 
-    with pytest.raises(ValueError, match='Invalid layout'):
+    with pytest.raises(ValueError, match='Invalid presentation item kind'):
         project_action(tmp_path, {
-            'entry': 'demo',
+            'entry': 'demo.py',
             'expected': saved['revision'],
-            'pages': [{'name': 'Intro', 'ids': [], 'layout': 'diagonal'}],
+            'items': [{'id': 'bad', 'kind': 'video', 'x': 0, 'y': 0, 'width': 100, 'height': 100}],
         })
 
-    with pytest.raises(ValueError, match='Invalid notes'):
+    with pytest.raises(ValueError, match='Invalid slide order'):
         project_action(tmp_path, {
-            'entry': 'demo',
+            'entry': 'demo.py',
             'expected': saved['revision'],
-            'pages': [{'name': 'Intro', 'ids': [], 'notes': 123}],
+            'items': [{'id': 'f2', 'kind': 'frame', 'x': 0, 'y': 0, 'width': 100, 'height': 100, 'order': 0}],
         })
 
 
-def test_presentation_workbench_rail_layout_notes_and_export(tmp_path):
+def test_presentation_metablocks_on_canvas(tmp_path):
     notebook = tmp_path / 'demo.py'
     shutil.copy(ROOT / 'examples' / 'demo.py', notebook)
+    img_file = tmp_path / 'sample.png'
+    img_file.write_bytes(PNG_1X1)
+
     with socket.socket() as s:
         s.bind(('127.0.0.1', 0))
         port = s.getsockname()[1]
@@ -63,71 +76,78 @@ def test_presentation_workbench_rail_layout_notes_and_export(tmp_path):
                 time.sleep(0.1)
         else:
             raise RuntimeError('Server did not start')
+
         with sync_playwright() as p:
             browser = p.chromium.launch()
             page = browser.new_page(viewport={'width': 1280, 'height': 840})
             page.goto(f'{url}/')
             page.wait_for_selector('.node')
 
+            # Old Presentation modal button is removed from More menu
             page.locator('#more-btn').click()
-            page.get_by_role('button', name='Presentation').click()
+            expect(page.get_by_role('button', name='Presentation', exact=True)).to_have_count(0)
+            page.keyboard.press('Escape')
 
-            expect(page.locator('#result-dialog.pres-dialog')).to_be_visible()
-            expect(page.locator('.pres-rail .pres-thumb')).to_have_count(1)
+            # Add two Presentation Frames from the block library
+            for _ in range(2):
+                page.locator('#add-tool').click()
+                page.locator('#search').fill('Presentation Frame')
+                page.locator('.palette-card').filter(has_text='Presentation Frame').click()
 
-            # Edit caption, layout, and speaker notes -> dirty save state
-            page.get_by_label('View caption').fill('# Slide One')
-            expect(page.locator('.pres-save')).to_have_text('Save to project *')
-            page.get_by_label('Slide layout').select_option('two-col')
-            expect(page.locator('.pres-grid')).to_have_attribute('data-layout', 'two-col')
+            expect(page.locator('.pres-canvas-frame')).to_have_count(2)
 
-            page.locator('.pres-notes summary').click()
-            page.locator('.pres-notes textarea').fill('Presenter talking point')
+            # Rename and reorder: first frame -> order 2 "Second", second frame -> order 1 "First"
+            frames = page.locator('.pres-canvas-frame')
+            frames.nth(0).get_by_label('Slide order').fill('2')
+            frames.nth(0).get_by_label('Slide order').press('Enter')
+            frames.nth(0).get_by_label('Slide title').fill('Second')
+            frames.nth(0).get_by_label('Slide title').press('Enter')
 
-            # Duplicate and reorder slides via the rail
-            page.locator('.pres-thumb').first.get_by_title('Duplicate slide').click()
-            expect(page.locator('.pres-rail .pres-thumb')).to_have_count(2)
-            expect(page.locator('#result-title')).to_contain_text('2 / 2 · Canvas (copy)')
+            frames.nth(1).get_by_label('Slide order').fill('1')
+            frames.nth(1).get_by_label('Slide order').press('Enter')
+            frames.nth(1).get_by_label('Slide title').fill('First')
+            frames.nth(1).get_by_label('Slide title').press('Enter')
 
-            page.locator('.pres-rail .pres-thumb').nth(1).get_by_title('Move slide up').click()
-            expect(page.locator('#result-title')).to_contain_text('1 / 2 · Canvas (copy)')
+            # Add a Text Block and edit text directly without touching Python code
+            page.locator('#add-tool').click()
+            page.locator('#search').fill('Text Block')
+            page.locator('.palette-card').filter(has_text='Text Block').click()
+            text_card = page.locator('.pres-canvas-text').first
+            expect(text_card).to_be_visible()
+            text_card.locator('.pres-text-body').click()
+            text_card.get_by_label('Text block content').fill('# Hello Slides')
+            text_card.get_by_label('Text block content').blur()
+            expect(text_card.locator('.pres-text-render')).to_contain_text('Hello Slides')
 
-            # Delete the duplicate slide
-            page.locator('.pres-rail .pres-thumb').first.get_by_title('Delete slide').click()
-            expect(page.locator('.pres-rail .pres-thumb')).to_have_count(1)
+            # Add an Image Block and upload/drop an image without touching Python code
+            page.locator('#add-tool').click()
+            page.locator('#search').fill('Image Block')
+            page.locator('.palette-card').filter(has_text='Image Block').click()
+            img_card = page.locator('.pres-canvas-image').first
+            expect(img_card).to_be_visible()
+            img_card.locator('input[type="file"]').set_input_files(str(img_file))
+            expect(img_card.locator('img')).to_be_visible()
 
-            # Save clears dirty indicator
-            with page.expect_response('**/api/addon-action/presentation') as saved:
-                page.get_by_role('button', name='Save to project *').click()
-            assert saved.value.ok
-            expect(page.locator('.pres-save')).to_have_text('Save to project')
+            # Reload and verify everything persisted without modifying Python code
+            page.wait_for_timeout(300)
+            page.reload()
+            expect(page.locator('.pres-canvas-frame')).to_have_count(2)
+            expect(page.locator('.pres-canvas-text .pres-text-render')).to_contain_text('Hello Slides')
+            expect(page.locator('.pres-canvas-image img')).to_be_visible()
 
-            # Export standalone HTML deck
-            with page.expect_download() as download_info:
-                page.get_by_role('button', name='Export HTML').click()
-            download = download_info.value
-            assert download.suggested_filename == 'presentation.html'
-            exported_path = tmp_path / 'exported.html'
-            download.save_as(exported_path)
-            exported_html = exported_path.read_text(encoding='utf-8')
-            assert 'Slide One' in exported_html
-            assert 'Presenter talking point' not in exported_html
+            # Start Presentation Mode and navigate slides with ArrowRight / ArrowLeft / Escape
+            page.locator('#pres-start-btn').click()
+            expect(page.locator('body.pres-presenting')).to_have_count(1)
+            expect(page.locator('.pres-present-pill')).to_contain_text('1 / 2 · First')
 
-            # Laser pointer activates SVG trail on pointer move
-            page.locator('.ex-pill-laser').click()
-            expect(page.locator('.ex-laser-overlay')).to_be_visible()
-            page.mouse.move(400, 300)
-            page.mouse.move(460, 340)
-            expect(page.locator('.ex-laser-dot')).to_be_visible()
+            page.keyboard.press('ArrowRight')
+            expect(page.locator('.pres-present-pill')).to_contain_text('2 / 2 · Second')
 
-            # Canvas tour closes modal and presents frames directly on #canvas
-            page.get_by_role('button', name='Canvas tour').click()
-            expect(page.locator('#result-dialog')).to_be_hidden()
-            expect(page.locator('body.ex-canvas-presenting')).to_have_count(1)
-            expect(page.locator('.ex-canvas-frame')).to_be_visible()
-            expect(page.locator('body > .ex-pill')).to_be_visible()
-            page.locator('body > .ex-pill').get_by_role('button', name='Exit').click()
-            expect(page.locator('body.ex-canvas-presenting')).to_have_count(0)
+            page.keyboard.press('ArrowLeft')
+            expect(page.locator('.pres-present-pill')).to_contain_text('1 / 2 · First')
+
+            page.keyboard.press('Escape')
+            expect(page.locator('body.pres-presenting')).to_have_count(0)
 
             browser.close()
     finally:

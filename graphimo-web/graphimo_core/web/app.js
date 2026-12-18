@@ -2301,6 +2301,7 @@ const PALETTE_SECTIONS = [
     { id: 'metablock', title: 'MetaBlocks', hint: '' },
     { id: 'group', title: 'Groups', hint: 'Right-click two selected blocks to group them.' },
 ];
+const canvasAddons = new Map();
 let paletteActive = 0, paletteVisible = [];
 const paletteCollapsed = new Set();
 
@@ -2385,10 +2386,14 @@ function paletteEntries() {
         entries.push(entry);
     }
     for (const addon of addons) {
-        if (!addon.palette || !addon.viewer_url) continue;
+        if (!addon.palette) continue;
         for (const palette of [addon.palette, ...(addon.palette.variants || [])]) {
             const key = palette === addon.palette ? addon.id : addon.id + ':' + palette.default_name;
-            entries.push({...palette, key, family:'metablock', place:() => createArchitecture({...addon, palette})});
+            if (addon.viewer_url) {
+                entries.push({...palette, key, family:'metablock', place:() => createArchitecture({...addon, palette})});
+            } else if (canvasAddons.has(addon.id)) {
+                entries.push({...palette, key, family:'metablock', place:() => canvasAddons.get(addon.id).place(palette, palettePoint())});
+            }
         }
     }
     return entries;
@@ -3455,6 +3460,27 @@ try {
         } catch (error) { toast(error.message, true); }
     }));
     addons = await request('addons').catch(() => []);
+    const makeCamera = () => ({
+        get: () => ({ pan: { ...pan }, zoom }),
+        set: (nextPan, nextZoom) => { pan = { ...nextPan }; zoom = nextZoom; transform(); },
+        bounds: ids => {
+            const targets = (ids?.length ? ids : state.instances.map(n => n.id))
+                .map(id => {
+                    const p = positions[id];
+                    if (!p) return null;
+                    const card = $('node-' + id);
+                    const w = Math.max(card?.offsetWidth || 0, nodeSizes[id]?.width || 0, CARD_WIDTH);
+                    const h = Math.max(card?.offsetHeight || 0, nodeSizes[id]?.height || 0, 120);
+                    return { x: p.x, y: p.y, w, h };
+                }).filter(Boolean);
+            if (!targets.length) return null;
+            const minX = Math.min(...targets.map(r => r.x));
+            const minY = Math.min(...targets.map(r => r.y));
+            const maxX = Math.max(...targets.map(r => r.x + r.w));
+            const maxY = Math.max(...targets.map(r => r.y + r.h));
+            return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+        },
+    });
     for (const addon of addons) {
         if (!addon.action) continue;
         const item = button(addon.action, async () => {
@@ -3466,28 +3492,7 @@ try {
                     nodes:state.instances, outputGrid, renderOutputs, renderMime,
                     key:viewportKey + ':' + addon.id,
                     dialog:$('result-dialog'), title:$('result-title'), body:$('result-body'),
-                    canvasEl:canvas, worldEl:world,
-                    camera:{
-                        get: () => ({ pan: { ...pan }, zoom }),
-                        set: (nextPan, nextZoom) => { pan = { ...nextPan }; zoom = nextZoom; transform(); },
-                        bounds: ids => {
-                            const targets = (ids?.length ? ids : state.instances.map(n => n.id))
-                                .map(id => {
-                                    const p = positions[id];
-                                    if (!p) return null;
-                                    const card = $('node-' + id);
-                                    const w = Math.max(card?.offsetWidth || 0, nodeSizes[id]?.width || 0, CARD_WIDTH);
-                                    const h = Math.max(card?.offsetHeight || 0, nodeSizes[id]?.height || 0, 120);
-                                    return { x: p.x, y: p.y, w, h };
-                                }).filter(Boolean);
-                            if (!targets.length) return null;
-                            const minX = Math.min(...targets.map(r => r.x));
-                            const minY = Math.min(...targets.map(r => r.y));
-                            const maxX = Math.max(...targets.map(r => r.x + r.w));
-                            const maxY = Math.max(...targets.map(r => r.y + r.h));
-                            return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
-                        },
-                    },
+                    canvasEl:$('canvas'), worldEl:world, camera:makeCamera(),
                 });
             } catch (error) { toast(error.message, true); }
         });
@@ -3499,6 +3504,21 @@ try {
     }
     libraries = await request('library').catch(() => ({}));
     await refresh(true);
+    for (const addon of addons) {
+        if (!addon.palette || addon.viewer_url) continue;
+        import('/addons/' + addon.id + '/action.js').then(async module => {
+            if (typeof module.mount !== 'function') return;
+            const ctrl = await module.mount({
+                worldEl:world, canvasEl:$('canvas'),
+                button, el, toast, request, renderMime,
+                getZoom:() => zoom, camera:makeCamera(),
+            });
+            if (ctrl) {
+                canvasAddons.set(addon.id, ctrl);
+                if (drawer === 'library') renderPalette();
+            }
+        }).catch(error => toast(error.message, true));
+    }
     const canvas = state.viewport_id;
     const destination = () => '#' + [canvas, ...scopes.map(s => s.owner.split('/').at(-1)), activeModel].filter(Boolean).join('/');
     if (target === canvas) {
