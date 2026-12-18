@@ -389,11 +389,24 @@ export async function openComparison({button, el, toast, request, key, dialog, t
         }
     }
 
+    if (dialog.open) dialog.close();
     dialog.addEventListener('close', () => {
         dialog.classList.remove('cmp-dialog');
     }, {once: true});
 
     renderChips();
     renderPanels();
-    dialog.showModal();
+    dialog.show();
+
+    return {
+        sync(nextIds) {
+            if (!dialog.open || !dialog.classList.contains('cmp-dialog')) return;
+            const valid = (nextIds || []).filter(id => runs.some(r => r.id === id));
+            if (!valid.length) return;
+            activeIds.clear();
+            for (const id of valid) activeIds.add(id);
+            renderChips();
+            renderPanels();
+        },
+    };
 }

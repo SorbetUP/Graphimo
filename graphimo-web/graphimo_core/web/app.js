@@ -652,11 +652,12 @@ async function compareSeries(host, earlier, later, extra) {
     draw();
 }
 
+let compareCtrl = null;
 async function openExperiments(preselected = []) {
     try {
         resultId = null;
         const { openComparison } = await import('/assets/compare.js');
-        await openComparison({
+        compareCtrl = await openComparison({
             button, el, toast, request, runDisplayName,
             key: viewportKey + ':history',
             dialog: $('result-dialog'), title: $('result-title'), body: $('result-body'),
@@ -832,6 +833,7 @@ async function openSnapshotPreview(n, snapshot) {
 $('result-close').onclick = () => $('result-dialog').close();
 $('result-dialog').onclose = () => {
     resultId = null;
+    compareCtrl = null;
     $('save-view').hidden = true;
     $('result-dialog').classList.remove('cmp-dialog');
 };
@@ -2071,6 +2073,7 @@ function renderLibrary() {
                 if (historySelectedRuns.has(run.id)) historySelectedRuns.delete(run.id);
                 else historySelectedRuns.add(run.id);
                 renderLibrary();
+                if (compareCtrl && $('result-dialog').open) compareCtrl.sync([...historySelectedRuns]);
             };
             const check = el('span', 'history-run-check', isSelected ? '✓' : '');
             const info = el('div', 'history-run-info');
