@@ -70,10 +70,11 @@ def test_home_projects_and_canvas_tiles(tmp_path):
 
             page.goto(url)
             expect(page.locator('.node')).to_have_count(1)
-            expect(page.locator('#home-btn')).to_be_visible()
+            expect(page.locator('#home-btn')).to_have_count(0)
 
-            # Level 1: Projects grid
-            page.locator('#home-btn').click()
+            # Level 1: Projects grid via More actions -> Projects
+            page.locator('#more-btn').click()
+            page.locator('#more-menu').get_by_role('button', name='Projects', exact=True).click()
             overlay = page.locator('#home-overlay')
             expect(overlay).to_be_visible()
             expect(overlay.locator('.home-project-card')).to_have_count(2)
@@ -94,8 +95,9 @@ def test_home_projects_and_canvas_tiles(tmp_path):
             train_tile.locator('.home-tile-open').click()
             expect(page.locator('.node')).to_have_count(2)
 
-            # Reopen and close back to canvas
-            page.locator('#home-btn').click()
+            # Reopen via More actions -> Projects and close back to canvas
+            page.locator('#more-btn').click()
+            page.locator('#more-menu').get_by_role('button', name='Projects', exact=True).click()
             expect(page.locator('#home-overlay')).to_be_visible()
             page.locator('.home-secondary-btn').click()
             expect(page.locator('#home-overlay')).to_have_count(0)
