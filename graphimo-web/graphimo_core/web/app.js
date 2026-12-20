@@ -2542,8 +2542,7 @@ async function refresh(force = false) {
         $('project-name').textContent = state.name;
         syncHistory();
         $('project-menu-label').textContent = state.name;
-        $('project-pill').classList.toggle('hidden', !scope && !collectionMode);
-        $('home-btn').classList.toggle('hidden', !collectionMode);
+        $('project-pill').classList.toggle('hidden', !scope);
         $('scope-back').classList.toggle('hidden', !scope);
         $('new-group').disabled = state.busy;
         $('stop').disabled = !state.busy;
@@ -3367,14 +3366,6 @@ try {
     }
     collectionMode = startup.collection;
     if (collectionMode) {
-        $('project-pill').classList.remove('hidden');
-        $('home-btn').classList.remove('hidden');
-        $('home-btn').onclick = async () => {
-            try {
-                const {openHome} = await import('./home.js');
-                await openHome({request, el, button, ask, toast});
-            } catch (error) { toast(error.message, true); }
-        };
         $('project-menu-label').after(button('Canvases', async () => {
             const editor = $('inspector-content').querySelector('.block-code-editor');
             if (codeSaveTimer || (editor && editor.value !== codeSaved))
@@ -3382,6 +3373,12 @@ try {
             try {
                 const {browse} = await import('./canvases.js');
                 await browse({request, el, button, ask, readOnly:state.busy});
+            } catch (error) { toast(error.message, true); }
+        }));
+        $('project-menu-label').after(button('Projects', async () => {
+            try {
+                const {openHome} = await import('./home.js');
+                await openHome({request, el, button, ask, toast});
             } catch (error) { toast(error.message, true); }
         }));
     }
