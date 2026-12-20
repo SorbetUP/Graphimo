@@ -864,3 +864,72 @@ body.cmp-active #library.is-history .history-run-meta { font-size: 10px; }
 .cmp-diff-row:last-child { border-bottom: 0; }
 .cmp-diff-row span { color: var(--muted); text-align: right; overflow-wrap: anywhere; }
 .cmp-patch pre { max-height: 200px; overflow: auto; font-size: 11px; }
+
+
+/* Projects & Canvas Tiles Home Page */
+.home-overlay { position: fixed; inset: 0; z-index: 40; background: var(--bg); color: var(--ink); display: flex; flex-direction: column; overflow: hidden; }
+.home-shell { width: 100%; max-width: 1240px; margin: 0 auto; padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 18px; height: 100%; min-height: 0; box-sizing: border-box; }
+.home-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.home-title-area { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.home-title { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+.home-subtitle { font-size: 13px; color: var(--muted); }
+.home-breadcrumb { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.home-crumb-sep { color: var(--muted); font-size: 18px; }
+.home-back-btn, .home-secondary-btn, .home-primary-btn, .home-tile-open, .home-tile-btn {
+    border: 1px solid var(--line); border-radius: 9px; padding: 7px 13px; font: 600 12.5px/1.2 system-ui, sans-serif;
+    background: var(--surface); color: var(--ink); cursor: pointer; transition: background 120ms ease, border-color 120ms ease;
+}
+.home-back-btn:hover, .home-secondary-btn:hover, .home-tile-btn:hover { background: var(--wash, color-mix(in srgb, var(--ink) 6%, transparent)); }
+.home-primary-btn, .home-tile-open { background: var(--primary, #78a9ff); color: #0f141c; border-color: transparent; }
+:root:not([data-theme="dark"]) .home-primary-btn, :root:not([data-theme="dark"]) .home-tile-open { color: #ffffff; }
+.home-primary-btn:hover, .home-tile-open:hover { filter: brightness(1.06); }
+.home-actions { display: flex; align-items: center; gap: 8px; }
+.home-toolbar { display: flex; align-items: center; gap: 12px; }
+.home-search { width: min(420px, 100%); padding: 9px 13px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 400 13px/1.3 system-ui, sans-serif; }
+.home-body { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 24px; }
+.home-empty { padding: 48px 16px; text-align: center; color: var(--muted); font-size: 14px; }
+
+/* Level 1: Projects Grid */
+.home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+.home-project-card {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+    cursor: pointer; display: flex; flex-direction: column; box-shadow: var(--shadow);
+    transition: transform 120ms ease, border-color 120ms ease;
+}
+.home-project-card:hover, .home-project-card:focus-visible { transform: translateY(-2px); border-color: var(--primary, #78a9ff); outline: none; }
+.home-project-collage {
+    display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 74px; gap: 4px; padding: 8px;
+    background: var(--wash, color-mix(in srgb, var(--ink) 4%, var(--bg))); border-bottom: 1px solid var(--line); min-height: 156px;
+}
+.home-collage-slot { background: var(--surface); border: 1px solid color-mix(in srgb, var(--line) 65%, transparent); border-radius: 8px; overflow: hidden; display: grid; place-items: center; }
+.home-project-info { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 4px; }
+.home-project-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.home-project-name { font-size: 15px; font-weight: 650; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-project-meta { font-size: 12px; color: var(--muted); }
+.home-badge-active { font-size: 11px; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--primary, #78a9ff) 20%, transparent); color: var(--primary, #78a9ff); }
+
+/* Level 2: Canvas Tiles Grid */
+.home-tiles-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
+.home-canvas-tile {
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+    display: flex; flex-direction: column; box-shadow: var(--shadow); transition: border-color 120ms ease;
+}
+.home-canvas-tile.is-active { border-color: var(--primary, #78a9ff); }
+.home-tile-preview {
+    height: 176px; background: var(--wash, color-mix(in srgb, var(--ink) 4%, var(--bg)));
+    border-bottom: 1px solid var(--line); cursor: pointer; display: grid; place-items: center; padding: 8px;
+}
+.home-tile-svg, .home-mini-svg { width: 100%; height: 100%; display: block; }
+.home-svg-loading { font-size: 12px; color: var(--muted); }
+.home-svg-empty { fill: var(--muted); font-size: 12px; font-family: system-ui, sans-serif; }
+.home-svg-edge { fill: none; stroke: var(--muted); stroke-width: 2; stroke-opacity: 0.7; }
+.home-svg-rect { fill: var(--surface); stroke: var(--line); stroke-width: 1.8; }
+.home-svg-head { fill: color-mix(in srgb, var(--primary, #78a9ff) 28%, transparent); }
+.home-svg-label { fill: var(--ink); font-size: 11px; font-weight: 600; font-family: system-ui, sans-serif; }
+.home-tile-footer { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; }
+.home-tile-title-wrap { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.home-tile-name { border: 0; background: transparent; padding: 0; color: var(--ink); font: 650 14.5px/1.3 system-ui, sans-serif; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-tile-name:hover { color: var(--primary, #78a9ff); }
+.home-tile-stats { font-size: 12px; color: var(--muted); }
+.home-tile-actions { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.home-tile-open, .home-tile-btn { padding: 5px 10px; font-size: 12px; }
