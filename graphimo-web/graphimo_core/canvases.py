@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 from pathlib import Path
+import secrets
 import shutil
 import tempfile
 import uuid
@@ -21,6 +22,7 @@ class Canvases:
     def __init__(self, root, limit):
         self.root = Path(root).resolve(strict=True)
         self.limit = limit
+        self.token = None
         self.writer = FileLock(self.root / '.canvases.lock')
         self.active = None
         self.requests = 0
@@ -217,7 +219,9 @@ class Canvases:
         project = Project(self.entry(folder), self.limit)
         project.store.shared_objects = self.root / '.objects'
         project.viewport_id = (folder / '.canvas-id').read_text().strip()
-        app = create_app(project, collection=self)
+        token = secrets.token_urlsafe(32)
+        app = create_app(project, token=token, collection=self)
+        self.token = token
         if self.active:
             self.active.close()
         self.active, self.app = project, app

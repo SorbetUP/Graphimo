@@ -19,7 +19,10 @@ class GraphimoClient:
         if raw is not None:
             headers['Content-Type']='application/json'
         with urlopen(Request(self.base+'/api/'+path, data=raw, headers=headers), timeout=120) as r:
-            return json.load(r)
+            body = json.load(r)
+        if path == 'canvases' and isinstance(body, dict) and body.get('token'):
+            self.token = body['token']
+        return body
     def state(self):
         return self._request('state')
     def edit(self, op, **args):
@@ -128,6 +131,71 @@ class GraphimoClient:
     def interrupt(self):
         return self._request('interrupt', {})
 
+    def canvases(self):
+        return self._request('canvases')
+
+    def open_canvas(self, name):
+        reply = self._request('canvases', {'op': 'open', 'name': name})
+        if reply.get('token'):
+            self.token = reply['token']
+        return reply
+
+    def create_canvas(self, name, source=None):
+        payload = {'op': 'create', 'name': name}
+        if source is not None:
+            payload['source'] = source
+        reply = self._request('canvases', payload)
+        if reply.get('token'):
+            self.token = reply['token']
+        return reply
+
+    def duplicate_canvas(self, name, target):
+        return self._request('canvases', {'op': 'duplicate', 'name': name, 'target': target})
+
+    def move_canvas(self, name, target):
+        return self._request('canvases', {'op': 'move', 'name': name, 'target': target})
+
+    def layout(self, positions=None, *, id=None, x=None, y=None, width=None, height=None):
+        if positions is not None:
+            return self._request('layout', {'positions': positions, 'revision': self.state()['revision']})
+        payload = {'id': id, 'x': x, 'y': y}
+        if width is not None:
+            payload['width'] = width
+        if height is not None:
+            payload['height'] = height
+        return self._request('layout', payload)
+
+    def auto_layout(self):
+        return self._request('layout/auto', {})
+
+    def meta_create(self, dialect, name, options=None, parent=None, x=80, y=80):
+        return self._request('meta/create', {
+            'dialect': dialect, 'name': name, 'options': options or {},
+            'parent': parent, 'x': x, 'y': y,
+        })
+
+    def outputs(self, ident=None):
+        instances = self.state()['instances']
+        if ident is not None:
+            return next(inst['runtime'] for inst in instances if inst['id'] == ident)
+        return {inst['id']: inst['runtime'] for inst in instances}
+
+    def errors(self):
+        return {
+            inst['id']: inst['runtime'].get('error') or inst['runtime'].get('reason')
+            for inst in self.state()['instances']
+            if inst['runtime'].get('status') == 'error'
+        }
+
+    def images(self, ident):
+        import base64
+        runtime = self.outputs(ident)
+        return [
+            base64.b64decode(item['image/png'])
+            for item in runtime.get('outputs', ())
+            if 'image/png' in item
+        ]
+
 
 class Canvas:
     """Versioned edits for trusted agents sharing a local Graphimo session."""
@@ -164,3 +232,35 @@ class Canvas:
     def save_model(self, view, source):
         return self.apply('meta/edit/save_model', id=view['id'], revision=view['revision'],
                           file_hash=view['file_hash'], source=source)
+
+    def layout(self, positions=None, *, id=None, x=None, y=None, width=None, height=None):
+        if positions is not None:
+            return self.apply('layout', positions=positions)
+        payload = {'id': id, 'x': x, 'y': y}
+        if width is not None:
+            payload['width'] = width
+        if height is not None:
+            payload['height'] = height
+        return self.apply('layout', **payload)
+
+    def auto_layout(self):
+        return self.apply('layout/auto')
+
+    def open_canvas(self, name):
+        reply = self._client.open_canvas(name)
+        self.read()
+        return reply
+
+    def create_canvas(self, name, source=None):
+        reply = self._client.create_canvas(name, source=source)
+        self.read()
+        return reply
+
+    def outputs(self, ident=None):
+        return self._client.outputs(ident)
+
+    def errors(self):
+        return self._client.errors()
+
+    def images(self, ident):
+        return self._client.images(ident)
