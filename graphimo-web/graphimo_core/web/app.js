@@ -3366,15 +3366,6 @@ try {
     }
     collectionMode = startup.collection;
     if (collectionMode) {
-        $('project-menu-label').after(button('Canvases', async () => {
-            const editor = $('inspector-content').querySelector('.block-code-editor');
-            if (codeSaveTimer || (editor && editor.value !== codeSaved))
-                return toast('Save your changes and wait for execution to finish', true);
-            try {
-                const {browse} = await import('./canvases.js');
-                await browse({request, el, button, ask, readOnly:state.busy});
-            } catch (error) { toast(error.message, true); }
-        }));
         $('project-menu-label').after(button('Projects', async () => {
             try {
                 const {openHome} = await import('./home.js');
