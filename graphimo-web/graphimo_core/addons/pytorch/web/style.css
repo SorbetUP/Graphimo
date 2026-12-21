@@ -236,6 +236,7 @@ body {
   padding: 4px 8px;
 }
 .bh-diagram .bar :is(.present-toggle, .export-action):hover { background: var(--bh-hot); }
+.bh-diagram .bar .export-action:disabled { cursor: default; opacity: .5; }
 .bh-diagram .bar .present-toggle[aria-pressed='true'] {
   border-color: var(--bh-accent);
   background: var(--bh-accent-soft);
@@ -636,6 +637,7 @@ html, body, #canvas, .canvas { overscroll-behavior-x: none; }
 .presenting .byhand .split > .divider,
 .presenting .byhand .fold-code,
 .presenting .scope-tools,
-.presenting .open-hint { display: none !important; }
+.presenting .open-hint,
+.presenting .fold-indicator { display: none !important; }
 .presenting .bh-diagram > .bar { top: 12px; right: 12px; }
 .presenting .bh-diagram .canvas { padding: 24px; }
