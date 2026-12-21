@@ -508,6 +508,18 @@
     }
   }
 
+  function highlightConnections() {
+    const svg = q('svg.bl-drawing');
+    if (!svg) return;
+    const id = view.selected;
+    svg.classList.toggle('has-selection', Boolean(id));
+    for (const wire of svg.querySelectorAll('.live-edges .wire')) {
+      const connected = Boolean(id && (wire.dataset.from === id || wire.dataset.to === id));
+      wire.classList.toggle('connected', connected);
+      wire.nextElementSibling?.classList.toggle('connected', connected);
+    }
+  }
+
   function render() {
     const preserve = drawing && view.selected && view.manualZoom;
     const template = useLayout && !detail && graph.nodes[11].name === 'logits';
@@ -576,6 +588,7 @@
         if (n.matches('g.node, g.group, g.group-title')) n.classList.add('lit');
       });
     }
+    highlightConnections();
     updateHint();
     syncCode();
     if (detail && !view.selected) {
@@ -805,6 +818,7 @@
         if (n.matches('g.node, g.group, g.group-title')) n.classList.add('lit');
       });
     }
+    highlightConnections();
     updateHint();
     syncCode();
   }

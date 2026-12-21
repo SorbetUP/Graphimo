@@ -346,6 +346,11 @@ body {
   stroke-linejoin: round;
 }
 .bh-diagram .bl-drawing .node.layer-card .layer-icon .dot { fill: currentColor; stroke: none; }
+.bh-diagram .bl-drawing .node.layer-card .arity {
+  font: 10px var(--bh-mono);
+  fill: color-mix(in srgb, var(--bh-fg) 70%, var(--bh-surface));
+  text-anchor: end;
+}
 
 .bh-diagram .bl-drawing .group rect { fill: var(--bh-fam-group); stroke: var(--bh-muted); stroke-width: 1.2px; stroke-dasharray: 5 4; }
 .bh-diagram .bl-drawing .group-label { font: var(--bh-semibold) calc(var(--bh-fixed-s) + 1px) var(--bh-sans); fill: var(--bh-fg); }
@@ -532,6 +537,17 @@ body {
 .bl-drawing .live-edges .wire.skip { opacity:.5; }
 .bl-drawing .live-edges .arrow { fill:var(--bh-muted); stroke:none; opacity:.82; }
 .bl-drawing .live-edges .junction { fill:var(--bh-muted); stroke:none; opacity:.82; }
+.bl-drawing .live-edges .wire { pointer-events:stroke; }
+.bl-drawing.has-selection .live-edges .wire { opacity:.14; }
+.bl-drawing.has-selection .live-edges .arrow { opacity:.12; }
+.bl-drawing.has-selection .live-edges .wire.connected {
+  opacity:1; stroke:var(--bh-fg); stroke-width:1.8px;
+}
+.bl-drawing.has-selection .live-edges .arrow.connected { opacity:1; fill:var(--bh-fg); }
+.bl-drawing .live-edges .wire:hover {
+  opacity:1; stroke:var(--bh-fg); stroke-width:1.8px;
+}
+.bl-drawing .live-edges .wire:hover + .arrow { opacity:1; fill:var(--bh-fg); }
 .bh-diagram .inline-detail .live-edges .wire { stroke-width:1.15px; }
 .embedded .bh-code pre,.embedded .model-source { font:14px/1.65 'IBM Plex Mono',monospace; }
 .step-region { fill:none; stroke:var(--bh-muted); stroke-dasharray:4 4; }

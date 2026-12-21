@@ -10,6 +10,8 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
         if (!children.has(node.parent)) children.set(node.parent, []);
         children.get(node.parent).push(i);
     });
+    const fanout = new Map();
+    nodes.forEach(node => node.inputs.forEach(src => fanout.set(src,(fanout.get(src) || 0)+1)));
     const symbols = {'+':'+',mul:'×',sub:'−',truediv:'÷',matmul:'@',MatMul:'@',add:'+'};
     const icons = {
         attention:'<circle class="dot" cx="-7" cy="0" r="2"/><circle class="dot" cx="7" cy="-6" r="2"/><circle class="dot" cx="7" cy="6" r="2"/><path d="M-5 0L5-6M-5 0L5 6M7-4V4"/>',
@@ -64,7 +66,8 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
         if (context && node.line) context.lines[id] = [node.line-1];
         if (sub) context.blocks.push(id);
         const kids = children.has(i) || sub;
-        const tooltip = '<title>'+esc(node.name+' · '+title)+'</title>';
+        const arity = `${node.inputs.length} in · ${fanout.get(i) || 0} out`;
+        const tooltip = '<title>'+esc(`${node.name} · ${title}\n${kind} · ${arity}${node.detail ? ' · '+node.detail : ''}`)+'</title>';
         if (kids && open.has(id)) {
             const inner = sub ? window.liveDiagram(sub,open,{...context,nested:true},id+'-') : scope(i);
             const w = Math.max(inner.w+24, title.length*9+44,160), h = inner.h+54;
@@ -105,7 +108,7 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
             block = kids ? 'module' : family;
             shape = 'kind-box layer-card';
             const textWidth = Math.max(label.length*7.4, detail.length*6.4);
-            w = Math.max(168, textWidth+76);
+            w = Math.max(200, textWidth+150);
             h = detail ? 48 : 40;
             const left = -w/2, textX = left+40;
             body = `<rect class="face" x="${left}" width="${w}" height="${h}" rx="6"/>`+
@@ -113,7 +116,8 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
                 layerIcon(family,left+21,h/2)+
                 text(label,detail?20:h/2+4,textX,'label','start')+
                 (detail?text(detail,36,textX,'params','start'):'')+
-                (kids?text('+',h/2+4,w/2-12,'params'):'');
+                text(arity,kids?14:h/2+4,w/2-10,'arity','end')+
+                (kids?text('+',h-9,w/2-11,'params'):'');
         }
         if (node.variable && !node.widths && !curve && !norm && !kids) {
             const x = w/2 + 9;
@@ -169,12 +173,12 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
                 text('× 4096',top+18,-width/2+8,'params','start')+drawing;
         }
         const links=[], dots=new Set();
-        for (const [i,box] of boxes) for (const src of nodes[i].inputs) {
+        for (const [i,box] of boxes) for (const [input,src] of nodes[i].inputs.entries()) {
             const from=boxes.get(src)?.bottom;
-            if (from!=null) links.push({i,src,from,to:box.top,source:boxes.get(src),target:box});
+            if (from!=null) links.push({i,src,input,from,to:box.top,source:boxes.get(src),target:box});
         }
         let skips=0;
-        for (const {i,src,from,to,source,target} of links) {
+        for (const {i,src,input,from,to,source,target} of links) {
             const skip=to-from>27;
             let path=`M0 ${from}`, arrow=`<path class="arrow" d="M0 ${to}l-3 -5h6Z"/>`;
             if (skip) {
@@ -190,7 +194,8 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
                 if (!dots.has(junction)) edges+=`<circle class="junction" cx="${sx}" cy="${sy}" r="2.2"/>`;
                 dots.add(junction);
             } else path+=`V${to-5}`;
-            edges+=`<path class="wire${skip?' skip':''}" data-from="${prefix}n${src}" data-to="${prefix}n${i}" d="${path}"/>`+arrow;
+            const description = `${nodes[src].name} → ${nodes[i].name} · input ${input}`;
+            edges+=`<path class="wire${skip?' skip':''}" data-from="${prefix}n${src}" data-to="${prefix}n${i}" data-input="${input}" d="${path}"><title>${esc(description)}</title></path>`+arrow;
         }
         return {w:width+(skips?76:0),h:Math.max(0,y-26),
             svg:'<g class="live-edges">'+edges+'</g>'+drawing};
