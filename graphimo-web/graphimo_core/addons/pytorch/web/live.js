@@ -11,6 +11,51 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
         children.get(node.parent).push(i);
     });
     const symbols = {'+':'+',mul:'×',sub:'−',truediv:'÷',matmul:'@',MatMul:'@',add:'+'};
+    const icons = {
+        attention:'<circle class="dot" cx="-7" cy="0" r="2"/><circle class="dot" cx="7" cy="-6" r="2"/><circle class="dot" cx="7" cy="6" r="2"/><path d="M-5 0L5-6M-5 0L5 6M7-4V4"/>',
+        conv:'<rect x="-8" y="-8" width="16" height="16" rx="2"/><path d="M-3 -8V8M3 -8V8M-8 -3H8M-8 3H8"/>',
+        embedding:'<rect x="-8" y="-8" width="16" height="16" rx="2"/><path d="M-8 -3H8M-8 3H8M-3 -8V8M3 -8V8"/>',
+        ff:'<path d="M-8 6L-3 -6L2 6L7 -6"/>',
+        norm:'<path d="M-8 -6H8M-8 0H8M-8 6H8M-5 -9V9M5 -9V9"/>',
+        output:'<path d="M-8 -6H8L5 6H-5Z"/><circle class="dot" cx="-3" cy="-2" r="1.3"/><circle class="dot" cx="3" cy="2" r="1.3"/>',
+        recurrent:'<path d="M-7 0A7 7 0 1 1 0 7M0 7L-3 3M0 7L4 4"/>',
+        router:'<circle class="dot" cx="-7" cy="0" r="2"/><circle class="dot" cx="7" cy="-6" r="2"/><circle class="dot" cx="7" cy="6" r="2"/><path d="M-5 0H-1Q0 0 0-1V-6H5M0 0V6H5"/>',
+        structure:'<rect x="-8" y="-7" width="13" height="10" rx="2"/><rect x="-5" y="-2" width="13" height="10" rx="2"/>',
+    };
+    function layerIcon(family, x, y) {
+        return `<g class="layer-icon" transform="translate(${x} ${y})">${icons[family] || icons.structure}</g>`;
+    }
+    function kindFamily(kind) {
+        if (/Attention|Indexer/.test(kind)) return 'attention';
+        if (/Embedding/.test(kind)) return 'embedding';
+        if (/Conv|Pool/.test(kind)) return 'conv';
+        if (/Recurrent|RNN|LSTM|GRU/.test(kind)) return 'recurrent';
+        if (/Linear|LM Head/.test(kind)) return 'output';
+        if (/MLP|FeedForward/.test(kind)) return 'ff';
+        if (/Norm/.test(kind)) return 'norm';
+        if (/^(cat|stack|mean|sum|softmax|argsort|scatter|einsum|chunk|split|masked_fill)$/.test(kind)) return 'router';
+        return 'structure';
+    }
+    function moduleFamily(index) {
+        const kinds = [], seen = new Set();
+        function visit(parent) {
+            for (const child of children.get(parent) || []) {
+                if (seen.has(child)) continue;
+                seen.add(child);
+                kinds.push(nodes[child].kind);
+                if (nodes[child].widths) kinds.push('Linear');
+                visit(child);
+            }
+        }
+        visit(index);
+        if (kinds.some(kind => /Attention|Indexer/.test(kind))) return 'attention';
+        if (kinds.some(kind => /Embedding/.test(kind))) return 'embedding';
+        if (kinds.some(kind => /Conv|Pool/.test(kind))) return 'conv';
+        if (kinds.some(kind => /Recurrent|RNN|LSTM|GRU/.test(kind))) return 'recurrent';
+        if (kinds.some(kind => /Linear|LM Head|MLP|FeedForward/.test(kind))) return 'output';
+        if (kinds.some(kind => /Norm/.test(kind))) return 'norm';
+        return 'structure';
+    }
     function glyph(i) {
         const node = nodes[i], kind = node.kind, id = node.slot || prefix+'n'+i;
         const attrs = `data-id="${id}" data-kind="${esc(kind)}" data-owner="${esc(nodes[node.parent]?.kind || '')}" data-module="${esc(node.name)}"`;
@@ -50,21 +95,24 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
             const py=v=>36-(v-lo)*34/(hi-lo);
             const pts=curve.map((v,k)=>(k*38/(curve.length-1)-19)+','+py(v)).join(' ');
             body=`<g class="bare plot"><path class="axis" d="M-20 ${py(0)}h40M0 0v38"/><polyline class="curve g-curve" points="${pts}" fill="none"/></g>`+text(kind,23,24,'bare-side','start');
-        } else if (norm || Object.hasOwn(symbols,kind)) {
-            block=norm?'norm':'operator'; family='norm'; shape='kind-op'; h=w=26;
-            body='<circle class="face" cy="13" r="13"/>'+text(norm?'N':symbols[kind],17,0,'symbol');
+        } else if (Object.hasOwn(symbols,kind)) {
+            block='operator'; family='operator'; shape='kind-op'; h=w=26;
+            body='<circle class="face" cy="13" r="13"/>'+text(symbols[kind],17,0,'symbol');
         } else {
-            if (/Embedding/.test(kind)) family='embedding';
-            else if (/Attention/.test(kind)) family='attention';
-            else if (/Conv/.test(kind)) family='conv';
-            else if (/MLP|FeedForward/.test(kind)) family='ff';
             const label = ({unflatten:'Split dimensions',flatten:'Flatten',chunk:'Split',narrow:'Slice',scatter:'Scatter',zeros_like:'Zeros',invert:'Invert mask',neg:'Negate',roll:'Roll',stack:'Stack',mean:'Mean',softmax:'Softmax',einsum:'Einsum',masked_fill:'Mask',argsort:'Sort',sum:'Sum',cat:'Concat'})[kind] || title;
-            const detail=node.detail || '';
-            if (kind==='softmax' || kind==='argsort' || kind==='scatter') family='router';
-            w=Math.max(140,label.length*8+32,detail.length*7+18);
-            h=detail?44:32;
-            body=`<rect class="face" x="${-w/2}" width="${w}" height="${h}" rx="7"/>`+
-                text(label,detail?18:21)+(detail?text(detail,34,0,'params'):'')+
+            const detail = node.detail || (kids ? (title === kind ? 'Module' : kind) : '');
+            family = kids ? moduleFamily(i) : kindFamily(kind);
+            block = kids ? 'module' : family;
+            shape = 'kind-box layer-card';
+            const textWidth = Math.max(label.length*7.4, detail.length*6.4);
+            w = Math.max(168, textWidth+76);
+            h = detail ? 48 : 40;
+            const left = -w/2, textX = left+40;
+            body = `<rect class="face" x="${left}" width="${w}" height="${h}" rx="6"/>`+
+                `<path class="family-rule" d="M${left+4} 9V${h-9}"/>`+
+                layerIcon(family,left+21,h/2)+
+                text(label,detail?20:h/2+4,textX,'label','start')+
+                (detail?text(detail,36,textX,'params','start'):'')+
                 (kids?text('+',h/2+4,w/2-12,'params'):'');
         }
         if (node.variable && !node.widths && !curve && !norm && !kids) {
@@ -73,7 +121,7 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
             w += 20 + node.variable.length*11;
         }
         if (node.widths && node.line) body += text(node.name,29,53,'bare-side','start');
-        if (node.detail && (norm || Object.hasOwn(symbols,kind))) body += text(node.detail,17,-24,'bare-side','end');
+        if (node.detail && Object.hasOwn(symbols,kind)) body += text(node.detail,17,-24,'bare-side','end');
         return {w,h,svg:`<g class="node fam-${family} ${shape}" data-block="${block}" ${attrs}>${tooltip}<rect class="hit" fill="transparent" x="${-w/2}" width="${w}" height="${h}"/>${body}</g>`};
     }
     function scope(parent) {
