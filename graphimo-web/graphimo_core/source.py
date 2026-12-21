@@ -417,3 +417,99 @@ class ProjectSource:
         for edge in edges:
             children.setdefault(edge['source'], set()).add(edge['target'])
         return children
+
+
+def extract_module_dependencies(module_source: str, snippets: list[str]) -> str:
+    """Return top-level imports, helpers, and simple constants referenced by snippets.
+
+    Excludes # graphimo:node marked definitions/imports and the __main__ guard.
+    Preserves original top-to-bottom source order and resolves transitive references.
+    """
+    if not module_source or not snippets:
+        return ''
+    try:
+        tree = ast.parse(module_source)
+    except SyntaxError:
+        return ''
+    lines = module_source.splitlines(keepends=True)
+
+    # Map every top-level binding name -> statement index
+    stmt_sources: list[str] = []
+    stmt_names: list[set[str]] = []
+    stmt_refs: list[set[str]] = []
+    provider: dict[str, list[int]] = {}
+
+    for item in tree.body:
+        if isinstance(item, ast.If) and isinstance(item.test, ast.Compare):
+            if any(isinstance(n, ast.Name) and n.id == '__name__' for n in ast.walk(item.test)):
+                continue
+        if isinstance(item, (ast.Import, ast.ImportFrom)):
+            if isinstance(item, ast.ImportFrom) and item.module == '__future__':
+                continue
+            first = item.lineno
+            if first > 1 and NODE_MARK.match(lines[first - 2].strip()):
+                continue
+            names = {alias.asname or alias.name.split('.')[0] for alias in item.names if alias.name != '*'}
+            refs: set[str] = set()
+        elif isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            first = min([item.lineno] + [d.lineno for d in item.decorator_list])
+            if first > 1 and NODE_MARK.match(lines[first - 2].strip()):
+                continue
+            if any(
+                (isinstance(d, ast.Name) and d.id == 'node')
+                or (isinstance(d, ast.Attribute) and d.attr == 'node')
+                for d in item.decorator_list
+            ):
+                continue
+            names = {item.name}
+            refs = {n.id for n in ast.walk(item) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+        elif isinstance(item, ast.ClassDef):
+            names = {item.name}
+            refs = {n.id for n in ast.walk(item) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+        elif isinstance(item, ast.Assign):
+            names = {t.id for t in item.targets if isinstance(t, ast.Name)}
+            if not names:
+                continue
+            refs = {n.id for n in ast.walk(item.value) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+        else:
+            continue
+
+        idx = len(stmt_sources)
+        start = item.lineno - 1
+        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and item.decorator_list:
+            start = min(d.lineno for d in item.decorator_list) - 1
+        stmt_sources.append(''.join(lines[start:item.end_lineno]).rstrip('\n') + '\n')
+        stmt_names.append(names)
+        stmt_refs.append(refs - names)
+        for name in names:
+            provider.setdefault(name, []).append(idx)
+
+    # Seed worklist with names loaded by snippets (excluding names defined by snippets themselves)
+    defined_in_snippets: set[str] = set()
+    needed: set[str] = set()
+    for snippet in snippets:
+        try:
+            st = ast.parse(snippet)
+        except SyntaxError:
+            continue
+        for node in st.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                defined_in_snippets.add(node.name)
+        for node in ast.walk(st):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                needed.add(node.id)
+    needed -= defined_in_snippets
+
+    included: set[int] = set()
+    queue = list(needed)
+    while queue:
+        name = queue.pop()
+        for idx in provider.get(name, ()):
+            if idx in included:
+                continue
+            included.add(idx)
+            queue.extend(stmt_refs[idx])
+
+    if not included:
+        return ''
+    return '\n'.join(stmt_sources[i].rstrip('\n') for i in sorted(included)) + '\n'

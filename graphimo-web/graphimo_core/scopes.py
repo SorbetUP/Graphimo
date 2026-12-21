@@ -225,8 +225,14 @@ class ScopeManager:
             return_expr = returned[0] if len(returned) == 1 else "(" + ", ".join(returned) + ")"
         else:
             return_expr = "None"
+        from .source import extract_module_dependencies
+        shared_deps = extract_module_dependencies(
+            model.source,
+            [model.definitions[f].source for f in selected_functions if f in copied],
+        )
         group_source = (
             "from __future__ import annotations\n\n"
+            + (shared_deps + "\n" if shared_deps else "")
             + "".join(unique_imports)
             + "".join(definitions)
             + f"\n# graphimo:group\ndef {group_fn}({params}):\n    # graphimo:run\n"
