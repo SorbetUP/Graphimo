@@ -432,3 +432,75 @@ def check_qwen_connections(frame):
         button.click(timeout=3000)
         expect(picker).to_contain_text(f'after {src} → {dst}',timeout=15000)
         frame.get_by_role('button',name='Close', exact=True).click()
+
+
+def test_sequential_collapsible_and_dark_conv_contrast(tmp_path):
+    project_file = tmp_path / 'seq_meta.py'
+    shutil.copy(ROOT / 'examples' / 'demo.py', project_file)
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    proc = subprocess.Popen(
+        [sys.executable, '-m', 'graphimo_core', str(project_file), '--port', str(port), '--no-browser'],
+        cwd=ROOT, env=dict(os.environ, HOME=str(tmp_path)),
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    url = f'http://127.0.0.1:{port}'
+    try:
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(url, timeout=0.5).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            pytest.fail('Server did not start')
+
+        from graphimo_core.client import Canvas, GraphimoClient
+        client = GraphimoClient(url)
+        canvas = Canvas('tester', port)
+        created = canvas.apply('meta/create', dialect='byhand.pytorch', name='ConvSeqNet')
+        view = canvas.model(created['id'])
+        canvas.save_model(view, """import torch
+from torch import nn
+
+class ConvSeqNet(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.encoder = nn.Sequential(nn.Conv2d(1, 4, 3, padding=1), nn.GELU())
+    def forward(self, x):
+        return self.encoder(x)
+
+def build_model():
+    return ConvSeqNet()
+""")
+        client.run(created['instance'])
+        client.wait(timeout=30)
+
+        with sync_playwright() as pw:
+            binary = os.environ.get('CHROMIUM_PATH') or shutil.which('chromium')
+            browser = pw.chromium.launch(executable_path=binary, headless=True, args=['--no-sandbox'] if binary else [])
+            page = browser.new_page(viewport={'width': 1280, 'height': 860}, color_scheme='dark')
+            page.goto(f"{url}/#{client.canvas_id}/{created['instance']}")
+            page.wait_for_selector('iframe', timeout=10000)
+            frame = page.frame_locator('iframe').first
+            frame.locator('.expand-all').wait_for(state='visible', timeout=10000)
+            frame.locator('.expand-all').click()
+            frame.locator('.fam-conv .face').wait_for(state='visible', timeout=10000)
+            colors = page.locator('iframe').first.evaluate('''el => {
+                const doc = el.contentDocument;
+                const conv = doc.querySelector('.fam-conv .face');
+                const lbl = doc.querySelector('.fam-conv .label');
+                return {
+                    groups: doc.querySelectorAll('.bh-diagram svg g.group').length,
+                    faceFill: getComputedStyle(conv).fill,
+                    lblFill: getComputedStyle(lbl).fill,
+                };
+            }''')
+            assert colors['groups'] >= 1
+            assert colors['faceFill'] == 'rgb(37, 61, 34)'
+            assert colors['lblFill'] == 'rgb(245, 245, 247)'
+            browser.close()
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
