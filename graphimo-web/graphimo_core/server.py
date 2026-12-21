@@ -728,9 +728,9 @@ def create_app(project: Project, token=None, *, collection=None):
         return {"ok": True}
 
     @app.post("/api/interrupt")
-    def interrupt():
-        project.interrupt()
-        return {"ok": True}
+    def interrupt(data: dict = {}):
+        result = project.interrupt(force=bool((data or {}).get("force")))
+        return {"ok": True, **(result or {})}
 
     app.mount("/assets", StaticFiles(directory=web), name="assets")
     # Agent writes share the same lock, validation and history as canvas actions.

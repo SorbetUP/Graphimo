@@ -3059,7 +3059,12 @@ for (const [id, glyph] of Object.entries({
     'artifacts-action':'library', 'group-selection': 'group', 'export-python': 'ordinary_python',
     settings: 'settings',
 })) $(id).prepend(icon(glyph));
-$('stop').onclick = () => safeAction('interrupt', {});
+$('stop').onclick = async () => {
+    try {
+        const res = await action('interrupt', {});
+        toast(res?.forced ? 'Kernel force-stopped.' : 'Interrupt sent — click again to force stop.');
+    } catch { /* toast shown by action */ }
+};
 function showOutput(view) {
     const shell = view === 'terminal';
     $('show-terminal').setAttribute('aria-pressed', String(shell));

@@ -322,6 +322,9 @@ class Kernel:
     def interrupt(self):
         if self.manager and self.manager.is_alive():
             self.manager.interrupt_kernel()
+    def kill(self):
+        if self.manager and self.manager.is_alive():
+            self.close()
     def close(self):
         if self.client:
             self.client.stop_channels()

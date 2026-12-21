@@ -88,3 +88,47 @@ def test_parallel_canvas_execution_and_switching(tmp_path):
         gate.write_text('go')
         proc.terminate()
         proc.wait(timeout=10)
+
+
+def test_interrupt_escalates_to_force_kill_on_second_call(tmp_path):
+    project_file = tmp_path / 'stuck.py'
+    project_file.write_text(
+        TEMPLATE.replace(
+            'def example(value: float = 1.0) -> float:\n    return value * 2',
+            'def ignore_sigint() -> str:\n'
+            '    import signal, time\n'
+            '    signal.signal(signal.SIGINT, signal.SIG_IGN)\n'
+            '    time.sleep(60)\n'
+            '    return "never"\n',
+        ).replace(
+            '    pass',
+            '    # graphimo:instance 99999999\n'
+            '    out = ignore_sigint()\n'
+            '    pass',
+        )
+    )
+    proc, port, url = _start_server(project_file)
+    try:
+        client = GraphimoClient(url)
+        client.run('99999999')
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if client.state()['busy']:
+                break
+            time.sleep(0.05)
+        assert client.state()['busy'] is True
+        time.sleep(0.5)  # ensure SIG_IGN is installed
+
+        first = client.interrupt()
+        assert first['forced'] is False
+        time.sleep(0.3)
+        # Still busy because SIGINT is ignored
+        assert client.state()['busy'] is True
+
+        second = client.interrupt()
+        assert second['forced'] is True
+        state = client.wait(timeout=15)
+        assert state['busy'] is False
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)

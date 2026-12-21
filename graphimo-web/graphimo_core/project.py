@@ -106,6 +106,7 @@ class Project(EditHistory):
             self.recover_checkout()
         self.busy=False
         self.cancelled=False
+        self._interrupt_count=0
         self.queued=[]
         self.phase=''
         self.observers = {}
@@ -980,6 +981,7 @@ class Project(EditHistory):
             self.phase='starting the Python kernel' if not self.kernel.client else 'running'
             self.busy=True
             self.cancelled=False
+            self._interrupt_count=0
             self.notice=''
             run_id=uuid.uuid4().hex
             try:
@@ -1274,10 +1276,19 @@ class Project(EditHistory):
                 'ports': copy.deepcopy(rec.get('ports', [])),
                 'outputs': outputs,
             }
-    def interrupt(self):
+    def interrupt(self, force=False):
         with self.lock:
             self.cancelled=True
+            count = self._interrupt_count
+            self._interrupt_count += 1
+            should_force = force or (count >= 1 and self.busy)
+        if should_force:
+            self.kernel.kill()
+            with self.lock:
+                self.loaded_hash = None
+            return {'forced': True}
         self.kernel.interrupt()
+        return {'forced': False}
     def reset(self):
         with self.lock:
             self.check_idle()
