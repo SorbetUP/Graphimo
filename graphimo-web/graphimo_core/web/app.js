@@ -3365,6 +3365,19 @@ try {
         startup = await initialize();
     }
     collectionMode = startup.collection;
+    $('project-menu-label').after(button('Auto layout', async () => {
+        if (!state?.instances?.length) return;
+        try {
+            const {autoLayoutWithElk} = await import('./elk-layout.js');
+            const {positions: next, ms} = await autoLayoutWithElk(state.instances, state.edges || []);
+            await action('layout', {positions: next, revision: state.revision});
+            for (const [id, pt] of Object.entries(next))
+                positions[id] = {...(positions[id] || {}), ...pt};
+            renderNodes();
+            requestAnimationFrame(() => { drawEdges(); fit(!!drawer); });
+            toast(`Auto layout applied (${ms} ms)`);
+        } catch (error) { toast(error.message, true); }
+    }));
     if (collectionMode) {
         $('project-menu-label').after(button('Projects', async () => {
             try {
