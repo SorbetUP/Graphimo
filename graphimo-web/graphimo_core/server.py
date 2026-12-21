@@ -276,6 +276,14 @@ def create_app(project: Project, token=None, *, collection=None):
         with project.lock:
             project.check_disk()
             block = project.model.definitions[data["name"]]
+            if block.kind == "meta" and block.scope:
+                meta = extensions.load(block.scope)
+                source = extensions.module_path(meta).read_text(encoding="utf-8")
+                library = library_folder(data)
+                library.mkdir(parents=True, exist_ok=True)
+                file = library / (block.name + ".py")
+                extensions.components.publish(file, source.rstrip() + "\n")
+                return personal_blocks()
             if block.imported or block.kind != "node":
                 raise GraphError("Only local Python functions can be saved")
             library = library_folder(data)

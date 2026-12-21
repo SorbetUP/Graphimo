@@ -158,3 +158,47 @@ if __name__ == '__main__':
     finally:
         proc.terminate()
         proc.wait(timeout=10)
+
+
+def test_library_save_and_link_metablock(tmp_path):
+    from graphimo_core.canvases import Canvases
+    canvases = Canvases(tmp_path, 1024**2)
+    canvases.change('create', 'ML/source')
+    canvases.change('create', 'ML/consumer')
+    canvases.change('open', 'ML/source')
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    url = f'http://127.0.0.1:{port}'
+    proc = subprocess.Popen(
+        [sys.executable, '-m', 'graphimo_core', str(tmp_path), '--port', str(port), '--no-browser'],
+        env=dict(os.environ, HOME=str(tmp_path)),
+    )
+    try:
+        for _ in range(100):
+            try:
+                client = GraphimoClient(url)
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            raise TimeoutError('server')
+
+        client.open_canvas('ML/source')
+        created = client.meta_create('byhand.pytorch', 'SharedNet')
+        inst_id = created['instance']
+        fn_name = next(n['function'] for n in client.state()['instances'] if n['id'] == inst_id)
+
+        # Save the complete MetaBlock to ancestor project library (ML/.components)
+        libs = client._request('library/save', {'name': fn_name, 'scope': 'Project · ML'})
+        assert fn_name in libs['Project · ML']
+
+        # Open consumer canvas and add the MetaBlock linked (shared_<fn>.py)
+        client.open_canvas('ML/consumer')
+        added = client._request('library/add', {'name': fn_name, 'scope': 'Project · ML', 'linked': True})
+        assert added['id']
+        assert (tmp_path / 'ML/consumer' / f'shared_{fn_name}.py').is_symlink()
+        assert any(n['function'] == fn_name for n in client.state()['instances'])
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
