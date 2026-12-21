@@ -430,6 +430,85 @@ def test_presentation_mode_focuses_the_diagram():
         browser.close()
 
 
+def test_presentation_export_is_standalone(tmp_path):
+    viewer = ROOT / 'graphimo_core/addons/pytorch/web/index.html'
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    process = subprocess.Popen(
+        [sys.executable, '-m', 'http.server', str(port), '--bind', '127.0.0.1', '--directory', str(viewer.parent)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    url = f'http://127.0.0.1:{port}/index.html?code=pytorch&einsum=no'
+    try:
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(url, timeout=0.5).close()
+                break
+            except OSError:
+                time.sleep(0.1)
+        else:
+            pytest.fail('Static viewer server did not start')
+        with sync_playwright() as pw:
+            binary = os.environ.get('CHROMIUM_PATH') or shutil.which('chromium')
+            browser = pw.chromium.launch(executable_path=binary, headless=True, args=['--no-sandbox'] if binary else [])
+            try:
+                page = browser.new_page(viewport={'width': 1280, 'height': 860}, accept_downloads=True)
+                page.goto(url)
+                page.evaluate("""() => {
+                    const nodes = [
+                        {name:'x', kind:'Input', inputs:[]},
+                        {name:'conv', kind:'Conv2d', detail:'1 → 4 · kernel 3', inputs:[0]},
+                        {name:'act', kind:'GELU', inputs:[1]},
+                        {name:'output', kind:'Output', inputs:[0, 1, 2]},
+                        {name:'conv.inner', kind:'Linear', widths:[4, 4], parent:1, inputs:[]},
+                    ];
+                    window.setArchitecture({nodes, curves:{}, mode:'flow'}, '');
+                }""")
+                expect(page.locator('.fold-indicator')).to_have_count(1)
+                page.get_by_role('button', name='Present', exact=True).click()
+                page.locator('[data-id="n1"]').click()
+                with page.expect_download() as svg_download:
+                    page.get_by_role('button', name='Export SVG', exact=True).click()
+                svg_path = tmp_path / 'architecture.svg'
+                svg_download.value.save_as(str(svg_path))
+                expect(page.locator('.export-status')).to_contain_text('SVG downloaded')
+                exported = svg_path.read_text(encoding='utf-8')
+                assert exported.startswith('<?xml version="1.0" encoding="UTF-8"?>')
+                assert 'data:font/woff2;base64,' in exported
+                assert '1 in · 2 out' in exported
+                assert 'insert-layer' not in exported
+                assert 'fold-indicator' not in exported
+                assert 'has-selection' not in exported
+                assert 'opacity: 0.14' not in exported
+
+                standalone = browser.new_page()
+                standalone.goto(svg_path.as_uri())
+                expect(standalone.locator('svg')).to_be_visible()
+                assert standalone.locator('svg').evaluate('el => el.getBoundingClientRect().width') > 0
+                standalone.close()
+
+                with page.expect_download() as png_download:
+                    page.get_by_role('button', name='Export PNG', exact=True).click()
+                png_path = tmp_path / 'architecture.png'
+                png_download.value.save_as(str(png_path))
+                expect(page.locator('.export-status')).to_contain_text('PNG downloaded')
+                data = png_path.read_bytes()
+                assert data.startswith(b'\x89PNG\r\n\x1a\n')
+                assert int.from_bytes(data[16:20], 'big') > 0
+                assert int.from_bytes(data[20:24], 'big') > 0
+                image = browser.new_page()
+                image.goto(png_path.as_uri())
+                expect(image.locator('img')).to_be_visible()
+                assert image.locator('img').evaluate('el => el.naturalWidth') > 0
+                image.close()
+            finally:
+                browser.close()
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+
+
 def test_live_skip_connections_use_side_ports():
     viewer = ROOT / 'graphimo_core/addons/pytorch/web/index.html'
     with sync_playwright() as pw:

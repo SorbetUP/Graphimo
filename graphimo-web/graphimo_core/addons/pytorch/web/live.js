@@ -73,7 +73,7 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
             const w = Math.max(inner.w+24, title.length*9+44,160), h = inner.h+54;
             return {w,h,svg:`<g class="group block titled fam-structure" ${attrs}><rect class="frame" x="${-w/2}" width="${w}" height="${h}" rx="6"/></g>
                 <g class="group-title fam-structure" ${attrs}>${tooltip}<rect class="face" x="${-w/2}" width="${w}" height="31" rx="6"/>
-                <path class="rim" d="M${-w/2} 31h${w}"/>${text(title,20)}${text('−',20,w/2-13,'params')}</g>
+                <path class="rim" d="M${-w/2} 31h${w}"/>${text(title,20)}${text('−',20,w/2-13,'params fold-indicator')}</g>
                 <g transform="translate(0 43)">${inner.svg}</g>`};
         }
         let family = 'structure', shape = 'kind-box', body, h=32, w=142, block='block';
@@ -117,7 +117,7 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
                 text(label,detail?20:h/2+4,textX,'label','start')+
                 (detail?text(detail,36,textX,'params','start'):'')+
                 text(arity,kids?14:h/2+4,w/2-10,'arity','end')+
-                (kids?text('+',h-9,w/2-11,'params'):'');
+                (kids?text('+',h-9,w/2-11,'params fold-indicator'):'');
         }
         if (node.variable && !node.widths && !curve && !norm && !kids) {
             const x = w/2 + 9;

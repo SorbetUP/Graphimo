@@ -283,7 +283,38 @@
     const button = q('.present-toggle');
     button.textContent = view.present ? 'Exit presentation' : 'Present';
     button.setAttribute('aria-pressed', String(view.present));
+    qa('.export-action').forEach(button => button.hidden = !view.present);
     fit();
+  }
+
+  let exportTimer;
+  function exportStatus(message) {
+    const status = q('.export-status');
+    if (!status) return;
+    status.textContent = message;
+    clearTimeout(exportTimer);
+    exportTimer = setTimeout(() => status.textContent = '', 2500);
+  }
+
+  async function runExport(format, button) {
+    const section = q('section[aria-label="Diagram"]');
+    const current = state();
+    const output = q('.outputs')?.value || graph?.nodes.find(node => node.outputs)?.name || MODEL.label;
+    const filename = output.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'pytorch';
+    button.disabled = true;
+    exportStatus('Preparing ' + format.toUpperCase() + '…');
+    try {
+      await window.exportDiagram(section._svg, {
+        format, filename: filename + '-architecture', width: current.w, height: current.h,
+        viewBox: current.vb, background: getComputedStyle(document.body).backgroundColor,
+      });
+      exportStatus(format.toUpperCase() + ' downloaded');
+    } catch (error) {
+      console.error(error);
+      exportStatus('Export failed');
+    } finally {
+      button.disabled = false;
+    }
   }
 
   function diagramPane() {
@@ -306,6 +337,12 @@
       title: 'Presentation mode (P)',
     }, view.present ? 'Exit presentation' : 'Present');
     present.onclick = togglePresentation;
+    const exportSvg = el('button', {class: 'export-action', type: 'button'}, 'Export SVG');
+    const exportPng = el('button', {class: 'export-action', type: 'button'}, 'Export PNG');
+    exportSvg.hidden = exportPng.hidden = !view.present;
+    exportSvg.onclick = () => runExport('svg', exportSvg);
+    exportPng.onclick = () => runExport('png', exportPng);
+    const exportStatusLabel = el('span', {class: 'export-status', role: 'status', 'aria-live': 'polite'});
 
     const more = el('span', { class: 'more' });
     const dots = el('button', { type: 'button', class: 'dots', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': 'More options', title: 'More options' }, '⋮');
@@ -333,7 +370,7 @@
       dots.setAttribute('aria-expanded', 'false');
     });
     more.append(dots, menu);
-    bar.append(present, zoom, more);
+    bar.append(present, exportSvg, exportPng, exportStatusLabel, zoom, more);
 
     const canvas = el('div', { class: 'canvas', tabindex: '-1' });
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -587,6 +624,7 @@
     }
     if (template) placeInsertions(svg);
     const all = q('.expand-all');
+    qa('.export-action').forEach(button => button.disabled = !graph);
     all.hidden = !BLOCKS.length;
     q('.scope-tools').hidden = !useLayout && !BLOCKS.length && q('.outputs').hidden;
     q('.scope-picker').hidden = !useLayout;
