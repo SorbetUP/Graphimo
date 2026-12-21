@@ -428,6 +428,19 @@ def test_live_skip_connections_use_side_ports():
         direct = page.locator('.live-edges .wire:not(.skip)')
         expect(direct).to_have_count(3)
         assert all((direct.nth(i).get_attribute('d') or '').startswith('M0 ') for i in range(3))
+        expect(page.locator('[data-id="n1"] .arity')).to_have_text('1 in · 2 out')
+        expect(page.locator('[data-id="n2"] .arity')).to_have_text('1 in · 1 out')
+        skip = page.locator('.live-edges .wire.skip')
+        assert skip.evaluate_all('paths => paths.map(path => path.dataset.input)') == ['0', '1']
+        assert skip.locator('title').all_text_contents() == [
+            'x → output · input 0', 'conv → output · input 1',
+        ]
+        page.locator('[data-id="n1"]').click()
+        expect(page.locator('svg.bl-drawing')).to_have_class(re.compile('has-selection'))
+        expect(page.locator('.live-edges .wire.connected')).to_have_count(3)
+        expect(page.locator('.live-edges .arrow.connected')).to_have_count(3)
+        expect(page.locator('.live-edges .wire.connected').first).to_have_css('opacity', '1')
+        expect(page.locator('.live-edges .wire:not(.connected)').first).to_have_css('opacity', '0.14')
         browser.close()
 
 
