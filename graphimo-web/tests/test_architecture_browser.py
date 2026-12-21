@@ -514,7 +514,7 @@ def test_live_skip_connections_use_side_ports():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'))
         page = browser.new_page(viewport={'width': 747, 'height': 822})
-        page.goto(viewer.as_uri())
+        page.goto(viewer.as_uri() + '?layout=column')
         page.evaluate("""() => {
             const nodes = [
                 {name:'x', kind:'Input', inputs:[]},
@@ -549,6 +549,127 @@ def test_live_skip_connections_use_side_ports():
         expect(page.locator('.live-edges .arrow.connected')).to_have_count(3)
         expect(page.locator('.live-edges .wire.connected').first).to_have_css('opacity', '1')
         expect(page.locator('.live-edges .wire:not(.connected)').first).to_have_css('opacity', '0.14')
+        browser.close()
+
+
+def test_layered_layout_aligns_jepa_inputs_and_separates_branches():
+    viewer = ROOT / 'graphimo_core/addons/pytorch/web/index.html'
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'))
+        page = browser.new_page(viewport={'width': 1280, 'height': 860})
+        page.goto(viewer.as_uri())
+        page.evaluate("""() => {
+            const nodes = [
+                {name:'xa', kind:'Input', inputs:[]},
+                {name:'xb', kind:'Input', inputs:[]},
+                {name:'coord', kind:'Input', inputs:[]},
+                {name:'encode_a', title:'encode_a', kind:'encode', inputs:[0, 2]},
+                {name:'encode_b', title:'encode_b', kind:'encode', inputs:[1, 2]},
+                {name:'xcorr_a', kind:'_xcorr', inputs:[3, 4]},
+                {name:'xcorr_b', kind:'_xcorr', inputs:[3, 4]},
+                {name:'pred_z', kind:'Sequential', inputs:[3]},
+                {name:'sub', kind:'sub', inputs:[4, 3]},
+                {name:'head_cov', kind:'Sequential', inputs:[3]},
+                {name:'add', kind:'+', inputs:[3, 7]},
+                {name:'cat', kind:'cat', inputs:[5, 6, 8]},
+                {name:'head_delta', kind:'Sequential', inputs:[11]},
+                {name:'output', kind:'Output', inputs:[12, 9, 3, 4, 10]},
+                {name:'inner_a', kind:'Input', inputs:[], parent:3},
+                {name:'inner_b', kind:'Input', inputs:[], parent:3},
+                {name:'stem', kind:'Conv3d', inputs:[14], parent:3},
+                {name:'pool_a', kind:'AvgPool3d', inputs:[16], parent:3},
+                {name:'pool_b', kind:'AdaptiveAvgPool3d', inputs:[16], parent:3},
+                {name:'flat_a', kind:'flatten', inputs:[17], parent:3},
+                {name:'flat_b', kind:'flatten', inputs:[18], parent:3},
+                {name:'inner_cat', kind:'cat', inputs:[19, 20], parent:3},
+                {name:'proj', kind:'Linear', widths:[32, 48], inputs:[21], parent:3},
+                {name:'inner_output', kind:'Output', inputs:[22], parent:3},
+            ];
+            window.setArchitecture({nodes, curves:{}, mode:'overview'}, '');
+        }""")
+        expect(page.locator('g.node[data-id]')).to_have_count(14)
+        expect(page.locator('.live-edges .wire')).to_have_count(28)
+        expect(page.locator('.live-edges .wire.skip.connector')).to_have_count(10)
+        paths = page.locator('.live-edges .wire').evaluate_all(
+            'paths => paths.map(path => path.getAttribute("d"))')
+        assert all('C' not in path for path in paths)
+
+        centers = page.locator('svg.bl-drawing').evaluate('''svg => {
+            const result = {};
+            for (const node of svg.querySelectorAll('g.node[data-id]')) {
+                const r = node.getBoundingClientRect();
+                result[node.dataset.id] = {x:r.x + r.width/2, y:r.y + r.height/2};
+            }
+            return result;
+        }''')
+        for column in (('n0', 'n1', 'n2'), ('n3', 'n4'), ('n5', 'n6', 'n7', 'n8', 'n9')):
+            assert max(centers[id]['x'] for id in column) - min(centers[id]['x'] for id in column) < 1
+        assert centers['n3']['y'] != centers['n4']['y']
+        assert len({centers[f'n{i}']['y'] for i in range(5, 10)}) == 5
+
+        overlaps = page.locator('svg.bl-drawing').evaluate('''svg => {
+            const boxes = [...svg.querySelectorAll('g.node[data-id]')].map(node => ({
+                id:node.dataset.id, rect:node.getBoundingClientRect(),
+            }));
+            const result = [];
+            for (let i=0; i<boxes.length; i++) for (let j=i+1; j<boxes.length; j++) {
+                const a=boxes[i], b=boxes[j], ar=a.rect, br=b.rect;
+                if (ar.left < br.right && ar.right > br.left && ar.top < br.bottom && ar.bottom > br.top)
+                    result.push([a.id, b.id]);
+            }
+            return result;
+        }''')
+        assert overlaps == []
+
+        labels = page.locator('.connector-label')
+        expect(labels).to_have_count(10)
+        target_port_ys = labels.evaluate_all(
+            "labels => labels.filter(label => label.textContent.startsWith('from ') && " +
+            "label.previousElementSibling?.previousElementSibling?.dataset.to === 'n13')" +
+            ".map(label => Number(label.getAttribute('y')))")
+        assert len(target_port_ys) == 4
+        assert len(set(target_port_ys)) == 4
+
+        # A wide expanded sibling must not sit on the adjacent edge's rail.
+        page.locator('g.node[data-id="n3"]').dblclick()
+        expect(page.locator('g.group-title[data-id="n3"]')).to_be_visible()
+        crossings = page.locator('.wire[data-from="n4"][data-to="n5"]').evaluate('''path => {
+            const svg = path.ownerSVGElement;
+            const nodes = [...svg.querySelectorAll('g.node[data-id]')].filter(node =>
+                node.dataset.id !== 'n4' && node.dataset.id !== 'n5').map(node => ({
+                    id:node.dataset.id, rect:node.getBoundingClientRect(),
+                }));
+            const length = path.getTotalLength(), matrix = path.getScreenCTM(), hits = [];
+            for (let step=0; step<=100; step++) {
+                const point = path.getPointAtLength(length * step / 100).matrixTransform(matrix);
+                for (const node of nodes) {
+                    const r = node.rect;
+                    if (point.x > r.left + 1 && point.x < r.right - 1 &&
+                        point.y > r.top + 1 && point.y < r.bottom - 1) {
+                        hits.push(node.id);
+                        step = 101;
+                        break;
+                    }
+                }
+            }
+            return hits;
+        }''')
+        assert crossings == []
+
+        # Auto layout keeps a real chain in the compact vertical representation.
+        page.evaluate("""() => {
+            const nodes = [
+                {name:'x', kind:'Input', inputs:[]},
+                {name:'conv', kind:'Conv2d', inputs:[0]},
+                {name:'act', kind:'GELU', inputs:[1]},
+                {name:'output', kind:'Output', inputs:[2]},
+            ];
+            window.setArchitecture({nodes, curves:{}, mode:'flow'}, '');
+        }""")
+        expect(page.locator('.connector-label')).to_have_count(0)
+        chain_x = page.locator('g.node[data-id]').evaluate_all(
+            "nodes => nodes.map(node => { const r=node.getBoundingClientRect(); return r.x + r.width/2; })")
+        assert max(chain_x) - min(chain_x) < 1
         browser.close()
 
 

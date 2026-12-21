@@ -9,7 +9,7 @@ if (live) {
     }}};
 }
 const snapshot = new URLSearchParams(location.search).has('snapshot');
-for (const src of snapshot ? ['live.js','snapshot.js'] : [...scripts, 'live.js', 'export.js', 'app.js', 'layers.js', 'editor.js']) {
+for (const src of snapshot ? ['layout.js', 'live.js', 'snapshot.js'] : [...scripts, 'layout.js', 'live.js', 'export.js', 'app.js', 'layers.js', 'editor.js']) {
     const script = document.createElement('script');
     script.async = false;
     script.src = src;

@@ -49,6 +49,7 @@
     paper: false,
     heads: true,
     present: params.get('present') === '1',
+    layout: ['auto', 'column', 'layered'].includes(params.get('layout')) ? params.get('layout') : 'auto',
     backend: backendKey(),
     sizes: (params.get('sizes') || '').split(',').map(Number).filter(n => n > 0),
   };
@@ -584,7 +585,7 @@
     const lines = {...layoutMap};
     if (detail) {
       expanded = true;
-      drawing = window.liveDiagram(scopes[detail],view.open,{scopes, names, lines, calls:callOwners, blocks:BLOCKS},'focus-'+detail+'-');
+      drawing = window.liveDiagram(scopes[detail],view.open,{scopes, names, lines, calls:callOwners, blocks:BLOCKS},'focus-'+detail+'-',view.layout);
     } else if (template) {
       BLOCKS.push(...Object.keys(inner));
       BLOCKS.push(...qwenLayout.blocks);
@@ -594,7 +595,7 @@
       graph?.nodes.forEach(node => {
         if (node.parent != null) BLOCKS.push('n'+node.parent);
       });
-      drawing = graph ? window.liveDiagram(graph, view.open) : null;
+      drawing = graph ? window.liveDiagram(graph, view.open, null, '', view.layout) : null;
     }
     if (backend()) backend().map = template || detail ? lines : liveMap || {};
     const section = q('section[aria-label="Diagram"]');
@@ -701,7 +702,9 @@
     const bottom = canvas.clientWidth < 500 ? BOTTOM : PAD;
     const availH = canvas.clientHeight - top - bottom;
     if (view.scale == null) {
-      view.scale = Math.max(expanded && !fitAll ? .80 : .005, Math.min(2, availW / st.w, availH / st.h));
+      const wide = st.w > st.h * 1.4;
+      const minimum = expanded && !fitAll ? (wide ? .50 : .80) : .005;
+      view.scale = Math.max(minimum, Math.min(2, availW / st.w, availH / st.h));
     }
     const width = st.w * view.scale;
     // Keep the entire SVG in the scrollable area, including after a zoom.
