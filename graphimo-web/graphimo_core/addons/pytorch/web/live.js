@@ -1,6 +1,6 @@
 // Compose ByHand glyphs from FX nodes. Coordinates are local to each open scope.
 window.liveDiagram = (graph, open, context = null, prefix = "") => {
-    const nodes = graph.nodes.slice(0,500);
+    const nodes = graph.nodes.slice(0, 2000);
     const scopeOwner = context && Object.keys(context.scopes).find(k => context.scopes[k] === graph);
     const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
     const text = (value,y=5,x=0,cls='label',anchor='middle') =>
