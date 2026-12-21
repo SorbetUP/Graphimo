@@ -1,5 +1,7 @@
 """PyTorch source associated with the bundled ByHand reference."""
 import ast
+from functools import lru_cache
+import hashlib
 from pathlib import Path
 
 from ...source import GraphError
@@ -19,6 +21,24 @@ def build_model():
         nn.Linear(8, 2),
     )
 '''
+
+
+@lru_cache(maxsize=16)
+def _trace_source_architecture(source_hash, source):
+    try:
+        import torch
+        from .architecture import architecture
+        ns = {'__name__': '__graphimo_preview__'}
+        exec(compile(source, 'model.py', 'exec'), ns)
+        build_fn = ns.get('build_model')
+        if not callable(build_fn):
+            return None
+        model = build_fn()
+        if not isinstance(model, torch.nn.Module):
+            return None
+        return architecture(model)
+    except Exception:
+        return None
 
 
 class ByHand:
@@ -87,7 +107,18 @@ class ByHand:
 
     def project(self, state, scope):
         source = state.get('source', REFERENCE)
-        return {'viewer': self.id, 'model': state['model'], 'source': source, 'reference': source == REFERENCE, 'viewer_options': {'live': int(source != REFERENCE)}}
+        arch = None
+        if source != REFERENCE:
+            digest = hashlib.sha256(source.encode('utf-8')).hexdigest()
+            arch = _trace_source_architecture(digest, source)
+        return {
+            'viewer': self.id,
+            'model': state['model'],
+            'source': source,
+            'reference': source == REFERENCE,
+            'architecture': arch,
+            'viewer_options': {'live': int(source != REFERENCE)},
+        }
 
     def prepare(self, data, saved):
         from .layers import prepare
