@@ -281,7 +281,9 @@ def create_app(project: Project, token=None, *, collection=None):
             library = library_folder(data)
             library.mkdir(parents=True, exist_ok=True)
             file = library / (block.name + ".py")
-            source = block.source.rstrip() + "\n"
+            from .source import extract_module_dependencies
+            deps = extract_module_dependencies(project.model.source, [block.source])
+            source = (deps + "\n" if deps else "") + block.source.rstrip() + "\n"
             extensions.components.publish(file, source)
             return personal_blocks()
 

@@ -203,6 +203,44 @@ class GraphimoClient:
             if 'image/png' in item
         ]
 
+    def metrics(self, ident, run_id, *, follow=False, poll=0.25):
+        """Yield live metric dicts emitted by graphimo_core.log_metric() or step displays."""
+        for step in self.steps(ident, run_id, follow=follow, poll=poll):
+            if step.get('metrics'):
+                yield {'step': step.get('step'), 'metrics': step['metrics']}
+
+    def sweep(self, ident, *, param='seed', values=(0, 1, 2), group=None):
+        """Run one block across multiple parameter values and aggregate numeric metrics."""
+        import statistics
+        cases = [{param: v} for v in values]
+        runs = list(self.variants(ident, cases, group=group))
+        collected = {}
+        for rec in runs:
+            if rec.get('status') != 'completed':
+                continue
+            metric_dict = {}
+            rt = self.outputs(ident)
+            for out in rt.get('outputs', ()):
+                data = out.get('application/json')
+                if isinstance(data, dict):
+                    metric_dict.update(data)
+            step_rows = list(self.metrics(ident, rec['id']))
+            if step_rows:
+                metric_dict.update(step_rows[-1]['metrics'])
+            for key, val in metric_dict.items():
+                if isinstance(val, (int, float)) and not isinstance(val, bool):
+                    collected.setdefault(key, []).append(float(val))
+        summary = {}
+        for key, vals in collected.items():
+            summary[key] = {
+                'mean': statistics.fmean(vals),
+                'std': statistics.stdev(vals) if len(vals) > 1 else 0.0,
+                'min': min(vals),
+                'max': max(vals),
+                'n': len(vals),
+            }
+        return {'param': param, 'values': list(values), 'runs': runs, 'summary': summary}
+
 
 class Canvas:
     """Versioned edits for trusted agents sharing a local Graphimo session."""

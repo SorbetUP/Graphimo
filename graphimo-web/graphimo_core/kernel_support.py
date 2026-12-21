@@ -476,3 +476,20 @@ def instrument_groups(ns, root):
             for k, v in list(space.items()):
                 if v is old:
                     space[k]=new
+
+
+def log_metric(step, **metrics):
+    """Emit a live scalar metric record during a block run (shows up in .step-trend and client.steps)."""
+    clean = {}
+    for key, value in metrics.items():
+        if isinstance(value, (int, float, bool)) or value is None:
+            clean[key] = value
+        else:
+            clean[key] = float(value) if hasattr(value, '__float__') else str(value)
+    display(
+        {'application/json': {'step': step, **clean}},
+        raw=True,
+        metadata={'graphimo': {'step': step}},
+        display_id='metrics',
+    )
+    return clean
