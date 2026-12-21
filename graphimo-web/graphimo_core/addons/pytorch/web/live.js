@@ -157,7 +157,7 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
                     <rect x="-24" y="-12" width="48" height="24" fill="transparent"/>
                     <circle r="9"/><path d="M-4 0H4M0 -4V4"/></g>`;
             }
-            boxes.set(i,{top:y,bottom:y+box.h});
+            boxes.set(i,{top:y,bottom:y+box.h,cy:y+box.h/2,left:-box.w/2,right:box.w/2});
             drawing+=`<g transform="translate(0 ${y})">${box.svg}</g>`;
             width=Math.max(width,box.w);
             y+=box.h+26;
@@ -168,25 +168,31 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
             drawing=`<rect class="step-region" x="${-width/2}" y="${top}" width="${width}" height="${end-top}" rx="7"/>`+
                 text('× 4096',top+18,-width/2+8,'params','start')+drawing;
         }
-        const lanes=[], dots=new Set();
+        const links=[], dots=new Set();
         for (const [i,box] of boxes) for (const src of nodes[i].inputs) {
             const from=boxes.get(src)?.bottom;
-            if (from==null) continue;
-            const to=box.top;
-            let path='M0 '+from;
-            if (to-from>27) {
-                let lane=lanes.findIndex(end=>end<from);
-                if (lane<0) lane=lanes.length;
-                lanes[lane]=to;
-                const sign=lane%2?1:-1, dx=sign*5;
-                const x=sign*(width/2+13+Math.floor(lane/2)*10);
-                path+=`v9 H${x-dx} q${dx} 0 ${dx} 5 V${to-17} q0 5 ${-dx} 5 H${dx} q${-dx} 0 ${-dx} 5`;
-                if (!dots.has(src)) edges+=`<circle cy="${from+9}" r="2" fill="currentColor"/>`;
-                dots.add(src);
-            }
-            edges+=`<path data-from="${prefix}n${src}" data-to="${prefix}n${i}" d="${path} V${to-3}"/><path fill="currentColor" d="M0 ${to}l-3 -6h6Z"/>`;
+            if (from!=null) links.push({i,src,from,to:box.top,source:boxes.get(src),target:box});
         }
-        return {w:width+(lanes.length?26+20*Math.floor((lanes.length-1)/2):0),h:Math.max(0,y-26),
+        let skips=0;
+        for (const {i,src,from,to,source,target} of links) {
+            const skip=to-from>27;
+            let path=`M0 ${from}`, arrow=`<path class="arrow" d="M0 ${to}l-3 -5h6Z"/>`;
+            if (skip) {
+                // Skip connections use side ports and two shared vertical
+                // rails. Only short branches enter or leave a card.
+                const sign=skips++%2?1:-1, rail=sign*(width/2+30), r=5;
+                const sx=sign>0?source.right:source.left, tx=sign>0?target.right:target.left;
+                const sy=source.cy, ty=target.cy;
+                path=`M${sx} ${sy}H${rail-sign*r}Q${rail} ${sy} ${rail} ${sy+r}`+
+                    `V${ty-r}Q${rail} ${ty} ${rail-sign*r} ${ty}H${tx}`;
+                arrow=`<path class="arrow" transform="translate(${tx} ${ty}) rotate(${sign*90})" d="M0 0l-3 -5h6Z"/>`;
+                const junction=`${src}:${sign}`;
+                if (!dots.has(junction)) edges+=`<circle class="junction" cx="${sx}" cy="${sy}" r="2.2"/>`;
+                dots.add(junction);
+            } else path+=`V${to-5}`;
+            edges+=`<path class="wire${skip?' skip':''}" data-from="${prefix}n${src}" data-to="${prefix}n${i}" d="${path}"/>`+arrow;
+        }
+        return {w:width+(skips?76:0),h:Math.max(0,y-26),
             svg:'<g class="live-edges">'+edges+'</g>'+drawing};
     }
     if (context?.root && !prefix) return glyph(0);
