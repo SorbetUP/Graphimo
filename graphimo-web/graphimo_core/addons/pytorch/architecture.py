@@ -58,16 +58,27 @@ def architecture(model, *, scope_only=False):
         return dict(kind='+' if label == 'add' else label)
 
     class Outer(torch.fx.Tracer):
+        def __init__(self, root_module):
+            super().__init__()
+            self.root_module = root_module
+
         def create_node(self, *args, **kwargs):
             node = super().create_node(*args, **kwargs)
-            if scope_only:
-                import sys
-                frame = sys._getframe(1)
-                while frame:
-                    if frame.f_code is model.forward.__func__.__code__:
+            import sys
+            frame = sys._getframe(1)
+            helper = None
+            forward_code = self.root_module.forward.__func__.__code__
+            while frame:
+                if frame.f_code is forward_code:
+                    if scope_only:
                         node.meta['source_line'] = frame.f_lineno
-                        break
-                    frame = frame.f_back
+                    if helper is not None:
+                        node.meta['helper_call'] = ((id(helper), frame.f_lineno), helper.f_code.co_name)
+                    break
+                if (frame.f_locals.get('self') is self.root_module
+                        and frame.f_code.co_name not in ('__call__', '_call_impl', '_wrapped_call_impl')):
+                    helper = frame
+                frame = frame.f_back
             return node
 
         def is_leaf_module(self, module, path):
@@ -78,19 +89,49 @@ def architecture(model, *, scope_only=False):
 
         def project(module, parent=None, path=''):
             ids = {}
+            inner_ids = {}
+            helper_groups = {}
+            helper_counts = {}
             cap = 500 if parent is None else 900
-            for n in Outer().trace(module).nodes:
+            for n in Outer(module).trace(module).nodes:
                 if len(items) >= cap:
                     break
                 label = getattr(n.target, '__name__', str(n.target))
+                hc = n.meta.get('helper_call') if parent is None and not scope_only else None
+                hid = hc[0] if hc else None
+                g_idx = helper_groups.get(hid) if hid is not None else None
                 links = list(dict.fromkeys(i for x in n.all_input_nodes for i in ids[x]))
                 if (n.op == 'get_attr' or label in ('expand', 'transpose', 'getattr')
                         or (label == 'getitem' and len(n.args[0].users) == 1)
                         or (parent is not None and n.op == 'output')
                         or (parent is not None and n.op == 'placeholder' and len(n.users) == 1
                             and next(iter(n.users)) == n.next)):
-                    ids[n] = links
+                    ids[n] = [g_idx] if g_idx is not None else links
+                    if hid is not None:
+                        inner_ids[n] = list(dict.fromkeys(i for x in n.all_input_nodes for i in inner_ids.get(x, ())))
                     continue
+
+                item_parent = parent
+                if hc is not None and n.op not in ('placeholder', 'output'):
+                    hname = hc[1]
+                    if g_idx is None:
+                        ext_links = [i for i in links]
+                        g_idx = len(items)
+                        helper_groups[hid] = g_idx
+                        helper_counts[hid] = 0
+                        items.append(dict(kind=hname, title=hname, name=hname, inputs=ext_links, module_call=True))
+                    else:
+                        ext_links = [i for i in links if i != g_idx]
+                        for i in ext_links:
+                            if i not in items[g_idx]['inputs']:
+                                items[g_idx]['inputs'].append(i)
+                    if helper_counts[hid] >= 36:
+                        ids[n] = [g_idx]
+                        continue
+                    helper_counts[hid] += 1
+                    item_parent = g_idx
+                    links = list(dict.fromkeys(i for x in n.all_input_nodes for i in inner_ids.get(x, ())))
+
                 item = dict(kind=label, name=path+label, inputs=links)
                 if scope_only:
                     item['line'] = n.meta.get('source_line')
@@ -102,8 +143,8 @@ def architecture(model, *, scope_only=False):
                         for value in n.args:
                             if isinstance(value, (int,float)):
                                 item['detail'] = f'{value:.5g}'
-                if parent is not None:
-                    item['parent'] = parent
+                if item_parent is not None:
+                    item['parent'] = item_parent
                 if n.op == 'placeholder':
                     item.update(kind='Input', name=label)
                 elif n.op == 'output':
@@ -122,7 +163,9 @@ def architecture(model, *, scope_only=False):
                         if (items and items[-1]['name'] == path+prefix and links == [len(items)-1]
                                 and items[-1].get('repeat') == type(layer).__name__
                                 and len(n.all_input_nodes[0].users) == 1):
-                            ids[n] = links
+                            ids[n] = [g_idx] if g_idx is not None else links
+                            if hid is not None:
+                                inner_ids[n] = links
                             items[-1]['count'] += 1
                             nested.append((links[0], path+label, layer, True))
                             continue
@@ -149,7 +192,10 @@ def architecture(model, *, scope_only=False):
                             item.update(kind='LM Head', detail=f'{dim} → {vocab}')
                 elif n.op in ('call_function','call_method'):
                     item.update(operation(n))
-                ids[n] = [len(items)]
+                new_idx = len(items)
+                ids[n] = [g_idx] if g_idx is not None else [new_idx]
+                if hid is not None:
+                    inner_ids[n] = [new_idx]
                 items.append(item)
 
         project(model)
