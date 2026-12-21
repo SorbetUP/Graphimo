@@ -104,7 +104,7 @@ export async function openHome({ request, el, button, ask, toast, onClose }) {
     overlay.append(shell);
     document.body.append(overlay);
 
-    let data = { active: '', names: [] };
+    let data = { active: '', names: [], running: [] };
     let selectedProject = null;
     const previews = new Map();
     let closed = false;
@@ -300,7 +300,10 @@ export async function openHome({ request, el, button, ask, toast, onClose }) {
             const info = el('div', 'home-project-info');
             const nameRow = el('div', 'home-project-row');
             nameRow.append(el('strong', 'home-project-name', project));
-            if (canvases.includes(data.active)) {
+            if (canvases.some(c => (data.running || []).includes(c))) {
+                nameRow.append(el('span', 'home-badge-running', 'Running…'));
+            }
+            else if (canvases.includes(data.active)) {
                 nameRow.append(el('span', 'home-badge-active', 'Active'));
             }
             const meta = el('div', 'home-project-meta', `${canvases.length} ${canvases.length === 1 ? 'canvas' : 'canvases'}`);
@@ -350,7 +353,10 @@ export async function openHome({ request, el, button, ask, toast, onClose }) {
             titleBtn.textContent = canvasLabel(name, selectedProject);
             titleBtn.onclick = () => openCanvas(name);
             titleWrap.append(titleBtn);
-            if (name === data.active) {
+            if ((data.running || []).includes(name)) {
+                titleWrap.append(el('span', 'home-badge-running', 'Running…'));
+            }
+            else if (name === data.active) {
                 titleWrap.append(el('span', 'home-badge-active', 'Active'));
             }
 

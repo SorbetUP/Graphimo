@@ -160,7 +160,8 @@ def create_app(project: Project, token=None, *, collection=None):
         @app.get("/api/canvases")
         def canvases():
             return dict(active=project.root.relative_to(collection.root).as_posix(),
-                        names=sorted(collection.names()))
+                        names=sorted(collection.names()),
+                        running=collection.running_names())
 
         @app.get("/api/canvases/preview")
         def preview_canvas(name: str, block: str = ""):
@@ -174,19 +175,21 @@ def create_app(project: Project, token=None, *, collection=None):
         @app.post("/api/canvases")
         def change_canvas(data: dict):
             try:
-                with project.lock:
-                    project.check_idle()
-                    project.check_disk()
-                    if data["op"] == "open" and "canvas" in data:
+                op = data["op"]
+                if op in ("create", "open"):
+                    if op == "open" and "canvas" in data:
                         matches = [name for name in collection.names()
                                    if (collection.path(name) / ".canvas-id").read_text().strip() == data["canvas"]]
                         if len(matches) != 1:
                             raise GraphError("Canvas missing or identifier duplicated")
                         data["name"] = matches[0]
-                    folder = collection.change(data["op"], data["name"], data.get("target"), source=data.get("source"))
-                    if data["op"] in ("create", "open"):
-                        collection.activate(folder)
-                        return dict(ok=True, canvas=collection.active.viewport_id, token=collection.token)
+                    folder = collection.change(op, data["name"], data.get("target"), source=data.get("source"))
+                    collection.activate(folder)
+                    return dict(ok=True, canvas=collection.active.viewport_id, token=collection.token)
+                with project.lock:
+                    project.check_idle()
+                    project.check_disk()
+                    collection.change(op, data["name"], data.get("target"), source=data.get("source"))
                 return dict(ok=True)
             except OSError as exc:
                 raise GraphError(str(exc)) from exc

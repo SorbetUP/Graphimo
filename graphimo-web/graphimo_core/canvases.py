@@ -23,8 +23,9 @@ class Canvases:
         self.root = Path(root).resolve(strict=True)
         self.limit = limit
         self.token = None
-        self.writer = FileLock(self.root / '.canvases.lock')
+        self.pool = {}
         self.active = None
+        self.writer = FileLock(self.root / '.canvases.lock')
         self.requests = 0
         self.drained = None
 
@@ -211,20 +212,29 @@ class Canvases:
                 pass
         return shutil.copy2(p, destination)
 
+    def running_names(self):
+        names = []
+        for project, _app, _token in list(self.pool.values()):
+            if project.busy:
+                try:
+                    names.append(project.root.relative_to(self.root).as_posix())
+                except ValueError:
+                    pass
+        return sorted(names)
+
     def activate(self, folder):
         from .server import create_app
-        if self.active:
-            self.active.check_idle()
-            self.active.check_disk()
-        project = Project(self.entry(folder), self.limit)
-        project.store.shared_objects = self.root / '.objects'
-        project.viewport_id = (folder / '.canvas-id').read_text().strip()
-        token = secrets.token_urlsafe(32)
-        app = create_app(project, token=token, collection=self)
-        self.token = token
-        if self.active:
-            self.active.close()
-        self.active, self.app = project, app
+        canvas_id = (folder / '.canvas-id').read_text().strip()
+        if canvas_id in self.pool:
+            project, app, token = self.pool[canvas_id]
+        else:
+            project = Project(self.entry(folder), self.limit)
+            project.store.shared_objects = self.root / '.objects'
+            project.viewport_id = canvas_id
+            token = secrets.token_urlsafe(32)
+            app = create_app(project, token=token, collection=self)
+            self.pool[canvas_id] = (project, app, token)
+        self.active, self.app, self.token = project, app, token
         try:
             atomic_text(self.root / '.last-canvas', folder.relative_to(self.root).as_posix())
         except OSError:
@@ -246,20 +256,37 @@ class Canvases:
             try:
                 yield
             finally:
-                self.active.close()
+                for project, _app, _token in list(self.pool.values()):
+                    project.close()
 
         outer = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
         outer.mount('/', self)
         return outer
 
+    def _target_app(self, scope):
+        headers = scope.get('headers') or ()
+        for k, v in headers:
+            if k == b'x-graphimo-canvas':
+                cid = v.decode('latin-1').strip()
+                entry = self.pool.get(cid)
+                if entry is not None:
+                    return entry[1]
+        query = scope.get('query_string') or b''
+        if query:
+            from urllib.parse import parse_qs
+            cid = parse_qs(query.decode('latin-1')).get('canvas', [''])[0].strip()
+            if cid and cid in self.pool:
+                return self.pool[cid][1]
+        return self.app
+
     async def __call__(self, scope, receive, send):
-        # Admission is atomic on the event loop. Never switch beneath a request or shell.
-        exclusive = scope['path'] == '/api/canvases' and scope.get('method') == 'POST'
         # Static frontend assets never access a project's mutable state.
         if scope['type'] == 'http' and scope['path'].startswith('/assets/'):
             return await self.app(scope, receive, send)
-        # A previous page can still be finishing a snapshot. Let it drain,
-        # without closing a shell or running a mutation twice.
+        # Allow switching/opening/creating canvases while other canvases run in parallel.
+        # Route directly to the requested canvas app when X-Graphimo-Canvas (or ?canvas=) is provided.
+        target = self._target_app(scope)
+        exclusive = scope['path'] == '/api/canvases' and scope.get('method') == 'POST'
         if exclusive and self.requests > 0 and self.drained is None:
             self.drained = asyncio.Event()
             try:
@@ -270,13 +297,13 @@ class Canvases:
                 self.drained = None
         if self.requests < 0 or (exclusive and self.requests):
             if scope['type'] == 'websocket':
-                await send({'type':'websocket.close', 'code':1013})
+                await send({'type': 'websocket.close', 'code': 1013})
             else:
-                await JSONResponse({'detail':'Canvas in use. Close the terminal or retry.'}, 409)(scope, receive, send)
+                await JSONResponse({'detail': 'Canvas in use. Retry.'}, 409)(scope, receive, send)
             return
         self.requests += -1 if exclusive else 1
         try:
-            await self.app(scope, receive, send)
+            await target(scope, receive, send)
         finally:
             self.requests += 1 if exclusive else -1
             if self.requests == 0 and self.drained is not None:

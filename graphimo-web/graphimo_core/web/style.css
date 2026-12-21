@@ -933,3 +933,4 @@ body.cmp-active #library.is-history .history-run-meta { font-size: 10px; }
 .home-tile-stats { font-size: 12px; color: var(--muted); }
 .home-tile-actions { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 .home-tile-open, .home-tile-btn { padding: 5px 10px; font-size: 12px; }
+.home-badge-running { font-size: 11px; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--orange, #f2b950) 24%, transparent); color: var(--orange, #f2b950); }
