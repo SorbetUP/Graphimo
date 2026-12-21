@@ -401,6 +401,35 @@ def test_expanded_model_can_scroll_back_to_input():
         browser.close()
 
 
+def test_presentation_mode_focuses_the_diagram():
+    viewer = ROOT / 'graphimo_core/addons/pytorch/web/index.html'
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'))
+        page = browser.new_page(viewport={'width': 1280, 'height': 860})
+        page.goto(viewer.as_uri() + '?code=pytorch&einsum=no')
+        page.evaluate("""() => {
+            const nodes = [
+                {name:'x', kind:'Input', inputs:[]},
+                {name:'conv', kind:'Conv2d', detail:'1 → 4 · kernel 3', inputs:[0]},
+                {name:'output', kind:'Output', inputs:[1]},
+            ];
+            window.setArchitecture({nodes, curves:{}, mode:'flow'}, '');
+        }""")
+        code = page.locator('.split > .part').last
+        expect(code).to_be_visible()
+        page.get_by_role('button', name='Present', exact=True).click()
+        expect(page.locator('body')).to_have_class(re.compile('presenting'))
+        expect(code).to_be_hidden()
+        expect(page.get_by_role('button', name='Exit presentation', exact=True)).to_be_visible()
+        expect(page.get_by_role('button', name='Zoom in', exact=True)).to_be_visible()
+        page.keyboard.press('p')
+        expect(code).to_be_visible()
+        page.goto(viewer.as_uri() + '?code=pytorch&present=1')
+        expect(page.locator('body')).to_have_class(re.compile('presenting'))
+        expect(page.locator('.split > .part').last).to_be_hidden()
+        browser.close()
+
+
 def test_live_skip_connections_use_side_ports():
     viewer = ROOT / 'graphimo_core/addons/pytorch/web/index.html'
     with sync_playwright() as pw:

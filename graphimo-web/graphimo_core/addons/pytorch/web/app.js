@@ -48,6 +48,7 @@
     selected: null,
     paper: false,
     heads: true,
+    present: params.get('present') === '1',
     backend: backendKey(),
     sizes: (params.get('sizes') || '').split(',').map(Number).filter(n => n > 0),
   };
@@ -232,6 +233,7 @@
     alone.appendChild(bh);
     shell.appendChild(alone);
     root.appendChild(shell);
+    document.body.classList.toggle('presenting', view.present);
   }
 
   function divider() {
@@ -275,6 +277,15 @@
 
   // ---------- panes ----------
 
+  function togglePresentation() {
+    view.present = !view.present;
+    document.body.classList.toggle('presenting', view.present);
+    const button = q('.present-toggle');
+    button.textContent = view.present ? 'Exit presentation' : 'Present';
+    button.setAttribute('aria-pressed', String(view.present));
+    fit();
+  }
+
   function diagramPane() {
     const section = el('section', { class: 'slot', 'aria-label': 'Diagram', 'data-pane': '0' });
     section.append(el('div', { class: 'pane-head' }, '<span class="which fixed">Diagram' + CODE.heads.diagram + '</span>'));
@@ -289,6 +300,12 @@
     inn.addEventListener('click', () => zoomStep(1));
     pct.addEventListener('click', fit);
     zoom.append(out, pct, inn);
+
+    const present = el('button', {
+      class: 'present-toggle', type: 'button', 'aria-pressed': String(view.present),
+      title: 'Presentation mode (P)',
+    }, view.present ? 'Exit presentation' : 'Present');
+    present.onclick = togglePresentation;
 
     const more = el('span', { class: 'more' });
     const dots = el('button', { type: 'button', class: 'dots', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': 'More options', title: 'More options' }, '⋮');
@@ -316,7 +333,7 @@
       dots.setAttribute('aria-expanded', 'false');
     });
     more.append(dots, menu);
-    bar.append(zoom, more);
+    bar.append(present, zoom, more);
 
     const canvas = el('div', { class: 'canvas', tabindex: '-1' });
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -941,6 +958,12 @@
       case '-': case '_':
         e.preventDefault();
         zoomStep(-1);
+        break;
+      case 'p':
+        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          togglePresentation();
+        }
         break;
       case '0':
         e.preventDefault();
