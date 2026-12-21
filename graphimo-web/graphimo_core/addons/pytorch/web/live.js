@@ -1,5 +1,5 @@
 // Compose ByHand glyphs from FX nodes. Coordinates are local to each open scope.
-window.liveDiagram = (graph, open, context = null, prefix = "") => {
+window.liveDiagram = (graph, open, context = null, prefix = "", layout = "auto") => {
     const nodes = graph.nodes.slice(0, 2000);
     const scopeOwner = context && Object.keys(context.scopes).find(k => context.scopes[k] === graph);
     const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
@@ -69,7 +69,7 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
         const arity = `${node.inputs.length} in · ${fanout.get(i) || 0} out`;
         const tooltip = '<title>'+esc(`${node.name} · ${title}\n${kind} · ${arity}${node.detail ? ' · '+node.detail : ''}`)+'</title>';
         if (kids && open.has(id)) {
-            const inner = sub ? window.liveDiagram(sub,open,{...context,nested:true},id+'-') : scope(i);
+            const inner = sub ? window.liveDiagram(sub,open,{...context,nested:true},id+'-',layout) : scope(i);
             const w = Math.max(inner.w+24, title.length*9+44,160), h = inner.h+54;
             return {w,h,svg:`<g class="group block titled fam-structure" ${attrs}><rect class="frame" x="${-w/2}" width="${w}" height="${h}" rx="6"/></g>
                 <g class="group-title fam-structure" ${attrs}>${tooltip}<rect class="face" x="${-w/2}" width="${w}" height="31" rx="6"/>
@@ -128,6 +128,26 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
         if (node.detail && Object.hasOwn(symbols,kind)) body += text(node.detail,17,-24,'bare-side','end');
         return {w,h,svg:`<g class="node fam-${family} ${shape}" data-block="${block}" ${attrs}>${tooltip}<rect class="hit" fill="transparent" x="${-w/2}" width="${w}" height="${h}"/>${body}</g>`};
     }
+    function decoratedGlyph(i, ids, parent) {
+        const box = glyph(i);
+        const module = nodes[i].name;
+        const sequential = /^(?:\w+\.)*\d+$/.test(module) && !nodes[i].repeatStep;
+        const first = nodes[i].kind === 'Input' && nodes[ids[1]]?.name === '0';
+        const direct = nodes[i].module_call && !nodes[i].repeat && !/^\d+$/.test(module.split('.').at(-1));
+        // Bundled scopes have source lines but no FX module_call flag.
+        // Only offer unambiguous calls in the owning Python class.
+        const owner = scopeOwner || nodes[parent]?.kind || '';
+        const nestedCall = scopeOwner && context.calls?.get(owner+'.'+module) === owner &&
+            !nodes[i].variable?.includes(',') && nodes[i].line && i !== ids.at(-1);
+        if (nestedCall || (!context && (sequential || first || direct) && !nodes[parent]?.repeat)) {
+            const key = first ? 'input' : module;
+            box.svg += `<g class="insert-layer" transform="translate(0 ${box.h+13})"
+                role="button" tabindex="0" aria-label="Insert after ${esc(key)}" data-insert-after="${esc(key)}" data-owner="${esc(owner)}">
+                <rect x="-24" y="-12" width="48" height="24" fill="transparent"/>
+                <circle r="9"/><path d="M-4 0H4M0 -4V4"/></g>`;
+        }
+        return box;
+    }
     function scope(parent) {
         let ids = children.get(parent) || [];
         const output=ids.find(i=>nodes[i].outputs);
@@ -141,26 +161,12 @@ window.liveDiagram = (graph, open, context = null, prefix = "") => {
             visit(output);
             ids=ids.filter(i=>used.has(i));
         }
+        if (window.layeredLayoutRequired(nodes, ids, layout))
+            return window.layeredDiagram({nodes, ids, glyph:i=>decoratedGlyph(i, ids, parent), prefix, text, esc});
         let y=0, width=0, drawing='', edges='';
         const boxes=new Map();
         for (const i of ids) {
-            const box=glyph(i);
-            const module = nodes[i].name;
-            const sequential = /^(?:\w+\.)*\d+$/.test(module) && !nodes[i].repeatStep;
-            const first = nodes[i].kind === 'Input' && nodes[ids[1]]?.name === '0';
-            const direct = nodes[i].module_call && !nodes[i].repeat && !/^\d+$/.test(module.split('.').at(-1));
-            // Bundled scopes have source lines but no FX module_call flag.
-            // Only offer unambiguous calls in the owning Python class.
-            const owner = scopeOwner || nodes[parent]?.kind || '';
-            const nestedCall = scopeOwner && context.calls?.get(owner+'.'+module) === owner &&
-                !nodes[i].variable?.includes(',') && nodes[i].line && i !== ids.at(-1);
-            if (nestedCall || (!context && (sequential || first || direct) && !nodes[parent]?.repeat)) {
-                const key = first ? 'input' : module;
-                box.svg += `<g class="insert-layer" transform="translate(0 ${box.h+13})"
-                    role="button" tabindex="0" aria-label="Insert after ${esc(key)}" data-insert-after="${esc(key)}" data-owner="${esc(owner)}">
-                    <rect x="-24" y="-12" width="48" height="24" fill="transparent"/>
-                    <circle r="9"/><path d="M-4 0H4M0 -4V4"/></g>`;
-            }
+            const box=decoratedGlyph(i, ids, parent);
             boxes.set(i,{top:y,bottom:y+box.h,cy:y+box.h/2,left:-box.w/2,right:box.w/2});
             drawing+=`<g transform="translate(0 ${y})">${box.svg}</g>`;
             width=Math.max(width,box.w);

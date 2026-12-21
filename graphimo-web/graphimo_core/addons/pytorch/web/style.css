@@ -555,6 +555,10 @@ body {
   stroke-linecap:round; stroke-linejoin:round;
 }
 .bl-drawing .live-edges .wire.skip { opacity:.5; }
+.bl-drawing .live-edges .wire.connector { stroke-dasharray:3 3; opacity:.65; }
+.bl-drawing .live-edges .connector-label {
+  fill:var(--bh-muted); font:9px var(--bh-mono); pointer-events:none;
+}
 .bl-drawing .live-edges .arrow { fill:var(--bh-muted); stroke:none; opacity:.82; }
 .bl-drawing .live-edges .junction { fill:var(--bh-muted); stroke:none; opacity:.82; }
 .bl-drawing .live-edges .wire { pointer-events:stroke; }
