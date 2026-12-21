@@ -434,8 +434,12 @@ class Project(EditHistory):
                 m=self.parse(data['source'])
                 m=self.parse(m.render())
                 self.commit(m)
+                if data.get('auto_layout'):
+                    self.auto_layout(record_history=False)
                 self.record_edit(before)
                 return {}
+            if op == 'upsert_node':
+                return self._upsert_node(m, before, data)
             if op == 'function':
                 m.check_function_version(data)
                 name=data.get('name')
@@ -553,6 +557,66 @@ class Project(EditHistory):
             self.persist('layout.json', self.layout)
             if record_history:
                 self.record_edit(before)
+
+    def _upsert_node(self, m, before, data):
+        """Insert or update a single # graphimo:node function without disturbing the rest of main.py."""
+        import ast
+        raw = (data.get('source') or '').rstrip()
+        if not raw:
+            raise GraphError('Function source must be non-empty text')
+        tree = ast.parse(raw)
+        if len(tree.body) != 1 or not isinstance(tree.body[0], (ast.FunctionDef, ast.AsyncFunctionDef)):
+            raise GraphError('Block code must contain exactly one function')
+        fn_name = data.get('name') or tree.body[0].name
+        if not raw.lstrip().startswith('# graphimo:node') and not tree.body[0].decorator_list:
+            marked_source = f'# graphimo:node\n{raw}\n'
+        else:
+            marked_source = f'{raw}\n'
+        if fn_name in m.definitions:
+            definition = m.definitions[fn_name]
+            if definition.imported:
+                raise GraphError('This function is imported; edit its source module instead')
+            m = m.replace_function(fn_name, marked_source)
+            self.commit(self.parse(m.render()))
+            self.record_edit(before)
+            return {'name': fn_name, 'created': False}
+        lines = m.source.splitlines(keepends=True)
+        lines.insert(m.guard.lineno - 1, f'{marked_source}\n')
+        m = self.parse(''.join(lines))
+        ident = None
+        if data.get('add_instance', True):
+            ident = m.add(fn_name)
+        self.commit(self.parse(m.render()))
+        if ident is not None:
+            x, y = position(data.get('x', 80), data.get('y', 80))
+            self.set_layout(ident, x, y, record_history=False)
+        self.record_edit(before)
+        return {'name': fn_name, 'created': True, **({'id': ident} if ident is not None else {})}
+
+    def auto_layout(self, *, x0=80, y0=80, dx=320, dy=190, record_history=True):
+        """Arrange root instances left-to-right by topological DAG depth."""
+        with self.lock, self.writer:
+            if record_history:
+                self.check_disk()
+            before = self.graph_snapshot() if record_history else None
+            deps = self.model.deps()
+            order = self.model.order(deps)
+            layers = {}
+            rows = {}
+            positions = {}
+            for ident in order:
+                layer = max((layers[d] for d in deps.get(ident, ()) if d in layers), default=-1) + 1
+                layers[ident] = layer
+                row = rows.get(layer, 0)
+                rows[layer] = row + 1
+                x, y = position(x0 + layer * dx, y0 + row * dy)
+                prev = self.layout.get(ident, {})
+                self.layout[ident] = {**prev, 'x': x, 'y': y}
+                positions[ident] = {'x': x, 'y': y}
+            self.persist('layout.json', self.layout)
+            if record_history:
+                self.record_edit(before)
+            return {'positions': positions}
     def load_steps(self):
         with self.writer:
             self.steps = self.read_json('steps.json', {})

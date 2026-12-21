@@ -186,7 +186,7 @@ def create_app(project: Project, token=None, *, collection=None):
                     folder = collection.change(data["op"], data["name"], data.get("target"), source=data.get("source"))
                     if data["op"] in ("create", "open"):
                         collection.activate(folder)
-                        return dict(ok=True, canvas=collection.active.viewport_id)
+                        return dict(ok=True, canvas=collection.active.viewport_id, token=collection.token)
                 return dict(ok=True)
             except OSError as exc:
                 raise GraphError(str(exc)) from exc
@@ -673,6 +673,10 @@ def create_app(project: Project, token=None, *, collection=None):
         )
         return {"ok": True}
 
+    @app.post("/api/layout/auto")
+    def layout_auto():
+        return project.auto_layout()
+
     @app.post("/api/reload")
     def reload():
         project.reload()
@@ -747,6 +751,8 @@ def create_app(project: Project, token=None, *, collection=None):
         handlers = {
             "group/create": group_create, "group/from-selection": group_from_selection,
             "meta/create": meta_create, "meta/edit/save_model": lambda d: meta_edit("save_model", d),
+            "layout": lambda d: layout({**d, "revision": project.revision}) if "positions" in d else layout(d),
+            "layout/auto": lambda _d: project.auto_layout(),
             "run": run,
         }
         with project.lock, project.writer:
