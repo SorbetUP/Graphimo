@@ -38,7 +38,7 @@
   --bh-fam-output: #23877b;
   --bh-fam-output-soft: #d4efe9;
   --bh-fam-structure: #7a7a7a;
-  --bh-fam-structure-soft: #ececec;
+  --bh-fam-structure-soft: #f1f1f3;
   --bh-fam-router: #d0661f;
   --bh-fam-router-soft: #fbe9dc;
   --bh-carry: #0b0b0b;
@@ -320,9 +320,32 @@ body {
 .bh-diagram .fam-recurrent { --fam: var(--bh-fam-recurrent); --fam-soft: var(--bh-fam-recurrent-soft); }
 .bh-diagram .fam-output { --fam: var(--bh-fam-output); --fam-soft: var(--bh-fam-output-soft); }
 .bh-diagram .fam-structure { --fam: var(--bh-fam-structure); --fam-soft: var(--bh-fam-structure-soft); }
+.bh-diagram .fam-operator { --fam: var(--bh-fam-structure); --fam-soft: var(--bh-surface); }
 .bh-diagram .node[data-block=router] { --fam: var(--bh-fam-router); --fam-soft: var(--bh-fam-router-soft); }
 
 .bh-diagram .bl-drawing.scheme-classic .node:is(.kind-box, .kind-pill) .face { fill: var(--fam-soft); stroke: var(--fam); stroke-width: 1.4px; }
+.bh-diagram .bl-drawing .node.layer-card .face { stroke-width: 1.2px; }
+.bh-diagram .bl-drawing .node.layer-card .label { font-size: var(--bh-fixed-m); text-anchor: start; }
+.bh-diagram .bl-drawing .node.layer-card .params {
+  font-size: 10px;
+  fill: color-mix(in srgb, var(--bh-fg) 62%, var(--bh-surface));
+  text-anchor: start;
+}
+.bh-diagram .bl-drawing .node.layer-card .family-rule {
+  fill: none;
+  stroke: var(--fam);
+  stroke-width: 3px;
+  stroke-linecap: round;
+}
+.bh-diagram .bl-drawing .node.layer-card .layer-icon { color: var(--fam); pointer-events: none; }
+.bh-diagram .bl-drawing .node.layer-card .layer-icon :is(path, rect, circle) {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.35px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bh-diagram .bl-drawing .node.layer-card .layer-icon .dot { fill: currentColor; stroke: none; }
 
 .bh-diagram .bl-drawing .group rect { fill: var(--bh-fam-group); stroke: var(--bh-muted); stroke-width: 1.2px; stroke-dasharray: 5 4; }
 .bh-diagram .bl-drawing .group-label { font: var(--bh-semibold) calc(var(--bh-fixed-s) + 1px) var(--bh-sans); fill: var(--bh-fg); }
@@ -419,7 +442,7 @@ body {
   --bh-carry:var(--bh-fg);
   --bh-weight:light-dark(#b97a74,#ef9e98);
   --bh-fam-structure:light-dark(#7a7a7a,#a6a6af);
-  --bh-fam-structure-soft:light-dark(#ececec,#424248);
+  --bh-fam-structure-soft:light-dark(#f1f1f3,#2b2b30);
   --bh-fam-embedding:light-dark(#c4466a,#ef90a9);
   --bh-fam-embedding-soft:light-dark(#fcdde3,#512d3e);
   --bh-fam-output:light-dark(#23877b,#61cabc);

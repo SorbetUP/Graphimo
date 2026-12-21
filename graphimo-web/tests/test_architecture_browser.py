@@ -485,8 +485,12 @@ def build_model():
             page.wait_for_selector('iframe', timeout=10000)
             frame = page.frame_locator('iframe').first
             frame.locator('.expand-all').wait_for(state='visible', timeout=10000)
+            collapsed = frame.locator('g.node.fam-conv.layer-card[data-kind="Sequential"]')
+            expect(collapsed).to_have_count(1)
+            expect(collapsed.locator('.layer-icon')).to_be_visible()
             frame.locator('.expand-all').click()
             frame.locator('.fam-conv .face').wait_for(state='visible', timeout=10000)
+            expect(frame.locator('g.node.fam-conv.layer-card .layer-icon').first).to_be_visible()
             colors = page.locator('iframe').first.evaluate('''el => {
                 const doc = el.contentDocument;
                 const conv = doc.querySelector('.fam-conv .face');
