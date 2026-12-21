@@ -39,6 +39,14 @@ export async function autoLayoutWithElk(instances, edges, options = {}) {
         .filter(e => validIds.has(e.source) && validIds.has(e.target))
         .map((e, i) => ({ id: `e${i}`, sources: [e.source], targets: [e.target] }));
 
+    const outDeg = new Map();
+    for (const e of elkEdges) {
+        const s = e.sources[0];
+        outDeg.set(s, (outDeg.get(s) || 0) + 1);
+    }
+    const maxFanOut = Math.max(1, ...outDeg.values());
+    const layerSpacing = options.layerSpacing ?? Math.min(240, 96 + Math.max(0, maxFanOut - 2) * 20);
+
     const graph = {
         id: 'root',
         layoutOptions: {
@@ -46,11 +54,12 @@ export async function autoLayoutWithElk(instances, edges, options = {}) {
             'elk.direction': options.direction || 'RIGHT',
             'elk.edgeRouting': 'ORTHOGONAL',
             'elk.layered.crossingMinimization.strategy': 'LAYER_SWEEP',
-            'elk.layered.nodePlacement.strategy': 'BRANDES_KOEPF',
-            'elk.spacing.nodeNode': String(options.nodeSpacing ?? 48),
-            'elk.layered.spacing.nodeNodeBetweenLayers': String(options.layerSpacing ?? 72),
+            'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
+            'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
+            'elk.spacing.nodeNode': String(options.nodeSpacing ?? 52),
+            'elk.layered.spacing.nodeNodeBetweenLayers': String(layerSpacing),
             'elk.spacing.edgeEdge': '16',
-            'elk.spacing.edgeNode': '24',
+            'elk.spacing.edgeNode': '28',
         },
         children,
         edges: elkEdges,
