@@ -426,7 +426,16 @@ body {
   --bh-fam-output-soft:light-dark(#d4efe9,#21413e);
   --bh-fam-ff:light-dark(#2f7fb5,#77bae4);
   --bh-fam-ff-soft:light-dark(#d3eaf7,#273f54);
-  --bh-fam-attention-soft:light-dark(#ece4f7,#46365e);
+  --bh-fam-attention:light-dark(#7c4dba,#b794f6);
+  --bh-fam-attention-soft:light-dark(#ece4f7,#3b2d52);
+  --bh-fam-conv:light-dark(#4c8a34,#81c967);
+  --bh-fam-conv-soft:light-dark(#e4f2dc,#253d22);
+  --bh-fam-recurrent:light-dark(#8a5a3c,#d49b76);
+  --bh-fam-recurrent-soft:light-dark(#f0e5dd,#3e2e24);
+  --bh-fam-router:light-dark(#d0661f,#f2a266);
+  --bh-fam-router-soft:light-dark(#fbe9dc,#442d1c);
+  --bh-fam-norm:light-dark(#9a958a,#a8a49c);
+  --bh-fam-norm-soft:transparent;
 }
 .embedded .bh-diagram .canvas { background:var(--bh-bg); }
 .embedded .diagram-alone .slot[data-pane="1"] {

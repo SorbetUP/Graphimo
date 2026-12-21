@@ -71,7 +71,7 @@ def architecture(model, *, scope_only=False):
             return node
 
         def is_leaf_module(self, module, path):
-            return not isinstance(module, (nn.ModuleList, nn.Sequential))
+            return not isinstance(module, nn.ModuleList)
 
     def overview():
         items, nested = [], []
@@ -129,6 +129,10 @@ def architecture(model, *, scope_only=False):
                         nested.append((len(items), path+label, layer, True))
                     else:
                         item.update(describe(layer))
+                        if isinstance(layer, nn.Sequential):
+                            short = label.rpartition('.')[2]
+                            if short:
+                                item['title'] = short
                         nested.append((len(items), path+label, layer, False))
                 elif label == 'embedding':
                     item['kind'] = 'Token Embedding'
@@ -160,7 +164,7 @@ def architecture(model, *, scope_only=False):
                 items.append(dict(describe(layer), name=path, parent=parent,
                                   inputs=[] if previous is None else [previous]))
                 parent = len(items)-1
-            if type(layer).__module__.startswith('torch.nn.') or path.count('.') > 10:
+            if (type(layer).__module__.startswith('torch.nn.') and not isinstance(layer, nn.Sequential)) or path.count('.') > 10:
                 continue
             start, queued = len(items), len(nested)
             try:
