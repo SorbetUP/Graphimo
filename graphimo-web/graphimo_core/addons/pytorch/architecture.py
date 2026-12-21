@@ -78,8 +78,9 @@ def architecture(model, *, scope_only=False):
 
         def project(module, parent=None, path=''):
             ids = {}
+            cap = 500 if parent is None else 900
             for n in Outer().trace(module).nodes:
-                if len(items) >= 500:
+                if len(items) >= cap:
                     break
                 label = getattr(n.target, '__name__', str(n.target))
                 links = list(dict.fromkeys(i for x in n.all_input_nodes for i in ids[x]))
@@ -156,7 +157,7 @@ def architecture(model, *, scope_only=False):
             return items
         # Keep each scope independent. A failed trace only affects that scope.
         for parent, path, layer, include in nested:
-            if len(items) >= 500:
+            if len(items) >= 900:
                 break
             if include:
                 previous = items[parent].get('last')
