@@ -33,7 +33,14 @@ def test_collection(tmp_path, monkeypatch):
             assert preview.json()['source'] == (tmp_path/'Automation/1/main.py').read_text()
             assert shelf.active is first and first.busy
             assert client.get('/api/canvases/preview', params={'name':'../outside'}).status_code == 400
-            assert client.post('/api/canvases',json=dict(op='open', name='Automation/1')).status_code == 400
+            assert 'Automation/0' in client.get('/api/canvases').json()['running']
+            opened = client.post('/api/canvases', json=dict(op='open', name='Automation/1'))
+            assert opened.status_code == 200, opened.text
+            assert shelf.pool[first.viewport_id][0] is first and first.busy
+            back = client.post('/api/canvases', json=dict(op='open', name='Automation/0'),
+                               headers={'x-graphimo-token': opened.json()['token']})
+            assert back.status_code == 200, back.text
+            client.headers['x-graphimo-token'] = back.json()['token']
         finally:
             first.busy = False
         clone = shelf.change('duplicate','Automation/0','Archive/copy')
@@ -51,7 +58,7 @@ def test_collection(tmp_path, monkeypatch):
         assert first.path.read_text() != shelf.active.path.read_text()
         moved = shelf.change('move', 'Automation/0', 'Archive/original')
         assert (moved/'.canvas-id').read_text() == first.viewport_id
-        assert len(list(tmp_path.rglob('artifact_metadata.sqlite3'))) == 2
+        assert len(list(tmp_path.rglob('artifact_metadata.sqlite3'))) == 3
 
 
 def test_adopt_preserves_source_and_undo(tmp_path):

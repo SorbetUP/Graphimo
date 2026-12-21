@@ -1,14 +1,22 @@
 let token;
+let canvasId;
 export async function initialize() {
     const r = await fetch('/api/bootstrap');
     if (!r.ok)
         throw Error('Cannot initialize Graphimo');
     const startup = await r.json();
     token = startup.token;
+    canvasId = startup.canvas || null;
     return startup;
 }
+function authHeaders(extra = {}) {
+    const headers = { 'X-Graphimo-Token': token, ...extra };
+    if (canvasId)
+        headers['X-Graphimo-Canvas'] = canvasId;
+    return headers;
+}
 export async function request(path, data) {
-    const options = { headers: { 'X-Graphimo-Token': token } };
+    const options = { headers: authHeaders() };
     if (data !== undefined) {
         options.method = 'POST';
         options.headers['Content-Type'] = 'application/json';
@@ -33,7 +41,7 @@ export async function download(source, filename) {
     if (source instanceof Blob) {
         blob = source;
     } else {
-        const r = await fetch('/api/' + source, { headers: { 'X-Graphimo-Token': token } });
+        const r = await fetch('/api/' + source, { headers: authHeaders() });
         if (!r.ok) {
             let detail = r.statusText;
             try { detail = (await r.json()).detail || detail; } catch { /* keep status text */ }
@@ -50,7 +58,8 @@ export async function download(source, filename) {
 }
 
 export function terminalConnection() {
-    const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/terminal');
+    const qs = canvasId ? '?canvas=' + encodeURIComponent(canvasId) : '';
+    const socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/terminal' + qs);
     socket.binaryType = 'arraybuffer';
     socket.addEventListener('open', () => socket.send(token));
     return socket;

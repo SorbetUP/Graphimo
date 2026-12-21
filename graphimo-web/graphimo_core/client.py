@@ -10,18 +10,25 @@ from urllib.request import Request, urlopen
 class GraphimoClient:
     def __init__(self, base='http://127.0.0.1:8765'):
         self.base=base.rstrip('/')
-        self.token=self._request('bootstrap')['token']
+        boot=self._request('bootstrap')
+        self.token=boot['token']
+        self.canvas_id=boot.get('canvas')
     def _request(self, path, data=None):
         headers={'Accept': 'application/json'}
         if hasattr(self, 'token'):
             headers['X-Graphimo-Token']=self.token
+        if getattr(self, 'canvas_id', None):
+            headers['X-Graphimo-Canvas']=self.canvas_id
         raw=None if data is None else json.dumps(data).encode()
         if raw is not None:
             headers['Content-Type']='application/json'
         with urlopen(Request(self.base+'/api/'+path, data=raw, headers=headers), timeout=120) as r:
             body = json.load(r)
-        if path == 'canvases' and isinstance(body, dict) and body.get('token'):
-            self.token = body['token']
+        if path == 'canvases' and isinstance(body, dict):
+            if body.get('token'):
+                self.token = body['token']
+            if body.get('canvas'):
+                self.canvas_id = body['canvas']
         return body
     def state(self):
         return self._request('state')
