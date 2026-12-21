@@ -401,6 +401,36 @@ def test_expanded_model_can_scroll_back_to_input():
         browser.close()
 
 
+def test_live_skip_connections_use_side_ports():
+    viewer = ROOT / 'graphimo_core/addons/pytorch/web/index.html'
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'))
+        page = browser.new_page(viewport={'width': 747, 'height': 822})
+        page.goto(viewer.as_uri())
+        page.evaluate("""() => {
+            const nodes = [
+                {name:'x', kind:'Input', inputs:[]},
+                {name:'conv', kind:'Conv2d', detail:'1 → 4 · kernel 3', inputs:[0]},
+                {name:'act', kind:'GELU', inputs:[1]},
+                {name:'output', kind:'Output', inputs:[0, 1, 2]},
+            ];
+            window.setArchitecture({nodes, curves:{}, mode:'flow'}, '');
+        }""")
+        expect(page.locator('.live-edges .wire.skip')).to_have_count(2)
+        paths = page.locator('.live-edges .wire.skip').evaluate_all(
+            'paths => paths.map(path => path.getAttribute("d"))')
+        assert paths[0].startswith('M-'), paths
+        assert not paths[1].startswith('M-'), paths
+        assert all('H' in path and 'Q' in path and 'C' not in path for path in paths)
+        arrows = page.locator('.live-edges .arrow[transform]')
+        expect(arrows).to_have_count(2)
+        assert all('rotate(' in (arrows.nth(i).get_attribute('transform') or '') for i in range(2))
+        direct = page.locator('.live-edges .wire:not(.skip)')
+        expect(direct).to_have_count(3)
+        assert all((direct.nth(i).get_attribute('d') or '').startswith('M0 ') for i in range(3))
+        browser.close()
+
+
 def check_qwen_connections(frame):
     svg = frame.locator('svg.bl-drawing')
     missing = svg.evaluate('''svg => {
