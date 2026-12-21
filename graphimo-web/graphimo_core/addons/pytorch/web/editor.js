@@ -87,9 +87,10 @@ window.attachModelEditor = (view, save, run, highlight, prepare, searchComponent
         }
     }
     function display(port, snapshot) {
+        const arch = (!view.reference && view.architecture) ? view.architecture : port.architecture;
         message.textContent = (snapshot ? 'Last build · ' : '') + port.text + ' · ' + (port.devices.join(', ') || 'no parameters');
         if (view.reference) paint();
-        draw(port.architecture, view.reference);
+        draw(arch, view.reference);
     }
     function paint() {
         const lines = editor.value.split('\n');
@@ -247,6 +248,10 @@ window.attachModelEditor = (view, save, run, highlight, prepare, searchComponent
                 }
                 const last = !view.legacy && !valid && cached();
                 if (last) display(last, true);
+                else if (!valid && view.architecture) {
+                    draw(view.architecture, false);
+                    message.textContent = 'PyTorch · Live architecture preview';
+                }
                 else if (!valid) preview();
             }
             const key = JSON.stringify([runtime?.status,port?.parameters,port?.type,runtime?.version]);
