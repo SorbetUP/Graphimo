@@ -37,7 +37,7 @@ local function json_encode(value)
 	return encoded
 end
 
-local mode, notebook_path, from_cell_id, variable, to_cell_id, input_ref, cell_id = ...
+local mode, notebook_path, from_cell_id, variable, to_cell_id, input_ref, cell_id, source_hash, replacement_source = ...
 mode = mode or "inspect"
 notebook_path = notebook_path or "/tmp/graphimo-live.py"
 local session_object = { s_live = { session_id = "stable-live", filename = notebook_path, path = notebook_path } }
@@ -83,6 +83,8 @@ ui = {
 				elseif mode == "add_component" and capture == 1 then result = { ok = true, components = components }
 				elseif mode == "add_component" then result = { ok = true, cell_id = "added-cell" }
 				elseif mode == "connect" then result = { ok = true, changed = true }
+				elseif mode == "edit" then result = { ok = true, changed = true, cell_id = cell_id, source = replacement_source }
+				elseif mode == "restore_cells" then result = { ok = true, cell_ids = { "restored-a", "restored-b" } }
 			else result = { ok = true, status = "queued" } end
 				return { data = "GRAPHIMO_RESULT:" .. json_encode(result) }
 			elseif value == "DONE_RESPONSE" then
@@ -232,6 +234,28 @@ elseif mode == "tool_adapter" then
 	result = Bridge.append_problem(logger, "test problem")
 elseif mode == "connect" then
 	result = Bridge.connect(zeron, "http://127.0.0.1:2718", "", "s_live", from_cell_id or "source-cell", variable or "data", to_cell_id or "target-cell", input_ref or "processed")
+	elseif mode == "edit" then
+		result = Bridge.edit(zeron, "http://127.0.0.1:2718", "", "s_live", cell_id or "target-cell", source_hash or "", replacement_source or "")
+	elseif mode == "restore_cells" then
+		result = Bridge.restore_cells(zeron, "http://127.0.0.1:2718", "", "s_live", {
+			{ source = source_hash or "restored_value = 1" },
+			{ source = replacement_source or "restored_next = restored_value + 1" },
+		})
+	elseif mode == "replace_group_selection" then
+		result = Bridge.replace_group_selection(zeron, "http://127.0.0.1:2718", "", "s_live", {
+			selected_ids = { from_cell_id or "selected-a", to_cell_id or "selected-b" },
+			source_hashes = {
+				[from_cell_id or "selected-a"] = variable or string.rep("a", 64),
+				[to_cell_id or "selected-b"] = input_ref or string.rep("b", 64),
+			},
+			parent_source = replacement_source or "# Graphimo group: group_1\\nfrom groups.group_1 import group_1\\nresult = group_1()\\n",
+		})
+	elseif mode == "replace_group_selection_invalid_ids" then
+		result = Bridge.replace_group_selection(zeron, "http://127.0.0.1:2718", "", "s_live", {
+			selected_ids = { { "not-a-cell-id" }, "selected-b" },
+			source_hashes = {},
+			parent_source = "# Graphimo group: group_1\\nfrom groups.group_1 import group_1\\nresult = group_1()\\n",
+		})
 else
 	error("unknown test mode: " .. tostring(mode))
 end

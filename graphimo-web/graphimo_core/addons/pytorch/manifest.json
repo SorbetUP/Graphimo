@@ -1,0 +1,1 @@
+{"id":"byhand.pytorch","requires_modules":["torch"],"entrypoint":"graphimo_core.addons.pytorch:addon"}

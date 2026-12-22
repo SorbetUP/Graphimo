@@ -1,6 +1,7 @@
--- The only marimo transport/private-API boundary in Graphimo.
--- Inspection and cell edits run through marimo-pair's documented local
--- /api/kernel/execute endpoint. marimo remains the runtime and graph owner.
+-- LEGACY host bridge: direct marimo HTTP/WS calls kept for log reading, session
+-- listing and telemetry. All semantic Graphimo actions go through
+-- service_bridge.luau -> graphimo.service; do not add new semantics here.
+-- marimo remains the runtime and graph owner.
 local Bridge = {}
 
 local function failure(message, code)
@@ -329,7 +330,8 @@ local function execute(zeron, base, token, session_id, code, timeout)
 		if not value then return failure(why, "execute_failed") end
 		if value.ok == false then
 			local detail = if type(value.error) == "table" then value.error.message else value.error
-			return failure(detail or "Marimo operation failed", "marimo_operation_failed")
+			local code = if type(value.error) == "table" then value.error.code else nil
+			return failure(detail or "Marimo operation failed", code or "marimo_operation_failed")
 		end
 		return value
 	end)
@@ -341,6 +343,8 @@ local function code_for(operation, args)
 		return table.concat({
 			"import ast, json, math, re",
 			"import marimo._code_mode as cm",
+			"from graphimo.dependencies import annotate_blocked_dependencies",
+			"from graphimo.preview import rich_cell_output as _graphimo_rich_output",
 			"def graphimo_reference(source):",
 			"    if not isinstance(source, str): return None",
 			"    lines = source.splitlines()",
@@ -367,6 +371,7 @@ local function code_for(operation, args)
 			"    return {'component_id': component.group(1), 'callable': callable_name, 'source_sha256': digest.group(1)}",
 			"async with cm.get_context() as ctx:",
 			"    graph_cells = ctx.graph.cells",
+			"    namespace = ctx.globals",
 			"    owners = {}",
 			"    for cid, impl in graph_cells.items():",
 			"        for name in getattr(impl, 'defs', set()): owners.setdefault(name, []).append(str(cid))",
@@ -431,30 +436,34 @@ local function code_for(operation, args)
 			"        status = getattr(status, 'value', status)",
 			"        output = None",
 			"        if cell.output is not None:",
-			"            rendered = cell.output",
-			"            mime = getattr(rendered, 'mimetype', None) or getattr(rendered, 'mime_type', None) or 'text/plain'",
-			"            raw = getattr(rendered, 'data', rendered)",
-			"            if isinstance(raw, str):",
-			"                preview = raw",
-			"                if mime == 'text/html':",
-			"                    import html, re",
-			"                    preview = html.unescape(re.sub(r'<[^>]*>', ' ', raw))",
-			"                    preview = re.sub(r'\\s+', ' ', preview).strip()",
-			"                size = len(raw.encode('utf-8', errors='replace'))",
-			"            else:",
-			"                preview = str(raw)",
-			"                size = len(preview.encode('utf-8', errors='replace'))",
-			"            if str(mime).startswith('image/'):",
-			"                preview = 'Image output (' + str(mime) + ', ' + str(size) + ' bytes)'",
-			"            elif str(mime).endswith('mimebundle'):",
-			"                preview = 'Rich marimo output (' + str(mime) + ', ' + str(size) + ' bytes)'",
-			"            output = {'mimetype': str(mime), 'preview': preview[:500], 'truncated': len(preview) > 500, 'bytes': size}",
-			"            if str(mime).startswith('image/') and isinstance(raw, str) and raw.startswith('data:image/') and len(raw) <= 524288: output['image_data_url'] = raw",
+			"            try: output = _graphimo_rich_output(cell.output, defs, namespace, cell.code)",
+			"            except Exception: output = None",
+			"            if output is None:",
+			"                rendered = cell.output",
+			"                mime = getattr(rendered, 'mimetype', None) or getattr(rendered, 'mime_type', None) or 'text/plain'",
+			"                raw = getattr(rendered, 'data', rendered)",
+			"                if isinstance(raw, str):",
+			"                    preview = raw",
+			"                    if mime == 'text/html':",
+			"                        import html, re",
+			"                        preview = html.unescape(re.sub(r'<[^>]*>', ' ', raw))",
+			"                        preview = re.sub(r'\\s+', ' ', preview).strip()",
+			"                    size = len(raw.encode('utf-8', errors='replace'))",
+			"                else:",
+			"                    preview = str(raw)",
+			"                    size = len(preview.encode('utf-8', errors='replace'))",
+			"                if str(mime).startswith('image/'):",
+			"                    preview = 'Image output (' + str(mime) + ', ' + str(size) + ' bytes)'",
+			"                elif str(mime).endswith('mimebundle'):",
+			"                    preview = 'Rich marimo output (' + str(mime) + ', ' + str(size) + ' bytes)'",
+			"                output = {'mimetype': str(mime), 'preview': preview[:500], 'truncated': len(preview) > 500, 'bytes': size}",
+			"                if str(mime).startswith('image/') and isinstance(raw, str) and raw.startswith('data:image/') and len(raw) <= 524288: output['image_data_url'] = raw",
 			"        errors = [{'kind': err.kind, 'message': err.msg} for err in cell.errors]",
 			"        row = {'id': cid, 'name': cell.name or None, 'source': cell.code, 'defs': defs, 'refs': refs, 'parents': [{'cell_id': key, 'variables': sorted(set(value))} for key, value in parents.items()], 'children': [{'cell_id': key, 'variables': sorted(set(value))} for key, value in children.items()], 'status': str(status or 'unknown'), 'output': output, 'errors': errors}",
 			"        reference = graphimo_reference(cell.code)",
 			"        if reference is not None: row['graphimo_component'] = reference",
 			"        cells.append(row)",
+			"    annotate_blocked_dependencies(cells, edges)",
 			"    result = {'notebook': {'path': " .. ui.json.encode(args.notebook_path or "") .. ", 'session_id': " .. session_id .. "}, 'cells': cells, 'edges': edges}",
 			"    if controls is not None: result['controls'] = controls",
 			"print('GRAPHIMO_RESULT:' + json.dumps(result, default=str, separators=(',', ':'))) ",
@@ -612,10 +621,13 @@ local function code_for(operation, args)
 		return table.concat({
 			"import json",
 			"import marimo._code_mode as cm",
+			"from graphimo.dependencies import blocked_dependencies_for_graph",
 			"async with cm.get_context() as ctx:",
 			"    cell_id = " .. ui.json.encode(args.cell_id),
-			"    ctx.run_cell(cell_id)",
-			"print('GRAPHIMO_RESULT:' + json.dumps({'ok': True, 'status': 'queued', 'request_id': cell_id}))",
+			"    blocked_by = blocked_dependencies_for_graph(ctx.graph.cells, cell_id)",
+			"    if blocked_by: result = {'ok': False, 'error': {'code': 'blocked_by_disabled_dependency', 'message': 'Cell is blocked by disabled upstream cell(s): ' + ', '.join(blocked_by), 'blocked_by': blocked_by}}",
+			"    else: ctx.run_cell(cell_id); result = {'ok': True, 'status': 'queued', 'request_id': cell_id}",
+			"print('GRAPHIMO_RESULT:' + json.dumps(result, separators=(',', ':'))) ",
 		}, "\n")
 	elseif operation == "add_cell" then
 		return table.concat({
@@ -625,6 +637,91 @@ local function code_for(operation, args)
 			"    cell_id = ctx.create_cell(" .. ui.json.encode(args.source) .. ", hide_code=False)",
 			"print('GRAPHIMO_RESULT:' + json.dumps({'ok': True, 'cell_id': str(cell_id), 'source': " .. ui.json.encode(args.source) .. "}))",
 		}, "\n")
+	elseif operation == "restore_cells" then
+		return table.concat({
+			"import json",
+			"import marimo._code_mode as cm",
+			"records = " .. ui.json.encode(args.records or {}),
+			"result = {'ok': False}",
+			"sources = []",
+			"if not isinstance(records, list) or len(records) > 128:",
+			"    result = {'ok': False, 'error': 'invalid_records: expected at most 128 cell records'}",
+			"else:",
+			"    total_size = 0",
+			"    try:",
+			"        for record in records:",
+			"            if not isinstance(record, dict) or not isinstance(record.get('source'), str): raise ValueError('each cell record must have source text')",
+			"            source = record['source']; size = len(source.encode('utf-8')); total_size += size",
+			"            if size > 1048576 or total_size > 4194304: raise ValueError('restored cell sources exceed the size limit')",
+			"            compile(source, '<graphimo-history-restore>', 'exec'); sources.append(source)",
+			"    except Exception as exc: result = {'ok': False, 'error': 'invalid_records: ' + str(exc)}",
+			"    else:",
+			"        async with cm.get_context() as ctx:",
+			"            created = []",
+			"            try:",
+			"                for source in sources: created.append(ctx.create_cell(source, hide_code=False))",
+			"                result = {'ok': True, 'cell_ids': [str(cell_id) for cell_id in created]}",
+			"            except Exception as exc:",
+			"                rollback_errors = []",
+			"                for cell_id in reversed(created):",
+			"                    try: ctx.delete_cell(cell_id)",
+			"                    except Exception as rollback_exc: rollback_errors.append(str(rollback_exc))",
+			"                result = {'ok': False, 'error': 'restore_failed: ' + str(exc), 'rollback_errors': rollback_errors}",
+			"print('GRAPHIMO_RESULT:' + json.dumps(result, default=str, separators=(',', ':'))) ",
+		}, "\n")
+	elseif operation == "replace_group_selection" then
+		return table.concat({
+			"import ast, hashlib, json",
+			"import marimo._code_mode as cm",
+			"selected_ids = " .. ui.json.encode(args.selected_ids or {}),
+			"source_hashes = " .. ui.json.encode(args.source_hashes or {}),
+			"replacement_source = " .. ui.json.encode(args.parent_source or ""),
+			"result = {'ok': False}",
+			"async with cm.get_context() as ctx:",
+			"    cells = {str(cell.id): cell for cell in ctx.cells}",
+			"    if not isinstance(selected_ids, list) or not 2 <= len(selected_ids) <= 128 or any(not isinstance(cell_id, str) or not cell_id for cell_id in selected_ids) or len(set(selected_ids)) != len(selected_ids):",
+			"        result = {'ok': False, 'error': 'invalid_selection: choose 2-128 unique cells'}",
+			"    elif not isinstance(source_hashes, dict) or any(cell_id not in cells or not isinstance(source_hashes.get(cell_id), str) or hashlib.sha256(cells[cell_id].code.encode('utf-8')).hexdigest() != source_hashes[cell_id] for cell_id in selected_ids):",
+			"        result = {'ok': False, 'error': 'unsafe_edit: selected cell source changed; inspect the graph and retry'}",
+			"    elif not replacement_source.strip():",
+			"        result = {'ok': False, 'error': 'invalid_replacement: generated Group call source is empty'}",
+			"    elif len(replacement_source.encode('utf-8')) > 1048576:",
+			"        result = {'ok': False, 'error': 'invalid_replacement: generated Group call source exceeds 1 MiB'}",
+			"    else:",
+			"        originals = {cell_id: cells[cell_id].code for cell_id in selected_ids}",
+			"        removed = []",
+			"        try:",
+			"            compile(replacement_source, '<graphimo-group-call>', 'exec')",
+			"            if not replacement_source.startswith('# Graphimo group: '): raise ValueError('missing Graphimo Group marker')",
+			"            statements = ast.parse(replacement_source).body",
+			"            if len(statements) < 2 or not isinstance(statements[0], ast.ImportFrom) or not isinstance(statements[0].module, str) or not statements[0].module.startswith('groups.') or len(statements[0].names) != 1: raise ValueError('replacement must import exactly one project Group')",
+			"            imported = statements[0].names[0]",
+			"            if imported.asname is not None or not imported.name.isidentifier() or imported.name.startswith('__'): raise ValueError('invalid project Group callable')",
+			"            if len(statements) == 2 and isinstance(statements[1], ast.Expr):",
+			"                invocation = statements[1].value",
+			"                if not isinstance(invocation, ast.Call) or not isinstance(invocation.func, ast.Name) or invocation.func.id != imported.name: raise ValueError('replacement must call the imported Group')",
+			"                result_name = None",
+			"            else:",
+			"                call_statement = statements[1]",
+			"                if not isinstance(call_statement, ast.Assign) or len(call_statement.targets) != 1 or not isinstance(call_statement.targets[0], ast.Name) or not call_statement.targets[0].id.startswith('__graphimo_group_result_'): raise ValueError('replacement must capture the imported Group result')",
+			"                result_name = call_statement.targets[0].id; invocation = call_statement.value",
+			"                if not isinstance(invocation, ast.Call) or not isinstance(invocation.func, ast.Name) or invocation.func.id != imported.name: raise ValueError('replacement must call the imported Group')",
+			"                for output in statements[2:]:",
+			"                    if not isinstance(output, ast.Assign) or len(output.targets) != 1 or not isinstance(output.targets[0], ast.Name) or not isinstance(output.value, ast.Attribute) or not isinstance(output.value.value, ast.Name) or output.value.value.id != result_name: raise ValueError('replacement contains an invalid Group output binding')",
+			"            if any(keyword.arg is None or not keyword.arg.isidentifier() or not isinstance(keyword.value, ast.Name) for keyword in invocation.keywords) or invocation.args: raise ValueError('Group inputs must be simple named Python variables')",
+			"            for cell_id in selected_ids:",
+			"                ctx.delete_cell(cells[cell_id].id); removed.append(cell_id)",
+			"            replacement_id = ctx.create_cell(replacement_source, hide_code=False)",
+			"            result = {'ok': True, 'cell_id': str(replacement_id), 'deleted_cell_ids': selected_ids, 'source': replacement_source}",
+			"        except Exception as exc:",
+			"            restored = []",
+			"            rollback_errors = []",
+			"            for cell_id in removed:",
+			"                try: restored.append(str(ctx.create_cell(originals[cell_id], hide_code=False)))",
+			"                except Exception as rollback_exc: rollback_errors.append(str(rollback_exc))",
+			"            result = {'ok': False, 'error': 'replacement_failed: ' + str(exc), 'restored_cell_ids': restored, 'rollback_errors': rollback_errors}",
+			"print('GRAPHIMO_RESULT:' + json.dumps(result, separators=(',', ':'))) ",
+		}, "\n")
 	elseif operation == "delete" then
 		return table.concat({
 			"import json",
@@ -632,6 +729,28 @@ local function code_for(operation, args)
 			"async with cm.get_context() as ctx:",
 			"    ctx.delete_cell(" .. ui.json.encode(args.cell_id) .. ")",
 			"print('GRAPHIMO_RESULT:' + json.dumps({'ok': True, 'deleted': True}))",
+		}, "\n")
+	elseif operation == "edit" then
+		return table.concat({
+			"import json",
+			"import marimo._code_mode as cm",
+			"cell_id = " .. ui.json.encode(args.cell_id),
+			"expected_source = " .. ui.json.encode(args.expected_source),
+			"replacement_source = " .. ui.json.encode(args.source),
+			"result = {'ok': False}",
+			"async with cm.get_context() as ctx:",
+			"    try: cell = ctx.cells[cell_id]",
+			"    except (KeyError, IndexError, TypeError): cell = None",
+			"    if cell is None: result = {'ok': False, 'error': 'unsafe_edit: history target cell no longer exists'}",
+			"    elif cell.code != expected_source: result = {'ok': False, 'error': 'unsafe_edit: source changed since this history entry was recorded'}",
+			"    elif not isinstance(replacement_source, str) or len(replacement_source.encode('utf-8')) > 1048576: result = {'ok': False, 'error': 'unsafe_edit: replacement source is invalid or exceeds 1 MiB'}",
+			"    else:",
+			"        try:",
+			"            compile(replacement_source, '<graphimo-history>', 'exec')",
+			"            ctx.edit_cell(cell.id, code=replacement_source)",
+			"            result = {'ok': True, 'changed': True, 'cell_id': str(cell.id), 'source': replacement_source}",
+			"        except Exception as exc: result = {'ok': False, 'error': 'unsafe_edit: ' + str(exc)}",
+			"print('GRAPHIMO_RESULT:' + json.dumps(result, default=str, separators=(',', ':'))) ",
 		}, "\n")
 	elseif operation == "connect" then
 		return table.concat({
@@ -812,12 +931,76 @@ function Bridge.run(zeron, base, token, session_id, cell_id)
 	return execute(zeron, base, token, session_id, code_for("run", { cell_id = cell_id }), 300)
 end
 
+-- Kernel hooks are discovered through the 'graphimo.kernel_hooks' entry-point
+-- group, never by addon name: any installed addon may expose an object with
+-- configure(service_url, token, project_id, session_id) / stop() / stats().
+local function hook_runner_code(method, encoded_args)
+	local args = encoded_args or "{}"
+	return table.concat({
+		"import json",
+		"from importlib.metadata import entry_points",
+		"result = {}",
+		"for ep in entry_points(group='graphimo.kernel_hooks'):",
+		"    try:",
+		"        hook = ep.load()",
+		"        fn = getattr(hook, " .. ui.json.encode(method) .. ", None)",
+		"        if not callable(fn) and callable(hook): fn = hook",
+		"        if callable(fn):",
+		"            kwargs = json.loads(" .. ui.json.encode(args) .. ")",
+		"            result[ep.name] = fn(**kwargs) if kwargs else fn()",
+		"        else: result[ep.name] = {'skipped': 'no " .. method .. " hook'}",
+		"    except Exception as exc:",
+		"        result[ep.name] = {'error': str(exc)[:200]}",
+		"print('GRAPHIMO_RESULT:' + json.dumps({'ok': True, 'hooks': result}, ensure_ascii=False, allow_nan=False, separators=(',', ':'))) ",
+	}, "\n")
+end
+
+function Bridge.configure_telemetry(zeron, base, token, session_id, config)
+	if type(config) ~= "table" or type(config.service_url) ~= "string" or type(config.service_token) ~= "string" or type(config.project_id) ~= "string" or type(config.session_id) ~= "string" then
+		return failure("Incomplete ephemeral Graphimo telemetry configuration", "invalid_telemetry_config")
+	end
+	local encoded = ui.json.encode({
+		service_url = config.service_url,
+		token = config.service_token,
+		project_id = config.project_id,
+		session_id = config.session_id,
+	})
+	return execute(zeron, base, token, session_id, hook_runner_code("configure", encoded), 15)
+end
+
+function Bridge.stop_telemetry(zeron, base, token, session_id)
+	return execute(zeron, base, token, session_id, hook_runner_code("stop", "{}"), 10)
+end
+
 function Bridge.add_cell(zeron, base, token, session_id, source)
 	return execute(zeron, base, token, session_id, code_for("add_cell", { source = source }), 60)
 end
 
+function Bridge.restore_cells(zeron, base, token, session_id, records)
+	return execute(zeron, base, token, session_id, code_for("restore_cells", { records = records }), 90)
+end
+
+function Bridge.replace_group_selection(zeron, base, token, session_id, compiled_group)
+	return execute(
+		zeron,
+		base,
+		token,
+		session_id,
+		code_for("replace_group_selection", compiled_group),
+		90
+	)
+end
+
 function Bridge.delete(zeron, base, token, session_id, cell_id)
 	return execute(zeron, base, token, session_id, code_for("delete", { cell_id = cell_id }), 60)
+end
+
+function Bridge.edit(zeron, base, token, session_id, cell_id, expected_source, source)
+	return execute(zeron, base, token, session_id, code_for("edit", {
+		cell_id = cell_id,
+		expected_source = expected_source,
+		source = source,
+	}), 60)
 end
 
 function Bridge.connect(zeron, base, token, session_id, from_cell_id, variable, to_cell_id, input_ref)
