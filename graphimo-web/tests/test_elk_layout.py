@@ -71,6 +71,31 @@ def test_elk_auto_layout_in_browser(tmp_path):
             assert pos['11111111']['x'] < pos['33333333']['x']
             assert pos['22222222']['x'] < pos['44444444']['x']
             assert abs(pos['22222222']['y'] - pos['33333333']['y']) > 100
+            paths = page.locator('#edges .edge-halo').evaluate_all("paths => paths.map(p => p.getAttribute('d'))")
+            assert len(paths) == 3 and all('C' not in path for path in paths)
+            wire = page.locator('#edges .wire-hit').first
+            x, y = wire.evaluate("""p => {
+                const mid = p.getPointAtLength(p.getTotalLength()/2).matrixTransform(p.getScreenCTM());
+                return [mid.x, mid.y];
+            }""")
+            page.mouse.move(x, y)
+            expect(page.locator('.handle.wire-endpoint')).to_have_count(2)
+            page.mouse.move(1, 1)
+            expect(page.locator('.handle.wire-endpoint')).to_have_count(0)
+            # Moving a card must preserve its rendered content and measure its full height.
+            page.set_viewport_size({'width': 624, 'height': 822})
+            page.locator('#node-33333333').evaluate("n => n.style.minHeight = '650px'")
+            page.locator('#more-btn').click()
+            page.locator('#more-menu').get_by_role('button', name='Auto layout', exact=True).click()
+            page.wait_for_function("""() => {
+                const nodes = [...document.querySelectorAll('.node')];
+                const bottom = document.querySelector('.dock').getBoundingClientRect().top;
+                return nodes.every(n => {
+                    const r = n.getBoundingClientRect();
+                    return r.top >= 0 && r.bottom <= bottom && r.left >= 0 && r.right <= innerWidth;
+                });
+            }""", timeout=4000)
+            assert page.locator('#node-33333333').evaluate('n => n.offsetHeight') >= 650
             assert errors == []
             browser.close()
     finally:
