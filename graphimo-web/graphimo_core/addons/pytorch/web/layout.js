@@ -34,14 +34,14 @@ window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc}) => {
     const layers = Array.from({length: Math.max(...assigned.values()) + 1}, () => []);
     ids.forEach(i => layers[assigned.get(i)].push(i));
 
-    const gapX = 130, gapY = 34;
+    const gapX = 34, gapY = 110;
     function centers() {
         const result = new Map();
         for (const layer of layers) {
-            let y = 0;
+            let x = 0;
             for (const i of layer) {
-                result.set(i, y + items.get(i).h / 2);
-                y += items.get(i).h + gapY;
+                result.set(i, x + items.get(i).w / 2);
+                x += items.get(i).w + gapX;
             }
         }
         return result;
@@ -65,26 +65,26 @@ window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc}) => {
         }
     }
 
-    const widths = layers.map(layer => Math.max(...layer.map(i => items.get(i).w)));
-    const heights = layers.map(layer => layer.reduce((sum, i) => sum + items.get(i).h, 0) + gapY * (layer.length - 1));
-    const totalWidth = widths.reduce((sum, width) => sum + width, 0) + gapX * (layers.length - 1);
-    const maxHeight = Math.max(...heights);
-    const boxes = new Map(), columns = [], drawing = [];
-    let x = -totalWidth / 2;
+    const widths = layers.map(layer => layer.reduce((sum, i) => sum + items.get(i).w, 0) + gapX * (layer.length - 1));
+    const heights = layers.map(layer => Math.max(...layer.map(i => items.get(i).h)));
+    const totalHeight = heights.reduce((sum, height) => sum + height, 0) + gapY * (layers.length - 1);
+    const maxWidth = Math.max(...widths);
+    const boxes = new Map(), rows = [], drawing = [];
+    let y = 0;
     layers.forEach((layer, level) => {
-        const left = x, right = x + widths[level], cx = x + widths[level] / 2;
-        columns.push({left, right});
-        let y = (maxHeight - heights[level]) / 2;
+        const top = y, bottom = y + heights[level], cy = y + heights[level] / 2;
+        rows.push({top, bottom});
+        let x = -widths[level] / 2;
         for (const i of layer) {
-            const item = items.get(i);
+            const item = items.get(i), nodeY = cy - item.h / 2;
             boxes.set(i, {
-                layer: level, left: cx - item.w / 2, right: cx + item.w / 2,
-                top: y, bottom: y + item.h, cy: y + item.h / 2,
+                layer: level, left: x, right: x + item.w,
+                top: nodeY, bottom: nodeY + item.h, cx: x + item.w / 2, cy,
             });
-            drawing.push(`<g transform="translate(${cx} ${y})">${item.svg}</g>`);
-            y += item.h + gapY;
+            drawing.push(`<g transform="translate(${x + item.w / 2} ${nodeY})">${item.svg}</g>`);
+            x += item.w + gapX;
         }
-        x = right + gapX;
+        y = bottom + gapY;
     });
 
     const steps = ids.filter(i => nodes[i].repeatStep);
@@ -127,9 +127,9 @@ window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc}) => {
         if (boxes.has(src)) links.push({i, src, input, source: boxes.get(src), target: boxes.get(i)});
     }
     links.sort((a, b) => a.source.layer - b.source.layer || a.target.layer - b.target.layer ||
-        a.source.cy - b.source.cy || a.target.cy - b.target.cy || a.input - b.input);
+        a.source.cx - b.source.cx || a.target.cx - b.target.cx || a.input - b.input);
 
-    function portOffsets(key) {
+    function portLanes(key) {
         const groups = new Map();
         for (const link of links) {
             if (link.target.layer - link.source.layer < 2) continue;
@@ -138,54 +138,62 @@ window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc}) => {
             groups.get(group).push(link);
         }
         const result = new Map();
-        for (const group of groups.values())
-            group.forEach((link, index) => result.set(link, (index - (group.length - 1) / 2) * 16));
+        for (const group of groups.values()) group.forEach((link, index) => result.set(link, {
+            offset: (index - (group.length - 1) / 2) * 16,
+            order: index,
+        }));
         return result;
     }
-    const sourceOffsets = portOffsets(link => link.src), targetOffsets = portOffsets(link => link.i);
+    const sourceLanes = portLanes(link => link.src), targetLanes = portLanes(link => link.i);
     const edges = [], dots = new Set();
-    let minY = 0, maxY = maxHeight;
+    let minX = -maxWidth / 2, maxX = maxWidth / 2, minY = 0, maxY = totalHeight;
+    const labelWidth = value => String(value).length * 5.4;
     for (const link of links) {
         const {i, src, input, source, target} = link;
-        const sx = source.right, sy = source.cy, tx = target.left, ty = target.cy;
+        const sx = source.cx, sy = source.bottom, tx = target.cx, ty = target.top;
         const distance = target.layer - source.layer;
         const adjacent = distance === 1;
         if (!adjacent) {
             // Off-page references keep non-adjacent residual connections readable.
             const sourceName = nodes[src].title || nodes[src].name || nodes[src].kind;
             const targetName = nodes[i].title || nodes[i].name || nodes[i].kind;
-            const sourceY = sy + (sourceOffsets.get(link) || 0);
-            const targetY = ty + (targetOffsets.get(link) || 0);
-            const sourceEnd = sx + 30, targetStart = tx - 30;
+            const sourceLane = sourceLanes.get(link), targetLane = targetLanes.get(link);
+            const sourceX = sx + sourceLane.offset, targetX = tx + targetLane.offset;
+            const sourceEnd = sy + 30 + sourceLane.order * 14;
+            const targetStart = ty - 30 - targetLane.order * 14;
+            const sourceLabel = `to ${targetName} [${input}]`;
+            const targetLabel = `from ${sourceName} [${input}]`;
             const data = `data-from="${prefix}n${src}" data-to="${prefix}n${i}" data-input="${input}"`;
             const junction = `${src}:long`;
             if (!dots.has(junction)) edges.push(`<circle class="junction" cx="${sx}" cy="${sy}" r="2.2"/>`);
             dots.add(junction);
-            minY = Math.min(minY, sourceY - 16, targetY - 16);
-            maxY = Math.max(maxY, sourceY + 8, targetY + 8);
+            minX = Math.min(minX, sourceX, targetX - 4 - labelWidth(targetLabel));
+            maxX = Math.max(maxX, sourceX + 4 + labelWidth(sourceLabel), targetX);
+            minY = Math.min(minY, targetStart);
+            maxY = Math.max(maxY, sourceEnd + 4, targetStart + 14);
             edges.push(`<path class="wire skip connector" ${data} d="${rounded([
-                {x:sx, y:sy}, {x:sx + 8, y:sy}, {x:sx + 8, y:sourceY}, {x:sourceEnd, y:sourceY},
+                {x:sx, y:sy}, {x:sx, y:sy + 8}, {x:sourceX, y:sy + 8}, {x:sourceX, y:sourceEnd},
             ])}"/>` +
-                `<text class="connector-label" x="${number(sourceEnd + 4)}" y="${number(sourceY - 7)}" text-anchor="start">to ${esc(targetName)} [${input}]</text>`);
+                `<text class="connector-label" x="${number(sourceX + 4)}" y="${number(sourceEnd - 7)}" text-anchor="start">${esc(sourceLabel)}</text>`);
             edges.push(`<path class="wire skip connector" ${data} d="${rounded([
-                {x:targetStart, y:targetY}, {x:tx - 8, y:targetY}, {x:tx - 8, y:ty}, {x:tx, y:ty},
+                {x:targetX, y:targetStart}, {x:targetX, y:ty - 8}, {x:tx, y:ty - 8}, {x:tx, y:ty},
             ])}"/>` +
-                `<path class="arrow" transform="translate(${tx - 8} ${targetY}) rotate(-90)" d="M0 0l-3 -5h6Z"/>` +
-                `<text class="connector-label" x="${number(targetStart - 4)}" y="${number(targetY - 7)}" text-anchor="end">from ${esc(sourceName)} [${input}]</text>`);
+                `<path class="arrow" transform="translate(${tx} ${ty})" d="M0 0l-3 -5h6Z"/>` +
+                `<text class="connector-label" x="${number(targetX - 4)}" y="${number(targetStart + 12)}" text-anchor="end">${esc(targetLabel)}</text>`);
             continue;
         }
-        // An expanded group can be much wider than its siblings. Route in
-        // the actual inter-column gap, not between the two node edges.
-        const middle = (columns[source.layer].right + columns[target.layer].left) / 2;
-        const path = rounded([{x:sx, y:sy}, {x:middle, y:sy}, {x:middle, y:ty}, {x:tx, y:ty}]);
+        // Route through the actual inter-row gap, including around expanded groups.
+        const middle = (rows[source.layer].bottom + rows[target.layer].top) / 2;
+        const path = rounded([{x:sx, y:sy}, {x:sx, y:middle}, {x:tx, y:middle}, {x:tx, y:ty}]);
         const description = `${nodes[src].name} → ${nodes[i].name} · input ${input}`;
         edges.push(`<path class="wire" data-from="${prefix}n${src}" data-to="${prefix}n${i}" data-input="${input}" d="${path}"><title>${esc(description)}</title></path>` +
-            `<path class="arrow" transform="translate(${tx} ${ty}) rotate(-90)" d="M0 0l-3 -5h6Z"/>`);
+            `<path class="arrow" transform="translate(${tx} ${ty})" d="M0 0l-3 -5h6Z"/>`);
     }
 
+    const width = maxX - minX, height = maxY - minY, centerX = (minX + maxX) / 2;
     return {
-        w: totalWidth,
-        h: maxY - minY,
-        svg: `<g transform="translate(0 ${-minY})"><g class="live-edges">${edges.join('')}</g>${drawing.join('')}</g>`,
+        w: width,
+        h: height,
+        svg: `<g transform="translate(${number(-centerX)} ${number(-minY)})"><g class="live-edges">${edges.join('')}</g>${drawing.join('')}</g>`,
     };
 };

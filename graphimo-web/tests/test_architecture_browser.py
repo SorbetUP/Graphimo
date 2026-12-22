@@ -552,7 +552,7 @@ def test_live_skip_connections_use_side_ports():
         browser.close()
 
 
-def test_layered_layout_aligns_jepa_inputs_and_separates_branches():
+def test_layered_layout_flows_top_down_and_separates_jepa_branches():
     viewer = ROOT / 'graphimo_core/addons/pytorch/web/index.html'
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'))
@@ -602,10 +602,11 @@ def test_layered_layout_aligns_jepa_inputs_and_separates_branches():
             }
             return result;
         }''')
-        for column in (('n0', 'n1', 'n2'), ('n3', 'n4'), ('n5', 'n6', 'n7', 'n8', 'n9')):
-            assert max(centers[id]['x'] for id in column) - min(centers[id]['x'] for id in column) < 1
-        assert centers['n3']['y'] != centers['n4']['y']
-        assert len({centers[f'n{i}']['y'] for i in range(5, 10)}) == 5
+        for row in (('n0', 'n1', 'n2'), ('n3', 'n4'), ('n5', 'n6', 'n7', 'n8', 'n9')):
+            assert max(centers[id]['y'] for id in row) - min(centers[id]['y'] for id in row) < 1
+        assert centers['n3']['x'] != centers['n4']['x']
+        assert len({centers[f'n{i}']['x'] for i in range(5, 10)}) == 5
+        assert centers['n0']['y'] < centers['n3']['y'] < centers['n5']['y'] < centers['n13']['y']
 
         overlaps = page.locator('svg.bl-drawing').evaluate('''svg => {
             const boxes = [...svg.querySelectorAll('g.node[data-id]')].map(node => ({
@@ -623,12 +624,13 @@ def test_layered_layout_aligns_jepa_inputs_and_separates_branches():
 
         labels = page.locator('.connector-label')
         expect(labels).to_have_count(10)
-        target_port_ys = labels.evaluate_all(
+        target_ports = labels.evaluate_all(
             "labels => labels.filter(label => label.textContent.startsWith('from ') && " +
             "label.previousElementSibling?.previousElementSibling?.dataset.to === 'n13')" +
-            ".map(label => Number(label.getAttribute('y')))")
-        assert len(target_port_ys) == 4
-        assert len(set(target_port_ys)) == 4
+            ".map(label => [Number(label.getAttribute('x')), Number(label.getAttribute('y'))])")
+        assert len(target_ports) == 4
+        assert len({tuple(port) for port in target_ports}) == 4
+        assert len({port[0] for port in target_ports}) == 4
 
         # A wide expanded sibling must not sit on the adjacent edge's rail.
         page.locator('g.node[data-id="n3"]').dblclick()
@@ -667,9 +669,13 @@ def test_layered_layout_aligns_jepa_inputs_and_separates_branches():
             window.setArchitecture({nodes, curves:{}, mode:'flow'}, '');
         }""")
         expect(page.locator('.connector-label')).to_have_count(0)
-        chain_x = page.locator('g.node[data-id]').evaluate_all(
-            "nodes => nodes.map(node => { const r=node.getBoundingClientRect(); return r.x + r.width/2; })")
+        chain = page.locator('g.node[data-id]').evaluate_all(
+            "nodes => nodes.map(node => { const r=node.getBoundingClientRect(); " +
+            "return [r.x + r.width/2, r.y + r.height/2]; })")
+        chain_x = [point[0] for point in chain]
+        chain_y = [point[1] for point in chain]
         assert max(chain_x) - min(chain_x) < 1
+        assert all(upper < lower for upper, lower in zip(chain_y, chain_y[1:]))
         browser.close()
 
 
