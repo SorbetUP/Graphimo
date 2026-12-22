@@ -694,6 +694,9 @@ button.node-iteration.on { text-decoration: underline; color: var(--primary); }
 }
 
 /* A wide invisible hit area keeps thin cables easy to pick at any zoom. */
+#nodes .handle.wire-endpoint { outline: 3px solid var(--primary); outline-offset: 3px; }
+#edges:has(.wire:hover) .wire:not(:hover) > path.edge-halo { opacity:0; }
+#edges:has(.wire:hover) .wire:not(:hover) > path:not(.wire-hit, .edge-halo) { opacity:.24; }
 #edges .wire-hit { stroke: transparent; stroke-width: 18; }
 #canvas[data-tool=select] .wire-hit { pointer-events: stroke; cursor: pointer; }
 #edges .wire:hover > path:not(.wire-hit, .edge-halo) { opacity: 1; stroke-width: 2.5; }

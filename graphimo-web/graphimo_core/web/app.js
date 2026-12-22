@@ -305,14 +305,15 @@ function fit(reserveDrawer = false) {
     const projectRect = visibleRect('project-pill');
     const dockRect = document.querySelector('.dock')?.getBoundingClientRect() || null;
     const activeDrawerRect = reserveDrawer && drawer ? visibleRect(drawer) : null;
-    const left = canvasRect.left + 32;
-    const right = activeDrawerRect ? activeDrawerRect.left - 20 : canvasRect.right - 32;
+    const margin = canvasRect.width < 760 ? 16 : 32;
+    const left = canvasRect.left + margin;
+    const right = activeDrawerRect ? activeDrawerRect.left - 20 : canvasRect.right - margin;
     const top = Math.max(canvasRect.top + 24, (projectRect?.bottom || canvasRect.top + 40) + 16);
     const bottom = Math.min(canvasRect.bottom - 24, (dockRect?.top || canvasRect.bottom - 40) - 16);
     const w = Math.max(160, right - left), h = Math.max(120, bottom - top);
     const zoomLimit = reserveDrawer ? 1.0 : 1.1;
     const fill = reserveDrawer ? 1 : FIT_FILL;
-    zoom = Math.min(zoomLimit, Math.max(MIN_ZOOM, Math.min(w / (maxX - minX + 60), h / (maxY - minY + 40)) * fill));
+    zoom = Math.min(zoomLimit, Math.max(MIN_ZOOM, Math.min(w / (maxX - minX + (margin === 16 ? 12 : 60)), h / (maxY - minY + 40)) * fill));
     pan = { x: left + (w - (maxX - minX) * zoom) / 2 - minX * zoom, y: top + (h - (maxY - minY) * zoom) / 2 - minY * zoom };
     transform();
     // Fit may follow an async layout hydration. Recompute connector routes
@@ -422,6 +423,7 @@ function addWireControl(group, curve, input, unlink) {
     cut.onclick = () => unlink.click();
 }
 function drawEdges() {
+    nodes.querySelectorAll('.wire-endpoint').forEach(port => port.classList.remove('wire-endpoint'));
     svg.replaceChildren();
     const wr = world.getBoundingClientRect();
     const blockers = (state?.instances || []).map(n => {
@@ -454,6 +456,14 @@ function drawEdges() {
         group.setAttribute('class', 'wire');
         group.dataset.source = e.source;
         group.dataset.target = e.target;
+        group.onpointerenter = () => {
+            a.classList.add('wire-endpoint');
+            b.classList.add('wire-endpoint');
+        };
+        group.onpointerleave = () => {
+            a.classList.remove('wire-endpoint');
+            b.classList.remove('wire-endpoint');
+        };
         svg.append(group);
         edgePath(group, curve, 'edge-halo');
         edgePath(group, curve, style);
@@ -1309,7 +1319,7 @@ function renderNodes() {
         previousCards.delete('node-' + n.id);
         const incoming = inputs.get(n.id) || [];
         const inputPreviews = incoming.map(e => upstreamPreview(instances, e));
-        const cardKey = JSON.stringify([inputPreviews, currentScope()?.owner, n.position, n.definition, n.bindings, n.runtime, n.history.at(-1)?.id, comparing.has(n.id), previousRuns.size, incoming, pending, cardWidgets(r.outputs), !n.runtime.outputs?.some(o => o['application/vnd.jupyter.widget-view+json'] && state.widgets?.[o['application/vnd.jupyter.widget-view+json'].model_id]?._esm) && state.busy]);
+        const cardKey = JSON.stringify([inputPreviews, currentScope()?.owner, n.position?.width, n.position?.height, n.definition, n.bindings, n.runtime, n.history.at(-1)?.id, comparing.has(n.id), previousRuns.size, incoming, pending, cardWidgets(r.outputs), !n.runtime.outputs?.some(o => o['application/vnd.jupyter.widget-view+json'] && state.widgets?.[o['application/vnd.jupyter.widget-view+json'].model_id]?._esm) && state.busy]);
         if (existing?.dataset.renderKey === cardKey) {
             existing.classList.toggle('selected', selectedIds.has(n.id));
             existing.style.left = p.x + 'px';
@@ -3373,13 +3383,25 @@ try {
     $('project-menu-label').after(button('Auto layout', async () => {
         if (!state?.instances?.length) return;
         try {
+            const {revision, instances, edges} = state;
+            const scope = currentScope()?.owner, key = viewportKey;
             const {autoLayoutWithElk} = await import('./elk-layout.js');
-            const {positions: next, ms} = await autoLayoutWithElk(state.instances, state.edges || []);
-            await action('layout', {positions: next, revision: state.revision});
-            for (const [id, pt] of Object.entries(next))
-                positions[id] = {...(positions[id] || {}), ...pt};
-            renderNodes();
-            requestAnimationFrame(() => { drawEdges(); fit(!!drawer); });
+            const settle = async () => {
+                const pending = [...nodes.querySelectorAll('img')].filter(img => !img.complete);
+                if (pending.length) await Promise.race([
+                    Promise.allSettled(pending.map(img => img.decode())),
+                    new Promise(resolve => setTimeout(resolve, 1500)),
+                ]);
+                await new Promise(requestAnimationFrame);
+            };
+            await settle();
+            const {positions: next, ms} = await autoLayoutWithElk(instances, edges || []);
+            if (key !== viewportKey || scope !== currentScope()?.owner || revision !== state.revision || dragging)
+                return toast('Canvas changed. Retry Auto layout.', true);
+            await action('layout', {positions: next, revision});
+            await settle();
+            if (key !== viewportKey || scope !== currentScope()?.owner) return;
+            fit(!!drawer);
             toast(`Auto layout applied (${ms} ms)`);
         } catch (error) { toast(error.message, true); }
     }));

@@ -273,6 +273,31 @@ export function routeWireAroundBoxes(ax, ay, bx, by, boxes = [], arrowSize = 6.5
     const minY = Math.min(ay, by), maxY = Math.max(ay, by);
     const blockers = boxes.filter(box => box.right > minX + 12 && box.left < maxX - 12 && box.bottom > minY - 40 && box.top < maxY + 40);
     const direct = wireGeometry(ax, ay, bx, by, arrowSize);
+    // Side ports facing an empty channel can turn directly, without a detour.
+    // Separate parallel trunks, keeping opposite directions on opposite sides.
+    if (!blockers.length && bx-ax >= 56) {
+        const dy = by-ay;
+        const middle = (ax+bx)/2;
+        const occupied = [];
+        for (const path of usedPaths) {
+            for (let i=1; i<path.length; i++) {
+                const [x,y] = path[i-1], [xx,yy] = path[i];
+                if (x === xx && Math.min(y,yy) < maxY && Math.max(y,yy) > minY)
+                    occupied.push(x);
+            }
+        }
+        let x = middle, best = Infinity;
+        const half = Math.min(60, (bx-ax)/2-18);
+        for (let candidate=middle-half; candidate<=middle+half; candidate+=10) {
+            const distance = Math.abs(candidate - middle + Math.sign(dy)*10);
+            const score = distance + (occupied.some(v => Math.abs(v-candidate)<9) ? bx-ax : 0);
+            if (score < best) { best = score; x = candidate; }
+        }
+        const r = Math.min(7, Math.abs(dy)/2), turn = Math.sign(dy)*r;
+        const curve = `M ${ax} ${ay} H ${x-r} Q ${x} ${ay} ${x} ${ay+turn} V ${by-turn} Q ${x} ${by} ${x+r} ${by} H ${bx}`;
+        const arrow = `M ${bx-arrowSize} ${by-arrowSize/2} L ${bx} ${by} L ${bx-arrowSize} ${by+arrowSize/2}`;
+        return {curve, arrow, points:[[ax,ay],[x,ay],[x,by],[bx,by]], lane:null};
+    }
     const directPoints = sampleWireGeometry(ax, ay, bx, by);
     const directCrossings = usedPaths.filter(path => pathCrosses(directPoints, path)).length;
     if (!blockers.length && !directCrossings) return { ...direct, lane: null, points: null };
