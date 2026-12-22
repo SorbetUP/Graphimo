@@ -541,7 +541,8 @@ def create_app(project: Project, token=None, *, collection=None):
     @app.post("/api/experiments/checkout")
     def checkout_run(data: dict):
         from .experiments import checkout
-        return checkout(project, data["run_id"], data["revision"], data.get("restore_results") is True)
+        return checkout(project, data["run_id"], data["revision"], data.get("restore_results") is True,
+                        expected_head=data.get("expected_head", ...))
 
     @app.post("/api/experiments/series")
     def run_series(data: dict):
@@ -747,7 +748,8 @@ def create_app(project: Project, token=None, *, collection=None):
     @app.get("/api/canvas")
     def canvas_snapshot():
         with project.lock:
-            return dict(session=session, graph=project.view(), addons=extensions.catalog())
+            return dict(session=session, graph=project.view(), addons=extensions.catalog(),
+                        head=project.read_json("run-head.json", None))
 
     @app.post("/api/canvas")
     def canvas_action(data: dict):
@@ -773,15 +775,22 @@ def create_app(project: Project, token=None, *, collection=None):
                 if op in ("undo", "redo"):
                     raise GraphError("History is shared. Undo from the canvas.")
                 result = group_edit(op, payload) if payload.get("scope") else edit(op, payload)
+            elif action == "experiments/checkout":
+                if "expected_head" not in payload or payload["expected_head"] != project.read_json("run-head.json", None):
+                    raise HTTPException(409, "Run history changed. Read the canvas again.")
+                result = checkout_run({**payload, "revision": project.revision})
+            elif action == "experiments/annotate":
+                result = annotate_run(payload)
             elif action in handlers:
                 result = handlers[action](payload)
             else:
                 raise GraphError("Unknown canvas action")
             is_run = action == "run"
+            run_id = payload.get("run_id") if action.startswith("experiments/") else None
             project.log(
                 (payload.get("id") or "system") if is_run else "system",
                 f"{actor} · {action} · revision {project.revision}",
-                kind="agent", actor=actor, run_id=result["run_id"] if is_run else None,
+                kind="agent", actor=actor, run_id=result["run_id"] if is_run else run_id,
             )
             return dict(result=result, revision=project.revision)
 

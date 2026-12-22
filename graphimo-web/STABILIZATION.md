@@ -1,6 +1,7 @@
 # Graphimo · stabilisation
 
 Interactions quotidiennes
+- History → Runs → … · filiation, annotation, comparaison au parent et checkout avec résultats facultatifs. Canvas.lineage(), annotate(row, **fields), checkout(id) avec contrôle session/révision/base et journal agent. 11 tests ciblés réussis, dont conflit humain-agent, deux branches, rollback et sliders. 8770 vérifié en lecture seule sur trois runs. Aucun engagement de reprise intégrale des poids.
 - Interface · Actualiser ou Addons → Reload interface recharge HTML/CSS/JS sans --dev. Incrémenter graphimo-api et API_MARKER ensemble pour une rupture du contrat HTTP. Chromium sans addons pendant calcul, PID et objet conservés, repli sur interface précédente si protocole incompatible. 8 tests ciblés réussis. Deux parcours test_canvas_navigation attendent encore Canvases, retiré en 6a05847.
 - Chromium : câbles par clic et glisser dans les deux sens, undo, slider autonome interactif sans remplacer un autre bloc, renommage Python local, grille/thème et outils avancés dans Settings, gestion des addons flottante. Pas de renommage automatique dans les modules importés.
 - Settings → Python par canvas, enregistré côté machine. Chromium sans addons : sys.executable Miniconda base avant/après redémarrage (1,60 / 1,03 s affichées). Nécessite ipykernel et cloudpickle. Pas d’activation de scripts Conda.

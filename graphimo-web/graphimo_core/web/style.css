@@ -937,3 +937,15 @@ body.cmp-active #library.is-history .history-run-meta { font-size: 10px; }
 .home-tile-actions { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 .home-tile-open, .home-tile-btn { padding: 5px 10px; font-size: 12px; }
 .home-badge-running { font-size: 11px; font-weight: 650; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--orange, #f2b950) 24%, transparent); color: var(--orange, #f2b950); }
+
+.version-row { display:flex; align-items:center; gap:4px; }
+.version-row .history-run-card { flex:1; min-width:0; }
+.version-row > button:last-child { padding:5px 9px; color:var(--muted); }
+.version-details { display:grid; gap:12px; padding:16px; max-width:640px; margin:auto; }
+.version-details code { user-select:all; overflow-wrap:anywhere; color:var(--primary); }
+.version-details label:not(.version-option) { display:grid; gap:5px; }
+.version-details :is(input:not([type=checkbox]),textarea) { padding:8px; width:100%; min-width:0; font:inherit; }
+.version-details textarea { resize:vertical; min-height:72px; }
+.version-links { display:flex; gap:6px; flex-wrap:wrap; }
+.version-links button { overflow-wrap:anywhere; white-space:normal; }
+.version-details > button { background:var(--primary); color:var(--bg); padding:9px; }

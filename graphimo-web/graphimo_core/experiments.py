@@ -154,6 +154,7 @@ def read(project, run_id, include_source=False):
 
 
 def recent(project):
+    head = project.read_json("run-head.json", None)
     paths = (project.meta / 'runs').glob('*.json')
     rows = []
     for path in paths:
@@ -167,6 +168,7 @@ def recent(project):
             # Leave damaged files intact and keep the remaining history usable.
             continue
         item = {k: data.get(k) for k in ('id', 'started', 'status', 'parent', 'canvas', 'name', 'note', 'group', 'controls', 'variant')}
+        item['current'] = path.stem == head
         item['metrics'] = sorted({key for _, step in project.run_steps.get(path.stem, ())
                                   for key in step.get('metrics', {})})
         rows.append(item)
@@ -257,12 +259,14 @@ def archive(project, run_id, *, workspace=False):
     return buffer.getvalue()
 
 
-def checkout(project, run_id, revision, restore_results=False):
+def checkout(project, run_id, revision, restore_results=False, *, expected_head=...):
     # Only managed files and captured addon modules participate in checkout.
     with project.lock, project.writer:
         project.check_idle()
         project.check_disk()
         project.check_edit_revision('source', {'revision': revision})
+        if expected_head is not ... and project.read_json('run-head.json', None) != expected_head:
+            raise GraphError('Run history changed. Refresh History before branching.')
         run = read(project, run_id, True)
         if 'view' not in run or run['entry'] != project.path.name:
             raise GraphError('Missing canvas snapshot')
