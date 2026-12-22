@@ -1,0 +1,423 @@
+/* Canvas-native Presentation MetaBlocks (Frame, Text, Image) + Slide Show */
+.pres-world-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.pres-canvas-item {
+    position: absolute;
+    pointer-events: auto;
+    box-sizing: border-box;
+    user-select: none;
+}
+
+/* 1. Transparent Slide Frame */
+.pres-canvas-frame {
+    z-index: 0;
+    pointer-events: none;
+    border: 2px solid rgba(105, 101, 219, 0.55);
+    border-radius: 14px;
+    background: transparent;
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.pres-canvas-frame:hover,
+.pres-canvas-frame:focus-within,
+.pres-canvas-frame.is-selected {
+    border-color: var(--primary, #6965db);
+}
+
+.pres-canvas-frame.is-selected {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary, #6965db) 24%, transparent);
+}
+
+.pres-canvas-frame.is-active-slide {
+    border-color: var(--primary, #6965db);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary, #6965db) 18%, transparent);
+}
+
+/* Generous 16px-wide border hit zones for easy frame dragging */
+.pres-frame-edge {
+    position: absolute;
+    pointer-events: auto;
+    cursor: grab;
+}
+
+.pres-frame-edge:active {
+    cursor: grabbing;
+}
+
+.pres-frame-edge-top { left: 10px; right: 10px; top: -8px; height: 16px; }
+.pres-frame-edge-bottom { left: 10px; right: 10px; bottom: -8px; height: 16px; }
+.pres-frame-edge-left { top: 10px; bottom: 10px; left: -8px; width: 16px; }
+.pres-frame-edge-right { top: 10px; bottom: 10px; right: -8px; width: 16px; }
+
+/* Generous 20x20 corner resize handles */
+.pres-frame-corner {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    pointer-events: auto;
+    z-index: 2;
+}
+
+.pres-frame-corner::after {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 5px;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--surface, #ffffff);
+    border: 2px solid var(--primary, #6965db);
+    opacity: 0.45;
+    transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.pres-canvas-frame:hover .pres-frame-corner::after,
+.pres-frame-corner:hover::after {
+    opacity: 1;
+    transform: scale(1.15);
+}
+
+.pres-frame-corner-nw { left: -10px; top: -10px; cursor: nwse-resize; }
+.pres-frame-corner-ne { right: -10px; top: -10px; cursor: nesw-resize; }
+.pres-frame-corner-sw { left: -10px; bottom: -10px; cursor: nesw-resize; }
+.pres-frame-corner-se { right: -10px; bottom: -10px; cursor: nwse-resize; }
+
+.pres-frame-head {
+    position: absolute;
+    left: 0;
+    top: -38px;
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: var(--surface, #ffffff);
+    border: 1px solid var(--line, #d8dbe2);
+    box-shadow: var(--shadow, 0 2px 8px rgba(0, 0, 0, 0.08));
+    cursor: grab;
+    max-width: 100%;
+}
+
+.pres-frame-grip {
+    font-size: 13px;
+    color: var(--muted, #888);
+    padding: 0 2px;
+}
+
+.pres-frame-head:active {
+    cursor: grabbing;
+}
+
+.pres-frame-order {
+    width: 42px;
+    padding: 2px 4px;
+    border: 1px solid var(--line, #d8dbe2);
+    border-radius: 6px;
+    background: var(--bg, #f7f8fa);
+    color: var(--ink, #1b1b1f);
+    font: 600 12px/1.2 ui-monospace, monospace;
+    text-align: center;
+}
+
+.pres-frame-title {
+    min-width: 90px;
+    width: 150px;
+    padding: 2px 6px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink, #1b1b1f);
+    font: 600 12px/1.3 system-ui, sans-serif;
+}
+
+.pres-frame-title:hover,
+.pres-frame-title:focus {
+    border-color: var(--line, #d8dbe2);
+    background: var(--bg, #f7f8fa);
+    outline: none;
+}
+
+.pres-frame-head button,
+.pres-item-tools button {
+    border: 0;
+    background: transparent;
+    color: var(--ink, #1b1b1f);
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.pres-frame-head button:hover,
+.pres-item-tools button:hover {
+    background: color-mix(in srgb, var(--primary, #6965db) 18%, transparent);
+}
+
+/* 2 & 3. Minimal, transparent Text & Image MetaBlocks (no background, no wasted padding) */
+.pres-canvas-text,
+.pres-canvas-image {
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    border: 1px dashed transparent;
+    border-radius: 6px;
+    background: transparent;
+    overflow: visible;
+}
+
+.pres-canvas-text:hover,
+.pres-canvas-text:focus-within,
+.pres-canvas-text.is-selected,
+.pres-canvas-image:hover,
+.pres-canvas-image:focus-within,
+.pres-canvas-image.is-selected {
+    border-color: var(--line, #c8ccd6);
+}
+
+.pres-item-tools {
+    position: absolute;
+    top: -26px;
+    right: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px 4px;
+    border-radius: 6px;
+    background: var(--surface, #ffffff);
+    border: 1px solid var(--line, #d8dbe2);
+    box-shadow: var(--shadow, 0 2px 6px rgba(0, 0, 0, 0.1));
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 120ms ease;
+    z-index: 3;
+}
+
+.pres-canvas-item:hover .pres-item-tools,
+.pres-canvas-item:focus-within .pres-item-tools,
+.pres-canvas-item.is-selected .pres-item-tools {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.pres-item-grip {
+    cursor: grab;
+    padding: 2px 5px;
+    color: var(--muted, #888);
+    font-size: 12px;
+}
+
+.pres-item-grip:active {
+    cursor: grabbing;
+}
+
+.pres-text-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 4px 6px;
+    overflow: auto;
+    cursor: text;
+    user-select: text;
+}
+
+.pres-text-render {
+    font-size: 15px;
+    line-height: 1.45;
+    color: var(--ink, #1b1b1f);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.pres-text-render.is-placeholder {
+    color: var(--muted, #888);
+    font-style: italic;
+}
+
+.pres-text-render .notebook-html > :first-child { margin-top: 0; }
+.pres-text-render .notebook-html > :last-child { margin-bottom: 0; }
+
+.pres-text-editor {
+    flex: 1 1 auto;
+    width: 100%;
+    min-height: 28px;
+    border: 0;
+    resize: none;
+    outline: none;
+    background: transparent;
+    color: var(--ink, #1b1b1f);
+    font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.pres-image-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    position: relative;
+    cursor: grab;
+}
+
+.pres-image-body:active {
+    cursor: grabbing;
+}
+
+.pres-image-drop {
+    width: 100%;
+    height: 100%;
+    min-height: 60px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px dashed var(--line, #c8ccd6);
+    border-radius: 6px;
+    color: var(--muted, #666);
+    font-size: 12px;
+    text-align: center;
+    padding: 8px;
+    cursor: pointer;
+}
+
+.pres-image-body.is-dragover .pres-image-drop,
+.pres-image-body.is-dragover {
+    border-color: var(--primary, #6965db);
+    background: color-mix(in srgb, var(--primary, #6965db) 10%, transparent);
+}
+
+.pres-image-body img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 4px;
+    pointer-events: none;
+}
+
+/* Resize handle */
+.pres-resize-handle {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    width: 18px;
+    height: 18px;
+    cursor: nwse-resize;
+    opacity: 0;
+    background: linear-gradient(135deg, transparent 55%, var(--muted, #888) 55%);
+    border-bottom-right-radius: 4px;
+    transition: opacity 120ms ease;
+}
+
+.pres-canvas-item:hover .pres-resize-handle,
+.pres-canvas-item.is-selected .pres-resize-handle {
+    opacity: 0.8;
+}
+
+.in-model #pres-start-btn { display: none; }
+
+/* Presentation Mode on #canvas */
+body.pres-presenting #drawer,
+body.pres-presenting #inspector,
+body.pres-presenting #minimap,
+body.pres-presenting #toast,
+body.pres-presenting .pres-item-tools,
+body.pres-presenting .pres-resize-handle,
+body.pres-presenting .pres-frame-edge,
+body.pres-presenting .pres-frame-corner,
+body.pres-presenting .pres-frame-head button,
+body.pres-presenting .pres-frame-order {
+    opacity: 0;
+    pointer-events: none;
+}
+
+body.pres-presenting .pres-canvas-text,
+body.pres-presenting .pres-canvas-image {
+    border-color: transparent;
+}
+
+body.pres-presenting .pres-canvas-frame:not(.is-active-slide) {
+    display: none;
+}
+
+body.pres-presenting .pres-frame-head {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+/* Replace normal dock tools with presentation controls during presentation */
+body.pres-presenting nav.dock > *:not(.pres-dock-controls) {
+    display: none !important;
+}
+
+.pres-dock-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--ink, #1b1b1f);
+}
+
+.pres-dock-controls button {
+    border: 0;
+    background: transparent;
+    color: var(--ink, #1b1b1f);
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.pres-dock-controls button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--primary, #6965db) 16%, transparent);
+}
+
+.pres-dock-controls button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.pres-dock-controls button.is-active {
+    background: #e03131;
+    color: #fff;
+}
+
+.pres-pill-sep {
+    width: 1px;
+    height: 18px;
+    background: var(--line, rgba(128, 128, 140, 0.3));
+    margin: 0 2px;
+}
+
+/* Laser pointer SVG overlay */
+.pres-laser-overlay {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 59;
+}
+
+.pres-laser-dot {
+    fill: #ff3b30;
+    filter: drop-shadow(0 0 6px rgba(255, 59, 48, 0.85));
+}
+
+.pres-laser-trail {
+    fill: none;
+    stroke: #ff3b30;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    filter: drop-shadow(0 0 4px rgba(255, 59, 48, 0.6));
+}
