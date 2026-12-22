@@ -1006,6 +1006,6 @@ button.version-step strong { font-weight:500; color:var(--muted); }
     background:color-mix(in srgb,var(--bg) 62%,transparent); color:var(--muted);
     font-size:11px; font-variant-numeric:tabular-nums; }
 .node .meta-preview:hover { color:var(--ink); background:var(--primary-soft); }
-.architecture-mini { display:block; width:100%; height:86px; object-fit:contain; }
+.architecture-mini { display:block; width:100%; height:auto; max-height:172px; }
 .node .variant-input { background:color-mix(in srgb,var(--role-color) 13%,transparent); border-radius:0 6px 6px 0; }
 .variant-input .port-name { color:var(--role-color); font-weight:650; max-width:76%; }

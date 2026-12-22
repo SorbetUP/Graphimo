@@ -543,7 +543,7 @@ function renderOutputs(container, n, expanded = false) {
             const preview = button('', () => openInterior(n), false, 'meta-preview');
             preview.setAttribute('aria-label', 'Open architecture');
             preview.append(mini);
-            const details = [mini.dataset.partial === 'true' && 'Partial trace',
+            const details = [mini.dataset.modules === 'true' && 'Modules', mini.dataset.partial === 'true' && 'Partial trace',
                 Number.isFinite(port.parameters) && port.parameters.toLocaleString() + ' params'];
             if (details.some(Boolean)) preview.append(el('span', '', details.filter(Boolean).join(' · ')));
             container.append(preview);
