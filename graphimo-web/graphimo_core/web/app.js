@@ -3380,6 +3380,7 @@ try {
         startup = await initialize();
     }
     collectionMode = startup.collection;
+    if (startup.interface_notice) toast(startup.interface_notice, true);
     $('project-menu-label').after(button('Auto layout', async () => {
         if (!state?.instances?.length) return;
         try {
@@ -3474,7 +3475,7 @@ try {
                 const folder = await ask({title:'Local addon folder', message:'Absolute path containing manifest.json', value:''});
                 if (folder) await changeFolder('add', folder);
             }), local);
-            if (settings.dev) sources.append(button('Reload interface', () => location.reload()));
+            sources.append(button('Reload interface', () => location.reload()));
             for (const item of settings.items) {
                 const label = el('label');
                 const input = el('input');

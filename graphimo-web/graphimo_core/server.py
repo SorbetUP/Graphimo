@@ -47,20 +47,16 @@ def create_app(project: Project, token=None, *, collection=None):
     import os
     dev = os.getenv("GRAPHIMO_DEV") == "1"
     web = Path(__file__).parent / "web"
-    # Keep the canvas protocol paired with the loaded Python for this process.
+    from .frontend import CanvasAssets
     assets = getattr(collection, 'assets', None)
     if assets is None:
-        assets = {p.name: p.read_bytes() for p in web.iterdir()
-                  if p.suffix in (".js", ".css", ".html", ".svg")}
+        assets = CanvasAssets(web, dev)
         if collection is not None:
             collection.assets = assets
 
     @app.get("/assets/{name}")
     def canvas_asset(name: str):
-        if name not in assets:
-            raise HTTPException(404)
-        return Response((web / name).read_bytes() if dev else assets[name], media_type={".js": "application/javascript", ".svg": "image/svg+xml",
-                        ".html": "text/html", ".css": "text/css"}[Path(name).suffix])
+        return assets.response(name)
 
     scopes = ScopeManager(project)
     library = Path.home() / ".graphimo" / "library"
@@ -150,11 +146,12 @@ def create_app(project: Project, token=None, *, collection=None):
 
     @app.get("/")
     def index():
-        return HTMLResponse((web / "index.html").read_bytes() if dev else assets["index.html"])
+        return assets.page()
 
     @app.get("/api/bootstrap")
     def bootstrap():
-        return {"token": token, "collection": collection is not None, "canvas": project.viewport_id}
+        return {"token": token, "collection": collection is not None, "canvas": project.viewport_id,
+                "interface_notice": assets.notice}
 
     if collection is not None:
         @app.get("/api/canvases")
@@ -795,7 +792,7 @@ def main():
     parser = argparse.ArgumentParser(description="Graphimo")
     parser.add_argument("project", type=Path)
     parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--dev", action="store_true", help="Read canvas assets from disk on reload")
+    parser.add_argument("--dev", action="store_true", help="Read individual canvas assets directly from disk during development")
     parser.add_argument("--addon-dir", type=Path, action="append", default=[], help="Trusted local addon directory")
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--no-addons", action="store_true", help="Disable all addons for this server")
