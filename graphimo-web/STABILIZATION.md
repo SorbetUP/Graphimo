@@ -1,6 +1,7 @@
 # Graphimo · stabilisation
 
 Interactions quotidiennes
+- Interface · Actualiser ou Addons → Reload interface recharge HTML/CSS/JS sans --dev. Incrémenter graphimo-api et API_MARKER ensemble pour une rupture du contrat HTTP. Chromium sans addons pendant calcul, PID et objet conservés, repli sur interface précédente si protocole incompatible. 8 tests ciblés réussis. Deux parcours test_canvas_navigation attendent encore Canvases, retiré en 6a05847.
 - Chromium : câbles par clic et glisser dans les deux sens, undo, slider autonome interactif sans remplacer un autre bloc, renommage Python local, grille/thème et outils avancés dans Settings, gestion des addons flottante. Pas de renommage automatique dans les modules importés.
 - Settings → Python par canvas, enregistré côté machine. Chromium sans addons : sys.executable Miniconda base avant/après redémarrage (1,60 / 1,03 s affichées). Nécessite ipykernel et cloudpickle. Pas d’activation de scripts Conda.
 - Catalogue Qwen côté serveur, 156 entrées, 838 ms à froid puis 24/23 ms à chaud, hors rendu. Test des connexions par code, reconstruction manuelle complète non validée. Restent cadres sur canvas, chargement des aperçus préexistants, bibliothèque et DVC automatique.
