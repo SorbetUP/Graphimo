@@ -4,7 +4,8 @@ Example: with Graphimo running locally, GraphimoClient().state().
 The client executes no code in a separate Python environment.
 """
 from __future__ import annotations
-import json, time
+import json
+import time
 from urllib.request import Request, urlopen
 
 class GraphimoClient:
@@ -177,10 +178,12 @@ class GraphimoClient:
     def move_canvas(self, name, target):
         return self._request('canvases', {'op': 'move', 'name': name, 'target': target})
 
-    def layout(self, positions=None, *, id=None, x=None, y=None, width=None, height=None):
+    def layout(self, positions=None, *, id=None, x=None, y=None, width=None, height=None, role=None):
         if positions is not None:
             return self._request('layout', {'positions': positions, 'revision': self.state()['revision']})
         payload = {'id': id, 'x': x, 'y': y}
+        if role is not None:
+            payload['role'] = role
         if width is not None:
             payload['width'] = width
         if height is not None:
@@ -276,7 +279,10 @@ class Canvas:
         return snapshot
 
     def apply(self, action, **payload):
-        """HTTP 409 means another writer committed first. Never retry blindly."""
+        """Pass role from read()['block_roles'] when creating a Python instance
+        with edit/upsert_node or edit/add. Omit for a neutral function.
+        HTTP 409 means another writer committed first. Never retry blindly.
+        """
         reply = self._client._request('canvas', {
             'actor': self.actor, 'session': self.session, 'revision': self.revision,
             'action': action, 'payload': payload,
@@ -309,10 +315,12 @@ class Canvas:
         return self.apply('meta/edit/save_model', id=view['id'], revision=view['revision'],
                           file_hash=view['file_hash'], source=source)
 
-    def layout(self, positions=None, *, id=None, x=None, y=None, width=None, height=None):
+    def layout(self, positions=None, *, id=None, x=None, y=None, width=None, height=None, role=None):
         if positions is not None:
             return self.apply('layout', positions=positions)
         payload = {'id': id, 'x': x, 'y': y}
+        if role is not None:
+            payload['role'] = role
         if width is not None:
             payload['width'] = width
         if height is not None:

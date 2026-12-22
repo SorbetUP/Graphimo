@@ -429,15 +429,13 @@ export function upstreamPreview(instances, edge) {
     return String(port.type || '').split('.').pop();
 }
 
-// Visual hints only. Never infer execution or cache semantics from a name.
-export function blockRole(kind, name, inputs, outputs) {
+const roleIcons = new Map([
+    ['source', 'database'], ['chart', 'chart'], ['table', 'grid'], ['sink', 'ordinary_python'],
+]);
+
+export function blockRole(kind, role) {
     if (kind !== 'node') return [kind, roleIcon(kind)];
-    const verb = name.toLowerCase().split('_')[0];
-    if (['plot','visualize','chart','draw','display'].includes(verb)) return ['chart','chart'];
-    if (['table','summary','report','summarize'].includes(verb) || /_table$/.test(name)) return ['table','grid'];
-    if (['load','fetch','read','download','import'].includes(verb) || !inputs) return ['source','database'];
-    if (['save','write','export','publish'].includes(verb) || !outputs) return ['sink','ordinary_python'];
-    return ['function','code'];
+    return roleIcons.has(role) ? [role, roleIcons.get(role)] : ['function', 'code'];
 }
 
 // Keep distinct calls, even when two branches share weights. Edges in the

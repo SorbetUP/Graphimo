@@ -1513,7 +1513,7 @@ function renderNodes() {
         const inputPreviews = incoming.map(e => upstreamPreview(instances, e));
         const different = variants.get(n.function) || [];
         const dialect = d.dialect || knownViewers.get(d.scope);
-        const cardKey = JSON.stringify([inputPreviews, dialect, different, currentScope()?.owner, n.position?.width, n.position?.height, n.definition, n.bindings, n.runtime, n.history.at(-1)?.id, comparing.has(n.id), previousRuns.size, incoming, pending, cardWidgets(r.outputs), !n.runtime.outputs?.some(o => o['application/vnd.jupyter.widget-view+json'] && state.widgets?.[o['application/vnd.jupyter.widget-view+json'].model_id]?._esm) && state.busy]);
+        const cardKey = JSON.stringify([inputPreviews, dialect, different, n.position?.role, currentScope()?.owner, n.position?.width, n.position?.height, n.definition, n.bindings, n.runtime, n.history.at(-1)?.id, comparing.has(n.id), previousRuns.size, incoming, pending, cardWidgets(r.outputs), !n.runtime.outputs?.some(o => o['application/vnd.jupyter.widget-view+json'] && state.widgets?.[o['application/vnd.jupyter.widget-view+json'].model_id]?._esm) && state.busy]);
         if (existing?.dataset.renderKey === cardKey) {
             existing.classList.toggle('selected', selectedIds.has(n.id));
             existing.style.left = p.x + 'px';
@@ -1536,7 +1536,7 @@ function renderNodes() {
         card.style.width = `${size.width}px`;
         if (size.height) { card.style.height = `${size.height}px`; card.classList.add('resized'); }
         const head = el('div', 'node-header');
-        const [role, glyph] = blockRole(card.dataset.kind, n.function, d.inputs.length, d.outputs.length);
+        const [role, glyph] = blockRole(card.dataset.kind, n.position?.role);
         card.dataset.role = role;
         head.append(icon(glyph, 'block-glyph'));
         const status = ['running', 'error', 'stale', 'blocked', 'disabled', 'queued'].includes(shownStatus) || r.historical ? el('span', 'node-status sr-only') : null;

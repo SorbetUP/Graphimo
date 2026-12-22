@@ -147,6 +147,10 @@ Voir `docs/ARCHITECTURE.md` et `docs/VALIDATION.md`. Cette version est destinée
 
 Tests : `python -m pytest -q tests/test_custom_widgets.py`. Le test AnyWidget réel exige `anywidget` et `ipywidgets` ; le test navigateur exige Playwright (`pip install -e '.[test]'`, `python -m playwright install chromium`).
 
+### Rôle visuel des blocs créés par un agent
+
+À la création d’une instance Python, indiquer son rôle dans `canvas.apply("edit/add", function="mesures", role="source")` ou `edit/upsert_node`. Les valeurs de `canvas.read()["block_roles"]` sont `source`, `function` (par défaut), `table`, `chart` et `sink`. Pour une instance existante, utiliser `canvas.layout(id=ident, x=x, y=y, role="chart")`. Ce choix reste dans le canvas et ne modifie pas le programme Python.
+
 ### Développement local
 
 `graphimo workspace --dev --addon-dir /chemin/extension` lit les ressources du frontend sur disque à chaque rafraîchissement. Le dossier de confiance contient un `manifest.json` tel que `{"id":"local","entrypoint":"./addon.py"}`. Le module `addon.py` expose le même `id`, les hooks et éventuellement `web_dir`. Les imports relatifs sont possibles. Pour fournir des blocs depuis la bibliothèque, définir `component_dir = Path(__file__).parent / "blocks"` dans l’addon. Chaque fichier `nom.py` de ce dossier en lecture seule contient une fonction autonome `nom` avec ses imports dans le corps. L’insertion copie le code dans le programme, qui reste utilisable après désactivation. Le hook facultatif `close_canvas(root)` libère les ressources serveur propres au dossier du canvas à sa fermeture, dans l’ordre inverse des dépendances. Une réinitialisation du kernel ne ferme pas le canvas. Les changements Python nécessitent un redémarrage. Même sans `--dev`, actualiser la page ou utiliser Addons → Reload interface recharge les fichiers visuels compatibles sans arrêter le kernel. Une modification incompatible du protocole nécessite une mise à jour du serveur.
