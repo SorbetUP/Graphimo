@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "A graphical projection and operation seam for live marimo notebooks in Zeron."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = { text = "Apache-2.0" }
 dependencies = []
 
 [project.scripts]
