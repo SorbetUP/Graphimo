@@ -93,5 +93,44 @@ export async function autoLayoutWithElk(instances, edges, options = {}) {
     for (const c of laid.children || []) {
         positions[c.id] = { x: Math.round(ox + (c.x || 0)), y: Math.round(oy + (c.y || 0)) };
     }
+    // Parallel stages (e.g. two training variants) read as rows. Keep ELK's
+    // order and leave irregular or disconnected layouts to its compactor.
+    const columns = new Map();
+    for (const card of children) {
+        const x = positions[card.id].x;
+        if (!columns.has(x)) columns.set(x, []);
+        columns.get(x).push(card);
+    }
+    const stages = [...columns.values()].sort((a,b) => positions[a[0].id].x - positions[b[0].id].x);
+    const count = stages[0]?.length;
+    if (graph.layoutOptions['elk.direction'] === 'RIGHT' && count > 1 && stages.length > 1 &&
+        stages.every(stage => stage.length === count && stage.every(c => c.ports.length))) {
+        const top = Math.min(...Object.values(positions).map(p => p.y));
+        const bottom = Math.max(...children.map(c => positions[c.id].y + c.height));
+        for (const stage of stages) stage.sort((a,b) => positions[a.id].y - positions[b.id].y);
+        const sourceFor = new Map(elkEdges.map(e => [e.targets[0], e.sources[0]]));
+        const spacing = options.nodeSpacing ?? 34;
+        const proposed = new Map();
+        let y = top;
+        for (let i=0; i<count; i++) {
+            // Align same-row ports. Measure the resulting row before placing
+            // the next one so different input offsets cannot create overlaps.
+            const row = stages.map(stage => stage[i]);
+            const offsets = [0];
+            for (let col=1; col<row.length; col++) {
+                const prev = row[col-1];
+                const input = row[col].ports.find(p => prev.ports.some(q => q.id === sourceFor.get(p.id)));
+                const output = input && prev.ports.find(q => q.id === sourceFor.get(input.id));
+                offsets.push(offsets.at(-1) + (output ? output.y - input.y : 0));
+            }
+            const origin = y - Math.min(...offsets);
+            row.forEach((card,j) => proposed.set(card.id, origin + offsets[j]));
+            y = Math.max(...row.map(card => proposed.get(card.id) + card.height)) + spacing;
+        }
+        // Avoid expanding the viewport for strongly asymmetric port arrangements.
+        if (y - spacing - top <= (bottom-top)*1.12) {
+            for (const [id, y] of proposed) positions[id].y = y;
+        }
+    }
     return { positions, ms };
 }

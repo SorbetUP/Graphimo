@@ -99,6 +99,15 @@ function crossesBox(a, b, box) {
 }
 for (let i = 1; i < routed.points.length; i++) assert.equal(crossesBox(routed.points[i-1], routed.points[i], obstacle), false, 'routed skip edge avoids the intermediate layer');
 assert.equal(routeWireAroundBoxes(0, 0, 40, 0, []).lane, null, 'adjacent edges retain the smooth shared wire');
+// A narrow channel must never reverse direction, even with a neighbouring
+// card protruding into the bounding rectangle of the connection.
+const narrow = routeWireAroundBoxes(770, 166, 805, 189);
+assert.ok(!narrow.curve.includes('C') && narrow.points[1][0] > 770 && narrow.points[1][0] < 805);
+const staggered = routeWireAroundBoxes(708, 548, 805, 168, [
+    {left:510, right:770, top:90, bottom:400},
+]);
+assert.ok(staggered.points[1][0] >= 778 && staggered.points[1][0] < 805);
+assert.equal(staggered.points.length, 4);
 const reverseSkip = routeWireAroundBoxes(300, 0, 0, 0, [obstacle]);
 assert.notEqual(reverseSkip.lane, null, 'a reverse-direction residual uses the obstacle-aware route');
 assert.ok(reverseSkip.points[1][0] < reverseSkip.points[0][0], 'the source lead follows the reverse edge direction');
