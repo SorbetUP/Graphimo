@@ -79,7 +79,7 @@ function createLaserController(host) {
     };
 }
 
-export async function mount({worldEl, canvasEl, button, el, toast, request, renderMime, getZoom, camera, clearNodeSelection, onMutate}) {
+export async function mount({openPalette, closePalette, icon, worldEl, canvasEl, button, el, toast, request, renderMime, getZoom, camera, clearNodeSelection, onMutate}) {
     ensureStyles();
     const call = data => request('addon-action/presentation', data);
     const layer = el('div', 'pres-world-layer');
@@ -95,18 +95,21 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
     const undoStack = [];
     const redoStack = [];
 
-    const presentBtn = button('▶ Present', () => startPresentation(primaryItemId));
+    const present = () => startPresentation(primaryItemId);
+    const presentBtn = button('', present, false, 'icon-button');
     presentBtn.id = 'pres-start-btn';
-    presentBtn.className = 'pres-canvas-present-btn';
-    presentBtn.hidden = true;
-    canvasEl?.append(presentBtn);
+    presentBtn.title = 'Present';
+    presentBtn.setAttribute('aria-label', 'Present');
+    presentBtn.append(icon('slideshow'));
+    document.getElementById('add-tool').after(presentBtn);
+    const menuItem = button('Present', present);
+    menuItem.prepend(icon('slideshow'));
+    document.getElementById('artifacts-action').after(menuItem);
 
-    function syncToolbar() {
+    function reconcileSelection() {
         const validIds = new Set(items.map(it => it.id));
         for (const id of [...selectedItemIds]) if (!validIds.has(id)) selectedItemIds.delete(id);
         if (!validIds.has(primaryItemId)) primaryItemId = [...selectedItemIds][0] || null;
-        const primary = items.find(it => it.id === primaryItemId);
-        presentBtn.hidden = !(primary && primary.kind === 'frame');
     }
 
     function selectItem(id, additive = false) {
@@ -125,11 +128,11 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
         for (const node of layer.querySelectorAll('.pres-canvas-item')) {
             node.classList.toggle('is-selected', selectedItemIds.has(node.dataset.presId));
         }
-        syncToolbar();
+        reconcileSelection();
     }
 
     canvasEl?.addEventListener('pointerdown', e => {
-        if (!e.target.closest('.pres-canvas-item, #pres-start-btn')) {
+        if (!e.target.closest('.pres-canvas-item')) {
             selectItem(null);
         }
     });
@@ -453,7 +456,7 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             else if (item.kind === 'text') layer.append(renderTextBlock(item));
             else if (item.kind === 'image') layer.append(renderImageBlock(item));
         }
-        syncToolbar();
+        reconcileSelection();
     }
 
     function startPresentation(startFrameId = null) {
@@ -462,7 +465,8 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             .filter(entry => entry.item.kind === 'frame')
             .sort((a, b) => (Number(a.item.order) || 1) - (Number(b.item.order) || 1) || a.idx - b.idx)
             .map(entry => entry.item);
-        if (!frames.length) return toast('Add a Presentation Frame from the block library first', true);
+        if (!frames.length) return openPalette('Presentation Frame');
+        closePalette();
 
         let idx = startFrameId ? Math.max(0, frames.findIndex(f => f.id === startFrameId)) : 0;
         const savedCam = camera.get();
@@ -559,7 +563,7 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
         go(idx);
     }
 
-    load();
+    await load();
 
     return {
         async place(palette, point) {
@@ -593,7 +597,7 @@ export async function mount({worldEl, canvasEl, button, el, toast, request, rend
             for (const node of layer.querySelectorAll('.pres-canvas-item')) {
                 node.classList.toggle('is-selected', selectedItemIds.has(node.dataset.presId));
             }
-            syncToolbar();
+            reconcileSelection();
             return true;
         },
         onCopy() {

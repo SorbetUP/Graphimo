@@ -2,7 +2,8 @@
   'use strict';
 
   // Read the host's resolved theme, including explicit light/dark overrides.
-  if (parent !== window) {
+  const embedded = parent !== window;
+  if (embedded) {
     const host = parent.document.documentElement;
     function syncTheme() {
       const source = getComputedStyle(host);
@@ -48,7 +49,7 @@
     selected: null,
     paper: false,
     heads: true,
-    present: params.get('present') === '1',
+    present: !embedded && params.get('present') === '1',
     layout: ['auto', 'column', 'layered'].includes(params.get('layout')) ? params.get('layout') : 'auto',
     backend: backendKey(),
     sizes: (params.get('sizes') || '').split(',').map(Number).filter(n => n > 0),
@@ -341,7 +342,7 @@
     present.onclick = togglePresentation;
     const exportSvg = el('button', {class: 'export-action', type: 'button'}, 'Export SVG');
     const exportPng = el('button', {class: 'export-action', type: 'button'}, 'Export PNG');
-    exportSvg.hidden = exportPng.hidden = !view.present;
+    exportSvg.hidden = exportPng.hidden = !embedded && !view.present;
     exportSvg.onclick = () => runExport('svg', exportSvg);
     exportPng.onclick = () => runExport('png', exportPng);
     const exportStatusLabel = el('span', {class: 'export-status', role: 'status', 'aria-live': 'polite'});
@@ -372,7 +373,9 @@
       dots.setAttribute('aria-expanded', 'false');
     });
     more.append(dots, menu);
-    bar.append(present, exportSvg, exportPng, exportStatusLabel, zoom, more);
+    if (embedded) menu.append(exportSvg, exportPng);
+    else bar.append(present, exportSvg, exportPng);
+    bar.append(exportStatusLabel, zoom, more);
 
     const canvas = el('div', { class: 'canvas', tabindex: '-1' });
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -1050,7 +1053,7 @@
         zoomStep(-1);
         break;
       case 'p':
-        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (!embedded && !e.ctrlKey && !e.metaKey && !e.altKey) {
           e.preventDefault();
           togglePresentation();
         }
