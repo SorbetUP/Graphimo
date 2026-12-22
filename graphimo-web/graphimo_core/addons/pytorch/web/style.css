@@ -556,9 +556,11 @@ body {
 }
 .bl-drawing .live-edges .wire.skip { opacity:.5; }
 .bl-drawing .live-edges .wire.connector { stroke-dasharray:3 3; opacity:.65; }
-.bl-drawing .live-edges .connector-label {
+.bl-drawing .connector-label {
   fill:var(--bh-muted); font:9px var(--bh-mono); pointer-events:none;
 }
+.bl-drawing .reference-tick { fill:none; stroke:var(--bh-muted); stroke-width:1.2px; opacity:.7; }
+.bl-drawing .reference .connector-label { pointer-events:auto; }
 .bl-drawing .live-edges .arrow { fill:var(--bh-muted); stroke:none; opacity:.82; }
 .bl-drawing .live-edges .junction { fill:var(--bh-muted); stroke:none; opacity:.82; }
 .bl-drawing .live-edges .wire { pointer-events:stroke; }
@@ -568,6 +570,10 @@ body {
   opacity:1; stroke:var(--bh-fg); stroke-width:1.8px;
 }
 .bl-drawing.has-selection .live-edges .arrow.connected { opacity:1; fill:var(--bh-fg); }
+.bl-drawing.has-selection .reference { opacity:.14; }
+.bl-drawing.has-selection .reference.connected { opacity:1; }
+.bl-drawing.has-selection .reference.connected .reference-tick { stroke:var(--bh-fg); stroke-width:1.8px; }
+.bl-drawing.has-selection .reference.connected .reference-label { fill:var(--bh-fg); }
 .bl-drawing .live-edges .wire:hover {
   opacity:1; stroke:var(--bh-fg); stroke-width:1.8px;
 }
