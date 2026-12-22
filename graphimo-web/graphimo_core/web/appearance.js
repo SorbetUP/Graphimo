@@ -273,30 +273,44 @@ export function routeWireAroundBoxes(ax, ay, bx, by, boxes = [], arrowSize = 6.5
     const minY = Math.min(ay, by), maxY = Math.max(ay, by);
     const blockers = boxes.filter(box => box.right > minX + 12 && box.left < maxX - 12 && box.bottom > minY - 40 && box.top < maxY + 40);
     const direct = wireGeometry(ax, ay, bx, by, arrowSize);
-    // Side ports facing an empty channel can turn directly, without a detour.
-    // Separate parallel trunks, keeping opposite directions on opposite sides.
-    if (!blockers.length && bx-ax >= 56) {
-        const dy = by-ay;
-        const middle = (ax+bx)/2;
-        const occupied = [];
-        for (const path of usedPaths) {
-            for (let i=1; i<path.length; i++) {
-                const [x,y] = path[i-1], [xx,yy] = path[i];
-                if (x === xx && Math.min(y,yy) < maxY && Math.max(y,yy) > minY)
-                    occupied.push(x);
+    // Find a clear vertical channel even when the adjacent columns are staggered.
+    // The two horizontal leads can occupy different gaps above and below a card.
+    if (bx - ax >= 20) {
+        const dy = by - ay, middle = (ax + bx) / 2;
+        const inset = Math.min(16, (bx - ax) / 2);
+        let left = ax + inset, right = bx - inset;
+        const blocked = [], occupied = [];
+        for (const box of boxes) {
+            if (box.bottom < minY-8 || box.top > maxY+8 || box.right < ax || box.left > bx) continue;
+            const lo = box.left-8, hi = box.right+8;
+            if (ay >= box.top-8 && ay <= box.bottom+8) right = Math.min(right, lo);
+            if (by >= box.top-8 && by <= box.bottom+8) left = Math.max(left, hi);
+            blocked.push([lo, hi]);
+        }
+        if (left <= right) {
+            for (const path of usedPaths) {
+                for (let i=1; i<path.length; i++) {
+                    const [x,y] = path[i-1], [xx,yy] = path[i];
+                    if (x === xx && Math.min(y,yy) < maxY && Math.max(y,yy) > minY)
+                        occupied.push(x);
+                }
+            }
+            const preferred = Math.max(left, Math.min(right, middle - Math.sign(dy)*10));
+            const candidates = [preferred, left, right, ...blocked.flat()];
+            for (const v of occupied) candidates.push(v-10, v+10);
+            let x, best = Infinity;
+            for (const v of candidates) {
+                if (v < left || v > right || blocked.some(([lo,hi]) => v > lo && v < hi)) continue;
+                const score = Math.abs(v-preferred) + (occupied.some(u => Math.abs(u-v)<9) ? bx-ax : 0);
+                if (score < best) { best = score; x = v; }
+            }
+            if (x !== undefined) {
+                const r = Math.min(7, Math.abs(dy)/2), turn = Math.sign(dy)*r;
+                const curve = `M ${ax} ${ay} H ${x-r} Q ${x} ${ay} ${x} ${ay+turn} V ${by-turn} Q ${x} ${by} ${x+r} ${by} H ${bx}`;
+                const arrow = `M ${bx-arrowSize} ${by-arrowSize/2} L ${bx} ${by} L ${bx-arrowSize} ${by+arrowSize/2}`;
+                return {curve, arrow, points:[[ax,ay],[x,ay],[x,by],[bx,by]], lane:null};
             }
         }
-        let x = middle, best = Infinity;
-        const half = Math.min(60, (bx-ax)/2-18);
-        for (let candidate=middle-half; candidate<=middle+half; candidate+=10) {
-            const distance = Math.abs(candidate - middle + Math.sign(dy)*10);
-            const score = distance + (occupied.some(v => Math.abs(v-candidate)<9) ? bx-ax : 0);
-            if (score < best) { best = score; x = candidate; }
-        }
-        const r = Math.min(7, Math.abs(dy)/2), turn = Math.sign(dy)*r;
-        const curve = `M ${ax} ${ay} H ${x-r} Q ${x} ${ay} ${x} ${ay+turn} V ${by-turn} Q ${x} ${by} ${x+r} ${by} H ${bx}`;
-        const arrow = `M ${bx-arrowSize} ${by-arrowSize/2} L ${bx} ${by} L ${bx-arrowSize} ${by+arrowSize/2}`;
-        return {curve, arrow, points:[[ax,ay],[x,ay],[x,by],[bx,by]], lane:null};
     }
     const directPoints = sampleWireGeometry(ax, ay, bx, by);
     const directCrossings = usedPaths.filter(path => pathCrosses(directPoints, path)).length;
