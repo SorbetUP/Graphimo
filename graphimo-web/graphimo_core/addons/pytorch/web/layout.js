@@ -34,7 +34,7 @@ window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc, linkCode}) => {
     const layers = Array.from({length: Math.max(...assigned.values()) + 1}, () => []);
     ids.forEach(i => layers[assigned.get(i)].push(i));
 
-    const gapX = 24, gapY = 100, lineHeight = 22;
+    const gapX = 24, gapY = 80, lineHeight = 22;
     const referenceKey = (src, i, input) => `${src}:${i}:${input}`;
     const references = new Map();
     for (const i of ids) for (const [input, src] of nodes[i].inputs.entries()) {
@@ -139,6 +139,7 @@ window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc, linkCode}) => {
                         const labelY = cy + (refIndex - (refs.length - 1) / 2) * lineHeight + 3;
                         const tickY = labelY - 3;
                         const x = outgoing ? box.right + 8 : box.left - 8 - badgeWidth;
+                        ref[direction] = {x:outgoing ? x + badgeWidth : x, y:tickY, level};
                         const edge = outgoing ? box.right : box.left;
                         const side = outgoing ? 1 : -1;
                         const anchor = Math.max(box.top+6, Math.min(box.bottom-6, tickY));
@@ -156,6 +157,32 @@ window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc, linkCode}) => {
             }
             y = bottom + gapY;
         });
+
+        // Trace a distant dependency through the gutters only while inspecting it.
+        for (const ref of references.values()) {
+            const {outgoing:a, incoming:b} = ref;
+            if (a.level >= b.level) continue;
+            const start = rows[a.level].bottom + 14, end = rows[b.level].top - 14;
+            const points = [a, {x:a.x+10,y:a.y}, {x:a.x+10,y:start}];
+            if (b.level > a.level + 1) {
+                // Pick the shortest clear vertical corridor across intervening rows.
+                const blocked = [];
+                for (let level = a.level+1; level < b.level; level++) {
+                    for (const i of layers[level]) {
+                        const box = boxes.get(i), slot = slots.get(i);
+                        blocked.push([box.left-slot.left-9, box.right+slot.right+9]);
+                    }
+                }
+                const candidates = [a.x+10, b.x-10, ...blocked.flat()];
+                const cost = v => Math.abs(v-a.x-10) + Math.abs(v-b.x+10);
+                const x = candidates.sort((u,v) => cost(u)-cost(v))
+                    .find(v => blocked.every(([l,r]) => v <= l || v >= r));
+                points.push({x,y:start}, {x,y:end});
+            }
+            points.push({x:b.x-10,y:points.at(-1).y}, {x:b.x-10,y:b.y}, b);
+            drawing.push(`<g class="trace-route" data-code="${linkCode(ref)}" aria-hidden="true">` +
+                `<path d="${rounded(points)}"/><path d="${rounded(points)}"/></g>`);
+        }
 
         const steps = ids.filter(i => nodes[i].repeatStep);
         if (steps.length) {
@@ -175,7 +202,7 @@ window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc, linkCode}) => {
         links.sort((a, b) => a.source.layer - b.source.layer || a.target.layer - b.target.layer ||
             a.source.cx - b.source.cx || a.target.cx - b.target.cx || a.input - b.input);
 
-        return {rows, boxes, drawing, links, width:maxWidth, height:totalHeight};
+        return {rows, boxes, drawing, links, width:maxWidth + (references.size ? 28 : 0), height:totalHeight};
     }
 
     function route(result) {

@@ -674,5 +674,15 @@ html, body, #canvas, .canvas { overscroll-behavior-x: none; }
   position:absolute; z-index:6; top:10px; left:60px; max-width:calc(100% - 260px);
   background:var(--bh-surface); color:var(--bh-fg); border:1px solid var(--bh-rule);
   padding:6px 10px; border-radius:8px; font:500 12px var(--bh-mono);
-  overflow-wrap:anywhere; pointer-events:none; white-space:pre-wrap;
+  max-height:72px; overflow:hidden; overflow-wrap:anywhere; pointer-events:none; white-space:pre-wrap;
 }
+
+.bl-drawing .trace-route { display:none; pointer-events:none; fill:none; }
+.bl-drawing .trace-route.traced { display:inline; }
+.bl-drawing .trace-route path:first-child { stroke:var(--bh-bg); stroke-width:6; }
+.bl-drawing .trace-route path:last-child { stroke:light-dark(#a45e00,#ffda69); stroke-width:2.6; }
+.bh-diagram .bl-drawing .node.layer-card .op-strip { fill:var(--fam); stroke:none; }
+.bh-diagram .bl-drawing .node.layer-card[data-kind="_xcorr"] {
+  --fam:var(--bh-fam-attention); --fam-soft:var(--bh-fam-attention-soft);
+}
+.bh-diagram:has(.trace-route.traced) .open-hint { visibility:hidden; }

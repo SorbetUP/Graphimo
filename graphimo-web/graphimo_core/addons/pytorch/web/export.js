@@ -76,7 +76,7 @@
       }
     }
 
-    clone.querySelectorAll('.insert-layer, .hit, .fold-indicator').forEach(node => node.remove());
+    clone.querySelectorAll('.insert-layer, .hit, .fold-indicator, .trace-route').forEach(node => node.remove());
     clone.querySelectorAll('[tabindex]').forEach(node => node.removeAttribute('tabindex'));
     clone.classList.remove('has-selection', 'moving');
     clone.style.removeProperty('width');

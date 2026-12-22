@@ -645,10 +645,15 @@
     const refs = [...svg.querySelectorAll('.reference')];
     const readout = section.querySelector('.link-readout');
     readout.textContent = '';
+    for (const strip of svg.querySelectorAll('.op-strip')) {
+      strip.onmouseenter = () => { readout.textContent = strip.querySelector('title').textContent; };
+      strip.onmouseleave = () => { readout.textContent = ''; };
+    }
     for (const ref of refs) {
       const trace = on => {
         readout.textContent = on ? ref.querySelector('text').textContent + '   ' +
           ref.getAttribute('aria-label') : '';
+        svg.querySelector(`.trace-route[data-code="${ref.querySelector('text').textContent}"]`)?.classList.toggle('traced', on);
         for (const other of refs) {
           if (other.dataset.from === ref.dataset.from && other.dataset.to === ref.dataset.to &&
               other.dataset.input === ref.dataset.input) other.classList.toggle('traced', on);
@@ -657,8 +662,14 @@
           if ([ref.dataset.from,ref.dataset.to].includes(node.dataset.id)) node.classList.toggle('endpoint', on);
         }
       };
-      ref.onmouseenter = ref.onfocus = () => trace(true);
-      ref.onmouseleave = ref.onblur = () => trace(false);
+      ref.onmouseenter = ref.onfocus = () => {
+        for (const active of svg.querySelectorAll('.traced, .endpoint'))
+          active.classList.remove('traced', 'endpoint');
+        trace(true);
+      };
+      ref.onmouseleave = ref.onblur = () => {
+        if (ref.classList.contains('traced')) trace(false);
+      };
     }
     const all = q('.expand-all');
     qa('.export-action').forEach(button => button.disabled = !graph);

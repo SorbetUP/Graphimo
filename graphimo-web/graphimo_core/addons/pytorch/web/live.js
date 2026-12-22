@@ -14,6 +14,7 @@ window.liveDiagram = (graph, open, context = null, prefix = "", layout = "auto",
     nodes.forEach(node => node.inputs.forEach(src => fanout.set(src,(fanout.get(src) || 0)+1)));
     const symbols = {'+':'+',mul:'×',sub:'−',truediv:'÷',matmul:'@',MatMul:'@',add:'+'};
     const icons = {
+        correlation:'<circle cx="-3" r="6"/><circle cx="3" r="6"/><path d="M0 -4V4"/>',
         attention:'<circle class="dot" cx="-7" cy="0" r="2"/><circle class="dot" cx="7" cy="-6" r="2"/><circle class="dot" cx="7" cy="6" r="2"/><path d="M-5 0L5-6M-5 0L5 6M7-4V4"/>',
         conv:'<rect x="-8" y="-8" width="16" height="16" rx="2"/><path d="M-3 -8V8M3 -8V8M-8 -3H8M-8 3H8"/>',
         embedding:'<rect x="-8" y="-8" width="16" height="16" rx="2"/><path d="M-8 -3H8M-8 3H8M-3 -8V8M3 -8V8"/>',
@@ -106,17 +107,35 @@ window.liveDiagram = (graph, open, context = null, prefix = "", layout = "auto",
             const summary = children.has(i) ? children.get(i).length + ' ops' : 'Module';
             const detail = node.detail || (kids && title !== kind ? kind : kids ? summary : '');
             family = kids ? moduleFamily(i) : kindFamily(kind);
+            const correlation = /^(?:_?xcorr|correlation|cross_correlation)$/i.test(kind);
+            const sequence = (children.get(i) || []).map(j => nodes[j]);
             block = kids ? 'module' : family;
             shape = 'kind-box layer-card';
             w = Math.max(158, label.length*9+68, detail.length*7+135);
-            h = 56;
+            h = sequence.length ? 70 : 56;
             const left = -w/2, textX = left+40;
-            body = `<rect class="face" x="${left}" width="${w}" height="${h}" rx="6"/>`+
-                layerIcon(family,left+21,18)+
+            body = `<rect class="face" x="${left}" width="${w}" height="${h}" rx="10"/>`+
+                layerIcon(correlation ? 'correlation' : family,left+21,18)+
                 text(label,23,textX,'label','start')+
                 (detail?text(detail,44,left+12,'params','start'):'')+
                 text(arity,44,w/2-10,'arity','end')+
                 (kids?text('+',23,w/2-15,'params fold-indicator'):'');
+            if (sequence.length) {
+                const runs = [];
+                for (const child of sequence) {
+                    const hue = child.widths ? 'output' : kindFamily(child.kind);
+                    if (runs.at(-1)?.hue !== hue) runs.push({hue, kinds:[]});
+                    runs.at(-1).kinds.push(child.kind);
+                }
+                const pitch = (w-24)/sequence.length;
+                let start = 0;
+                for (const {hue,kinds} of runs) {
+                    const span = pitch*kinds.length;
+                    const info = kinds.join(' → ');
+                    body += `<rect class="op-strip fam-${hue}" x="${left+12+start}" y="54" width="${span-Math.min(3,span*.16)}" height="5" rx="${Math.min(2,span*.2)}"><title>${esc(info)}</title></rect>`;
+                    start += span;
+                }
+            }
         }
         if (node.variable && !node.widths && !curve && !norm && !kids) {
             const x = w/2 + 9;
