@@ -941,11 +941,54 @@ body.cmp-active #library.is-history .history-run-meta { font-size: 10px; }
 .version-row { display:flex; align-items:center; gap:4px; }
 .version-row .history-run-card { flex:1; min-width:0; }
 .version-row > button:last-child { padding:5px 9px; color:var(--muted); }
-.version-details { display:grid; gap:12px; padding:16px; max-width:640px; margin:auto; }
-.version-details code { user-select:all; overflow-wrap:anywhere; color:var(--primary); }
-.version-details label:not(.version-option) { display:grid; gap:5px; }
-.version-details :is(input:not([type=checkbox]),textarea) { padding:8px; width:100%; min-width:0; font:inherit; }
-.version-details textarea { resize:vertical; min-height:72px; }
-.version-links { display:flex; gap:6px; flex-wrap:wrap; }
-.version-links button { overflow-wrap:anywhere; white-space:normal; }
-.version-details > button { background:var(--primary); color:var(--bg); padding:9px; }
+.result-dialog:has(.version-details) { width:min(452px,94vw); border-radius:16px; }
+.result-dialog:has(.version-details)::backdrop { backdrop-filter:blur(5px); background:#10131855; }
+.result-dialog:has(.version-details) .dialog-head { padding:10px 16px; border:0; }
+#result-body:has(.version-details) { padding:0; }
+.version-details { padding:0 20px 18px; overflow-wrap:anywhere; }
+.version-trail { max-height:24vh; overflow:auto; }
+.version-step {
+  position:relative; width:100%; display:grid; grid-template-columns:16px 1fr auto;
+  align-items:center; gap:9px; text-align:left; padding:7px 0; border:0; background:none;
+}
+.version-step::before { content:""; position:absolute; width:1px; top:0; bottom:0; left:7.5px; background:var(--line); }
+.version-step:first-child::before { top:50%; }
+.version-step:last-child::before { bottom:50%; }
+.version-dot { z-index:1; justify-self:center; width:8px; height:8px; border-radius:50%; background:var(--muted); }
+div.version-step .version-dot { width:10px; height:10px; background:var(--primary); box-shadow:0 0 0 3px var(--primary-soft); }
+div.version-step strong { font-size:19px; letter-spacing:-.4px; }
+.version-step small, .version-change small { font-size:12px; color:var(--muted); }
+div.version-step small, button.version-step:hover strong { color:var(--primary); }
+button.version-step strong { font-weight:500; color:var(--muted); }
+.version-summary, .version-option, .version-links, .version-change, .version-tally {
+  display:flex; align-items:center; gap:10px;
+}
+.version-summary { flex-wrap:wrap; gap:8px; color:var(--muted); font-size:11px; margin:5px 0 12px; }
+.version-summary button { font:inherit; border:0; background:none; padding:3px; color:inherit; }
+.version-summary button:last-child { margin-left:auto; color:var(--primary); font-size:12px; }
+.version-summary button:hover { text-decoration:underline; }
+.version-state { text-transform:capitalize; }
+.version-state[data-status=completed], .version-tally b:first-child { color:var(--green); }
+.version-state:is([data-status=failed],[data-status=error]), .version-tally b:last-child { color:var(--red); }
+.version-notes:not(:empty) { white-space:pre-wrap; padding:4px 0 12px; }
+.version-editor:not([hidden]) { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0; }
+.version-editor label { display:grid; gap:4px; font-size:12px; min-width:0; }
+.version-editor label:last-of-type { grid-column:1/-1; }
+.version-editor :is(input,textarea) { min-width:0; width:100%; padding:7px; font:inherit; }
+.version-editor textarea { resize:vertical; min-height:60px; }
+.version-changes { border-block:1px solid var(--line); padding:15px 0 10px; }
+.version-changes > strong { display:block; font-size:13px; margin-bottom:6px; }
+.version-change { min-height:31px; }
+.version-change .icon { color:var(--muted); width:15px; }
+.version-change > span:nth-child(2) { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.version-change > :last-child { margin-left:auto; flex:none; }
+.version-change .icon { flex:none; }
+.version-editor button { background:var(--tab-selected); border-radius:8px; padding:6px; }
+.version-tally { font:12px ui-monospace,monospace; }
+.version-option { font-size:12px; color:var(--muted); padding:14px 0; }
+.version-option input { margin:0; accent-color:var(--primary); }
+.version-links { justify-content:flex-end; flex-wrap:wrap; }
+.version-links button { border-radius:8px; padding:8px 13px; font-weight:500; background:var(--tab-selected); }
+.version-links button:last-child { background:var(--primary); color:var(--bg); }
+.version-links button:hover { filter:brightness(1.1); }
+.version-details .hint:empty { display:none; }

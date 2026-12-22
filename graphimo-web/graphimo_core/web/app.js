@@ -1139,17 +1139,101 @@ function inspectRun(run) {
     const children = historyRuns.filter(r => r.parent === run.id);
     const fields = {};
     const dirty = () => Object.entries(fields).some(([key, input]) => input.value !== (run[key] || ''));
-    const related = el('div', 'version-links');
-    const jump = (label, other) => button(label + runDisplayName(other), () => {
-        if (dirty()) return status.textContent = 'Save your notes before changing versions.';
-        inspectRun(other);
+    const trail = el('div', 'version-trail');
+    const stamp = item => new Date(item.started*1000).toLocaleString([], {
+        month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'
     });
-    if (parent) related.append(jump('← Parent · ', parent));
-    else related.append(el('span', 'hint', run.parent ? 'Unavailable parent · ' + run.parent : 'First version'));
-    for (const child of children) related.append(jump('↳ ', child));
-    const id = el('code', '', run.id);
-    panel.append(id, el('span', 'hint', [new Date(run.started*1000).toLocaleString(), run.status,
-        run.current && 'Current base'].filter(Boolean).join(' · ')), related);
+    function entry(item, role) {
+        const row = el(item === run ? 'div' : 'button', 'version-step');
+        const name = el('strong','',runDisplayName(item));
+        row.append(el('span','version-dot'),name,el('small','',role));
+        if (item !== run) row.onclick = () => {
+            if (dirty()) return status.textContent = 'Save your notes before changing versions.';
+            inspectRun(item);
+        };
+        trail.append(row);
+        return name;
+    }
+    if (parent) entry(parent, 'Parent');
+    else if (run.parent) trail.append(el('small','hint','Parent unavailable'));
+    const title = entry(run, run.current ? 'Current base' : 'Selected');
+    for (const child of children) entry(child, child.current ? 'Child · Current base' : 'Child');
+    const summary = el('div','version-summary');
+    const id = button('#' + run.id.slice(0,8), async () => {
+        try {
+            await navigator.clipboard.writeText(run.id);
+            status.textContent = 'Run ID copied';
+        } catch { status.textContent = run.id; }
+    });
+    id.title = 'Copy run ID · ' + run.id;
+    const outcome = el('span','version-state',run.status);
+    outcome.dataset.status = run.status;
+    summary.append(outcome, el('time','',stamp(run)), id);
+    const notes = el('div','version-notes');
+    const editor = el('div','version-editor');
+    editor.hidden = true;
+    const edit = button('Edit details', () => {
+        editor.hidden = !editor.hidden;
+        edit.setAttribute('aria-expanded', String(!editor.hidden));
+        edit.textContent = editor.hidden ? 'Edit details' : 'Hide details';
+        if (!editor.hidden) fields.name.focus();
+    });
+    edit.setAttribute('aria-expanded','false');
+    summary.append(edit);
+    function describe() {
+        title.textContent = runDisplayName(run);
+        notes.replaceChildren();
+        if (run.group) notes.append(el('strong','',run.group));
+        if (run.note) notes.append(el('div','',run.note));
+    }
+    describe();
+    panel.append(trail, summary, notes, editor);
+    if (parent) {
+        const changes = el('div','version-changes');
+        panel.append(changes);
+        changes.append(el('strong','','Changes from parent'));
+        const items = el('div','', 'Reading changes…');
+        changes.append(items);
+        request('experiments/compare', {earlier:parent.id, later:run.id}).then(diff => {
+            if (!panel.isConnected) return;
+            items.replaceChildren();
+            const lines = diff.patch.split('\n');
+            const counts = new Map();
+            let file;
+            for (const line of lines) {
+                if (line.startsWith('+++ later/')) {
+                    file = {add:0, del:0};
+                    counts.set(line.slice(10),file);
+                } else if (file && line.startsWith('+')) file.add++;
+                else if (file && line.startsWith('-') && !line.startsWith('--- earlier/')) file.del++;
+            }
+            function change(symbol, label, value) {
+                const row = el('div','version-change');
+                const caption = el('span','',label);
+                caption.title = label;
+                row.append(icon(symbol), caption);
+                if (typeof value === 'string') row.append(el('small','',value));
+                else row.append(value);
+                items.append(row);
+            }
+            for (const name of diff.files) {
+                const count = counts.get(name);
+                const tally = el('span','version-tally');
+                if (count && !diff.patch.includes('… diff truncated')) {
+                    tally.append(el('b','', '+'+count.add), el('b','', '−'+count.del));
+                } else tally.textContent = 'Modified';
+                change('code',name,tally);
+            }
+            if (diff.canvas.length) change('grid','Canvas',diff.canvas.join(', '));
+            for (const key of ['controls','observers']) {
+                const n = Object.keys(diff[key]).length;
+                if (n) change('settings',key === 'controls' ? 'Controls' : 'Observers', n+' changed');
+            }
+            const n = Object.values(diff.blocks).filter(b => Object.keys(b).length).length;
+            if (n) change('node_instance','Block records',n+' changed');
+            if (!items.childElementCount) items.textContent = 'No recorded differences';
+        }).catch(error => { items.textContent = error.message; });
+    }
     for (const [key,label] of [['name','Version name'],['group','Group'],['note','Notes']]) {
         const input = el(key === 'note' ? 'textarea' : 'input');
         input.value = run[key] || '';
@@ -1157,10 +1241,10 @@ function inspectRun(run) {
         fields[key] = input;
         const wrap = el('label', '', label);
         wrap.append(input);
-        panel.append(wrap);
+        editor.append(wrap);
     }
     const actions = el('div', 'version-links');
-    actions.append(button('Save details', async () => {
+    editor.append(button('Save details', async () => {
         const fieldsToSave = {}, expected = {};
         for (const [key,input] of Object.entries(fields)) {
             if (input.value === (run[key] || '')) continue;
@@ -1174,6 +1258,7 @@ function inspectRun(run) {
             for (const key of Object.keys(saved)) {
                 if (fields[key].value === fieldsToSave[key]) fields[key].value = saved[key];
             }
+            describe();
             status.textContent = 'Details saved';
             void loadHistoryRuns();
         } catch (error) { status.textContent = error.message; }
@@ -1214,8 +1299,9 @@ function inspectRun(run) {
             branch.disabled = false;
         }
     }, state.busy || !!currentScope() || !run.canvas || !('current' in run));
-    panel.append(actions, option, branch, status);
-    $('result-title').textContent = 'Experiment version';
+    actions.append(branch);
+    panel.append(option, actions, status);
+    $('result-title').textContent = 'Run history';
     $('result-body').replaceChildren(panel);
     if (!dialog.open) dialog.showModal();
 }
