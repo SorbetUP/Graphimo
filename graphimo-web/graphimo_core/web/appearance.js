@@ -440,73 +440,94 @@ export function blockRole(kind, name, inputs, outputs) {
     return ['function','code'];
 }
 
-// Reduce repeated operations at the same depth only when a row is too dense.
+// Keep distinct calls, even when two branches share weights. Edges in the
+// module overview express reachability through omitted functional operations.
 export function architectureMiniature(graph) {
     if (!Array.isArray(graph?.nodes) || !graph.nodes.length) return null;
-    const rows = [], depths = [], cells = [];
+    const roots = graph.nodes.filter(n => n && n.parent == null);
+    const modules = roots.length > 12 && roots.some(n => n.module_call);
+    const rows = [], frontier = new Map();
+    const io = n => n.kind === 'Input' || n.kind === 'Output';
     for (const [i, node] of graph.nodes.entries()) {
         if (!node || node.parent != null) continue;
-        const inputs = Array.isArray(node.inputs) ? node.inputs.filter(j => Number.isInteger(j) && depths[j] != null) : [];
-        const depth = depths[i] = inputs.reduce((d, j) => Math.max(d, depths[j]+1), 0);
-        (rows[depth] ??= []).push({i, inputs, kind:node.kind});
+        const parents = new Set();
+        for (const j of Array.isArray(node.inputs) ? node.inputs : []) {
+            for (const p of frontier.get(j) || []) parents.add(p);
+        }
+        if (modules && !io(node) && !node.module_call) {
+            frontier.set(i, parents);
+            continue;
+        }
+        const depth = Array.from(parents).reduce((d, p) => Math.max(d, p.depth+1), 0);
+        const cell = {node, depth, parents, children:[]};
+        for (const parent of parents) parent.children.push(cell);
+        (rows[depth] ??= []).push(cell);
+        frontier.set(i, [cell]);
     }
     if (!rows.length) return null;
-    const canvas = document.createElement('canvas');
-    canvas.width = 480;
-    canvas.height = 192;
-    canvas.className = 'architecture-mini';
-    const ctx = canvas.getContext('2d');
-    const height = Math.min(20, 178 / rows.length);
-    const step = Math.min(44, 178 / rows.length);
-    const groups = [];
-    let compressed = false;
-    rows.forEach((row, depth) => {
-        const buckets = new Map();
-        for (const node of row) {
-            const key = row.length > 10 ? node.kind : node.i;
-            if (!buckets.has(key)) buckets.set(key, {inputs:new Set(), kind:node.kind});
-            const cell = buckets.get(key);
-            cells[node.i] = cell;
-            for (const j of node.inputs) cell.inputs.add(cells[j]);
-        }
-        compressed ||= buckets.size < row.length;
-        const pitch = Math.min(108, 456 / buckets.size);
-        let index = 0;
-        for (const cell of buckets.values()) {
-            cell.x = 240 + (index++ - (buckets.size-1)/2)*pitch;
-            cell.y = 96 + (depth - (rows.length-1)/2)*step;
-            cell.width = Math.min(70, pitch*.73);
-            groups.push(cell);
-        }
-    });
-    ctx.strokeStyle = '#8598af';
-    ctx.lineWidth = 2;
-    for (const cell of groups) for (const from of cell.inputs) {
-        const mid = cell.y - step/2;
-        ctx.beginPath();
-        ctx.moveTo(from.x, from.y);
-        ctx.lineTo(from.x, mid);
-        ctx.lineTo(cell.x, mid);
-        ctx.lineTo(cell.x, cell.y);
-        ctx.stroke();
+
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    function draw(tag, attrs, text) {
+        const part = document.createElementNS(svg.namespaceURI, tag);
+        for (const [key, value] of Object.entries(attrs)) part.setAttribute(key, value);
+        if (text) part.textContent = text;
+        svg.append(part);
+        return part;
     }
-    const palette = ['#52b9ad','#779fe5','#e79464','#ac90e0','#61b6db'];
-    const kinds = new Map();
-    for (const {x,y,width,kind} of groups) {
-        if (!kinds.has(kind)) kinds.set(kind, palette[kinds.size % palette.length]);
-        ctx.fillStyle = kinds.get(kind);
-        const h = Math.max(1, height*.65);
-        ctx.beginPath();
-        ctx.roundRect(x-width/2, y-h/2, width, h, 3);
-        ctx.fill();
+    const visible = rows.slice(0, 7);
+    const partial = rows.length > visible.length || rows.some(row => row.length > 5)
+        || (graph.mode !== 'modules' && !roots.some(n => n.kind === 'Output'));
+    const label = [partial && 'Partial trace', modules ? 'Module overview' : 'Architecture'].filter(Boolean).join(' · ');
+    svg.setAttribute('class', 'architecture-mini');
+    svg.setAttribute('role','img');
+    svg.setAttribute('aria-label', label);
+    svg.dataset.partial = String(partial);
+    svg.dataset.modules = String(modules);
+    svg.setAttribute('viewBox', '0 0 240 ' + (visible.length * 28));
+    draw('title', {}, label);
+    const cells = [];
+    function position(row) {
+        const pitch = Math.min(93, 234 / row.length);
+        row.forEach((cell, index) => {
+            cell.x = 120 + (index-(row.length-1)/2)*pitch;
+            cell.y = 14 + cell.depth*28;
+            cell.width = Math.min(82, pitch-6);
+        });
     }
-    const partial = !groups.some(cell => cell.kind === 'Output');
-    const label = [partial ? 'Partial trace' : 'Architecture', compressed && 'grouped operations'].filter(Boolean).join(' · ');
-    canvas.setAttribute('role','img');
-    canvas.setAttribute('aria-label', label);
-    canvas.title = label;
-    canvas.dataset.partial = String(partial);
-    return canvas;
+    for (const row of visible) {
+        position(row.slice(0, 5));
+        cells.push(...row.slice(0, 5));
+    }
+    // Place shared inputs between the branches they feed.
+    const center = c => {
+        const next = c.children.filter(n => n.x != null);
+        return next.length ? next.reduce((v,n) => v+n.x,0)/next.length : c.x;
+    };
+    position(visible[0].slice(0, 5).sort((a,b) => center(a)-center(b)));
+    for (const cell of cells) {
+        for (const parent of cell.parents) {
+            if (parent.x == null) continue;
+            const fork = parent.children.length > 1 && io(parent.node);
+            const start = parent.x + (fork ? Math.sign(cell.x-parent.x)*parent.width*.24 : 0);
+            const y = parent.y+14;
+            const via = cell.depth === parent.depth+1 ? '' :
+                'H' + (cell.x < 120 ? 2 : 238) + 'V' + (cell.y-14);
+            draw('path', {d:'M'+start+' '+(parent.y+8)+'V'+y+via+'H'+cell.x+'V'+(cell.y-8),
+                fill:'none', stroke:'var(--muted)', 'stroke-width':1.3, 'stroke-linejoin':'round'});
+        }
+    }
+    for (const {node, x, y, width} of cells) {
+        const name = String(node.title || node.name || node.kind).split('.').pop();
+        const title = /^\d+$/.test(name) ? node.kind : name;
+        const size = Math.floor((width-8)/5.7);
+        const color = io(node) ? 'var(--muted)' : node.widths ? 'var(--role-color)' :
+            node.title ? 'var(--primary)' : 'var(--green)';
+        draw('rect', {x:x-width/2, y:y-8.5, width, height:17, rx:io(node)?8.5:4,
+            fill:'color-mix(in srgb,'+color+' 15%,var(--surface))', stroke:color, 'stroke-width':1});
+        draw('text', {x, y:y+3.5, 'text-anchor':'middle', fill:'var(--ink)', 'font-size':10,
+            'font-weight':600}, title.length > size ? title.slice(0,size-1)+'…' : title);
+    }
+    return svg;
 }
 
 // Compare source expressions, not evaluated objects or saved runtime values.

@@ -355,6 +355,8 @@ def build_model():
             page.locator('#model-back').click()
             seq = page.locator('.node[data-kind="meta"]').filter(has=page.locator('.node-heading strong', has_text='Sequential'))
             expect(seq.locator('.architecture-mini')).to_be_visible(timeout=15000)
+            labels = seq.locator('.architecture-mini text').all_text_contents()
+            assert labels.count('Linear') == 2 and 'ReLU' in labels and 'GELU' in labels, labels
             seq.locator('.meta-preview').click()
             expect(page.frame_locator('#addon-frame').locator('[data-kind="ReLU"]')).to_have_count(1, timeout=30000)
             assert errors == [], errors
