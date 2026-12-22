@@ -2684,10 +2684,10 @@ function paletteActivate() {
         // action() already reports the service error to the user.
     });
 }
-function openPalette() {
+function openPalette(query = '') {
     if (!state)
         return;
-    $('search').value = '';
+    $('search').value = query;
     setCategory('all');
     openLibrary();
 }
@@ -3747,7 +3747,7 @@ try {
             if (typeof module.mount !== 'function') return;
             const ctrl = await module.mount({
                 worldEl:world, canvasEl:$('canvas'),
-                button, el, toast, request, renderMime,
+                openPalette, closePalette, icon, button, el, toast, request, renderMime,
                 getZoom:() => zoom, camera:makeCamera(),
                 clearNodeSelection:() => select(null),
                 onMutate:() => { undoSources.push(addon.id); redoSources.length = 0; },

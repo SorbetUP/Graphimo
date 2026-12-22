@@ -95,6 +95,13 @@ def test_terminal_and_byhand_reference(tmp_path):
             frame = page.frame_locator('#addon-frame')
             layer = frame.locator('g.node[data-kind="DeltaLayer"]').first
             expect(layer).to_be_visible(timeout=45000)
+            expect(frame.locator('.present-toggle')).to_have_count(0)
+            expect(page.locator('#pres-start-btn')).to_be_hidden()
+            frame.locator('.dots').first.click()
+            expect(frame.get_by_role('button', name='Export SVG')).to_be_visible()
+            frame.locator('.dots').first.click()
+            page.keyboard.press('p')
+            expect(frame.locator('body.presenting')).to_have_count(0)
             toggle = frame.get_by_role('button', name='Toggle model code')
             code = frame.locator('.split > .part').last
             toggle.click()

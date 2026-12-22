@@ -202,7 +202,7 @@ body {
   top: 8px;
   right: 8px;
 }
-.diagram-alone .bh-diagram > .bar > :not(.zoom):not(.present-toggle):not(.export-action):not(.export-status) { display: none; }
+.diagram-alone .bh-diagram > .bar > :not(.zoom):not(.embedded .more):not(.present-toggle):not(.export-action):not(.export-status) { display: none; }
 .diagram-alone .bh-diagram > .bar { max-width: calc(100% - 16px); flex-wrap: wrap; justify-content: flex-end; }
 .diagram-alone .bh-diagram > .bar .zoom {
   pointer-events: auto;

@@ -323,30 +323,7 @@
     opacity: 0.8;
 }
 
-.pres-canvas-present-btn {
-    position: absolute;
-    top: 14px;
-    right: 16px;
-    z-index: 25;
-    padding: 7px 14px;
-    border-radius: 10px;
-    border: 1px solid var(--line, #d8dbe2);
-    background: var(--surface, #ffffff);
-    color: var(--ink, #1b1b1f);
-    font: 600 12px/1.2 system-ui, sans-serif;
-    box-shadow: var(--shadow, 0 2px 10px rgba(0, 0, 0, 0.14));
-    cursor: pointer;
-}
-
-.pres-canvas-present-btn:hover {
-    border-color: var(--primary, #6965db);
-    color: var(--primary, #6965db);
-}
-
-.pres-canvas-present-btn[hidden],
-body.pres-presenting .pres-canvas-present-btn {
-    display: none;
-}
+.in-model #pres-start-btn { display: none; }
 
 /* Presentation Mode on #canvas */
 body.pres-presenting #drawer,
