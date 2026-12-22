@@ -149,6 +149,8 @@ def test_terminal_and_byhand_reference(tmp_path):
                 page.screenshot(path=tmp_path / f'qwen-{theme}.png')
             page.locator('#model-back').click()
             meta = page.locator('.node[data-kind="meta"]')
+            expect(meta.locator('.meta-caption')).to_have_text('PyTorch · MetaBlock')
+            expect(meta.locator('.block-glyph')).to_be_visible()
             # Simulate the kernel having been cleared by an unrelated edit.
             def clear_runtime(route):
                 response = route.fetch()
@@ -351,6 +353,10 @@ def build_model():
             code = frame.locator('.model-source').input_value()
             assert code.index('Linear(3, 8)') < code.index('ReLU()') < code.index('GELU()')
             page.locator('#model-back').click()
+            seq = page.locator('.node[data-kind="meta"]').filter(has=page.locator('.node-heading strong', has_text='Sequential'))
+            expect(seq.locator('.architecture-mini')).to_be_visible(timeout=15000)
+            seq.locator('.meta-preview').click()
+            expect(page.frame_locator('#addon-frame').locator('[data-kind="ReLU"]')).to_have_count(1, timeout=30000)
             assert errors == [], errors
             browser.close()
     finally:
