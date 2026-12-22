@@ -24,12 +24,12 @@ PYTHON_BIN=python3.12 ./launch.command
 ./launch.command /chemin/vers/experiment.py --port 8766 --snapshot-mib 256
 # Installer manuellement dans un environnement ML existant
 python -m pip install -e '.[full]'
-graphimo-canvas /chemin/vers/experiment.py
+graphimo /chemin/vers/experiment.py
 ```
 
 ## Canvas et extensions
 
-Par défaut, `./launch.command` ouvre la collection dans `workspace/`. Pour retrouver un ancien fichier indépendant, utiliser `./launch.command workspace/main.py`. Le serveur ne déplace aucun ancien fichier. On peut aussi passer un dossier dédié à `graphimo-canvas`.
+Par défaut, `./launch.command` ouvre la collection dans `workspace/`. Pour retrouver un ancien fichier indépendant, utiliser `./launch.command workspace/main.py`. Le serveur ne déplace aucun ancien fichier. On peut aussi passer un dossier dédié à `graphimo`.
 
 Dans **More → Canvases**, utiliser `projet/dossier/nom` pour créer, dupliquer ou déplacer un canvas. Ouvrir un autre canvas avant de déplacer le canvas actif. Terminer les calculs, enregistrer le code et fermer le terminal avant de changer. Le changement libère le kernel précédent et invalide ses anciens onglets. Les positions et historiques suivent le dossier, la caméra reste locale au navigateur.
 
