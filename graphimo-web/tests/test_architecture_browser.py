@@ -320,7 +320,7 @@ def build_model():
                 mixer.dblclick()
                 expect(frame.locator('g.bare-plot')).to_have_count(3)
                 expect(frame.locator('g.bare-shape')).to_have_count(2)
-                expect(frame.locator('.live-edges circle')).to_have_count(1)
+                expect(frame.locator('.reference').first).to_be_visible()
                 expect(frame.locator('[data-module="0.down"]')).to_contain_text('128 → 32')
                 frame.locator('[data-module="0.up"]').click()
                 expect(frame.locator('.bh-code .sel').first).to_contain_text('self.up =')
@@ -477,6 +477,8 @@ def test_presentation_export_is_standalone(tmp_path):
                 assert exported.startswith('<?xml version="1.0" encoding="UTF-8"?>')
                 assert 'data:font/woff2;base64,' in exported
                 assert '1 in · 2 out' in exported
+                assert 'reference-label' in exported
+                assert 'from x [0]' in exported
                 assert 'insert-layer' not in exported
                 assert 'fold-indicator' not in exported
                 assert 'has-selection' not in exported
@@ -552,6 +554,59 @@ def test_live_skip_connections_use_side_ports():
         browser.close()
 
 
+def assert_clean_wires(page):
+    audit = page.locator('svg.bl-drawing').evaluate('''svg => {
+        const wires = [...svg.querySelectorAll('.live-edges .wire')].map(path => {
+            const length=path.getTotalLength(), matrix=path.getScreenCTM(), points=[];
+            for (let step=0; step<=40; step++) {
+                const point=path.getPointAtLength(length * step / 40).matrixTransform(matrix);
+                points.push({x:point.x, y:point.y});
+            }
+            return {path, points, name:`${path.dataset.from}->${path.dataset.to}[${path.dataset.input}]`};
+        });
+        const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+        const orient=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+        const intersects=(a,b,c,d)=>orient(a,b,c)*orient(a,b,d)<0 && orient(c,d,a)*orient(c,d,b)<0;
+        const overlaps=[], crossings=[];
+        for (let i=0; i<wires.length; i++) for (let j=i+1; j<wires.length; j++) {
+            const a=wires[i], b=wires[j];
+            let closest=Infinity, crossed=false;
+            for (const p of a.points) for (const q of b.points) closest=Math.min(closest,distance(p,q));
+            for (let x=0; x<a.points.length-1 && !crossed; x++)
+                for (let y=0; y<b.points.length-1 && !crossed; y++)
+                    if (intersects(a.points[x],a.points[x+1],b.points[y],b.points[y+1])) crossed=true;
+            if (closest < 1.5) overlaps.push([a.name,b.name]);
+            if (crossed) crossings.push([a.name,b.name]);
+        }
+        const labels=[...svg.querySelectorAll('.reference-label')].map(label=>({text:label.textContent,rect:label.getBoundingClientRect()}));
+        const labelOverlaps=[], labelWireHits=[];
+        for (let i=0; i<labels.length; i++) {
+            for (let j=i+1; j<labels.length; j++) {
+                const a=labels[i].rect, b=labels[j].rect;
+                if (a.left<b.right && a.right>b.left && a.top<b.bottom && a.bottom>b.top)
+                    labelOverlaps.push([labels[i].text,labels[j].text]);
+            }
+            for (const wire of wires) {
+                const r=labels[i].rect;
+                if (wire.points.some(p=>p.x>r.left && p.x<r.right && p.y>r.top && p.y<r.bottom)) {
+                    labelWireHits.push([labels[i].text,wire.name]);
+                    break;
+                }
+            }
+        }
+        const detachedArrows=[];
+        for (const wire of wires) {
+            const arrow=wire.path.nextElementSibling;
+            if (!arrow?.classList.contains('arrow')) continue;
+            const end=wire.path.getPointAtLength(wire.path.getTotalLength()).matrixTransform(wire.path.getScreenCTM());
+            const tip=new DOMPoint(0,0).matrixTransform(arrow.getScreenCTM());
+            if (distance(end,tip)>1) detachedArrows.push(wire.name);
+        }
+        return {overlaps,crossings,labelOverlaps,labelWireHits,detachedArrows};
+    }''')
+    assert audit == {key: [] for key in ('overlaps', 'crossings', 'labelOverlaps', 'labelWireHits', 'detachedArrows')}, audit
+
+
 def test_layered_layout_flows_top_down_and_separates_jepa_branches():
     viewer = ROOT / 'graphimo_core/addons/pytorch/web/index.html'
     with sync_playwright() as pw:
@@ -565,8 +620,8 @@ def test_layered_layout_flows_top_down_and_separates_jepa_branches():
                 {name:'coord', kind:'Input', inputs:[]},
                 {name:'encode_a', title:'encode_a', kind:'encode', inputs:[0, 2]},
                 {name:'encode_b', title:'encode_b', kind:'encode', inputs:[1, 2]},
-                {name:'xcorr_a', kind:'_xcorr', inputs:[3, 4]},
-                {name:'xcorr_b', kind:'_xcorr', inputs:[3, 4]},
+                {name:'xcorr_a', title:'_xcorr', kind:'_xcorr', inputs:[3, 4]},
+                {name:'xcorr_b', title:'_xcorr', kind:'_xcorr', inputs:[3, 4]},
                 {name:'pred_z', kind:'Sequential', inputs:[3]},
                 {name:'sub', kind:'sub', inputs:[4, 3]},
                 {name:'head_cov', kind:'Sequential', inputs:[3]},
@@ -588,8 +643,8 @@ def test_layered_layout_flows_top_down_and_separates_jepa_branches():
             window.setArchitecture({nodes, curves:{}, mode:'overview'}, '');
         }""")
         expect(page.locator('g.node[data-id]')).to_have_count(14)
-        expect(page.locator('.live-edges .wire')).to_have_count(28)
-        expect(page.locator('.live-edges .wire.skip.connector')).to_have_count(10)
+        expect(page.locator('.live-edges .wire')).to_have_count(16)
+        expect(page.locator('.reference')).to_have_count(14)
         paths = page.locator('.live-edges .wire').evaluate_all(
             'paths => paths.map(path => path.getAttribute("d"))')
         assert all('C' not in path for path in paths)
@@ -623,40 +678,53 @@ def test_layered_layout_flows_top_down_and_separates_jepa_branches():
         assert overlaps == []
 
         labels = page.locator('.connector-label')
-        expect(labels).to_have_count(10)
+        expect(labels).to_have_count(14)
+        label_texts = labels.all_text_contents()
+        assert 'to _xcorr [1] · n5' in label_texts
+        assert 'to _xcorr [1] · n6' in label_texts
         target_ports = labels.evaluate_all(
             "labels => labels.filter(label => label.textContent.startsWith('from ') && " +
-            "label.previousElementSibling?.previousElementSibling?.dataset.to === 'n13')" +
+            "label.parentElement.dataset.to === 'n13')" +
             ".map(label => [Number(label.getAttribute('x')), Number(label.getAttribute('y'))])")
         assert len(target_ports) == 4
         assert len({tuple(port) for port in target_ports}) == 4
-        assert len({port[0] for port in target_ports}) == 4
+        assert len({port[1] for port in target_ports}) == 4
+        assert_clean_wires(page)
 
-        # A wide expanded sibling must not sit on the adjacent edge's rail.
+        page.locator('[data-id="n3"]').click()
+        connected = page.locator('.reference.connected').evaluate_all(
+            'refs => refs.map(ref => [ref.dataset.from, ref.dataset.to])')
+        assert connected and all('n3' in endpoints for endpoints in connected)
+        expect(page.locator('.reference:not(.connected)').first).to_have_css('opacity', '0.14')
+
+        # Expanded groups must not sit on any direct wire.
         page.locator('g.node[data-id="n3"]').dblclick()
         expect(page.locator('g.group-title[data-id="n3"]')).to_be_visible()
-        crossings = page.locator('.wire[data-from="n4"][data-to="n5"]').evaluate('''path => {
-            const svg = path.ownerSVGElement;
-            const nodes = [...svg.querySelectorAll('g.node[data-id]')].filter(node =>
-                node.dataset.id !== 'n4' && node.dataset.id !== 'n5').map(node => ({
-                    id:node.dataset.id, rect:node.getBoundingClientRect(),
-                }));
-            const length = path.getTotalLength(), matrix = path.getScreenCTM(), hits = [];
-            for (let step=0; step<=100; step++) {
-                const point = path.getPointAtLength(length * step / 100).matrixTransform(matrix);
-                for (const node of nodes) {
-                    const r = node.rect;
-                    if (point.x > r.left + 1 && point.x < r.right - 1 &&
-                        point.y > r.top + 1 && point.y < r.bottom - 1) {
-                        hits.push(node.id);
-                        step = 101;
-                        break;
+        crossings = page.locator('svg.bl-drawing').evaluate('''svg => {
+            const nodes = [...svg.querySelectorAll('g.node[data-id]')].map(node => ({
+                id:node.dataset.id, rect:node.getBoundingClientRect(),
+            }));
+            const hits = [];
+            for (const path of svg.querySelectorAll('.live-edges .wire')) {
+                const length = path.getTotalLength(), matrix = path.getScreenCTM();
+                for (let step=0; step<=80; step++) {
+                    const point = path.getPointAtLength(length * step / 80).matrixTransform(matrix);
+                    for (const node of nodes) {
+                        if (node.id === path.dataset.from || node.id === path.dataset.to) continue;
+                        const r = node.rect;
+                        if (point.x > r.left + 1 && point.x < r.right - 1 &&
+                            point.y > r.top + 1 && point.y < r.bottom - 1) {
+                            hits.push({from:path.dataset.from, to:path.dataset.to, node:node.id});
+                            step = 81;
+                            break;
+                        }
                     }
                 }
             }
             return hits;
         }''')
         assert crossings == []
+        assert_clean_wires(page)
 
         # Auto layout keeps a real chain in the compact vertical representation.
         page.evaluate("""() => {

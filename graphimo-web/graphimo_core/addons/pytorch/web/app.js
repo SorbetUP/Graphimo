@@ -573,6 +573,10 @@
       wire.classList.toggle('connected', connected);
       wire.nextElementSibling?.classList.toggle('connected', connected);
     }
+    for (const reference of svg.querySelectorAll('.reference')) {
+      const connected = Boolean(id && (reference.dataset.from === id || reference.dataset.to === id));
+      reference.classList.toggle('connected', connected);
+    }
   }
 
   function render() {
