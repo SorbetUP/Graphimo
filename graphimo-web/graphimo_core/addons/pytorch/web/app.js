@@ -252,6 +252,7 @@
   }
 
   function splitTo(ratio, commit) {
+    q('.split').dataset.resized = 'true';
     const parts = qa('.split > .part');
     parts.forEach((p, i) => { p.style.flex = (i === 0 ? ratio : 1 - ratio) + ' 1 0px'; });
     layout();
@@ -381,7 +382,8 @@
     canvas.appendChild(svg);
     const hint = el('span', { class: 'open-hint', 'aria-hidden': 'true', hidden: '' });
     const outputs = el('select', {class:'outputs',hidden:'','aria-label':'Model output'});
-    diagram.append(bar, canvas, hint);
+    const readout = el('div', {class:'link-readout', role:'status'});
+    diagram.append(bar, canvas, hint, readout);
     section.append(diagram);
 
     const tools = el('div',{class:'scope-tools',hidden:''});
@@ -568,6 +570,9 @@
     if (!svg) return;
     const id = view.selected;
     svg.classList.toggle('has-selection', Boolean(id));
+    // Keep the internals of an expanded selection readable.
+    for (const group of svg.querySelectorAll('g.group[data-id]'))
+      group.parentElement.classList.toggle('inspecting', group.dataset.id === id);
     for (const wire of svg.querySelectorAll('.live-edges .wire')) {
       const connected = Boolean(id && (wire.dataset.from === id || wire.dataset.to === id));
       wire.classList.toggle('connected', connected);
@@ -628,6 +633,33 @@
       }
     }
     if (template) placeInsertions(svg);
+    const split = q('.split');
+    if (!split.dataset.resized && split.classList.contains('row') && svg.querySelector('.reference')) {
+      const parts = qa('.split > .part');
+      if (parts.length === 2 && view.sizes.every(size => size === .5)) {
+        const share = Math.min(.72, Math.max(.5, 1 - 400 / innerWidth));
+        parts[0].style.flexGrow = share;
+        parts[1].style.flexGrow = 1 - share;
+      }
+    }
+    const refs = [...svg.querySelectorAll('.reference')];
+    const readout = section.querySelector('.link-readout');
+    readout.textContent = '';
+    for (const ref of refs) {
+      const trace = on => {
+        readout.textContent = on ? ref.querySelector('text').textContent + '   ' +
+          ref.getAttribute('aria-label') : '';
+        for (const other of refs) {
+          if (other.dataset.from === ref.dataset.from && other.dataset.to === ref.dataset.to &&
+              other.dataset.input === ref.dataset.input) other.classList.toggle('traced', on);
+        }
+        for (const node of svg.querySelectorAll('g[data-id]')) {
+          if ([ref.dataset.from,ref.dataset.to].includes(node.dataset.id)) node.classList.toggle('endpoint', on);
+        }
+      };
+      ref.onmouseenter = ref.onfocus = () => trace(true);
+      ref.onmouseleave = ref.onblur = () => trace(false);
+    }
     const all = q('.expand-all');
     qa('.export-action').forEach(button => button.disabled = !graph);
     all.hidden = !BLOCKS.length;
@@ -702,8 +734,9 @@
     const svg = section._svg;
     const availW = canvas.clientWidth - PAD * 2;
     // The bottom toolbar only covers the diagram in narrow layouts.
-    const top = TOP;
-    const bottom = canvas.clientWidth < 500 ? BOTTOM : PAD;
+    const layered = !!svg.querySelector('.reference');
+    const top = layered ? 58 : TOP;
+    const bottom = layered || canvas.clientWidth < 500 ? BOTTOM : PAD;
     const availH = canvas.clientHeight - top - bottom;
     if (view.scale == null) {
       const wide = st.w > st.h * 1.4;
@@ -714,7 +747,8 @@
     // Keep the entire SVG in the scrollable area, including after a zoom.
     const inset = Math.max(PAD, (canvas.clientWidth - width) / 2);
     svg.style.width = width + 'px';
-    canvas.style.padding = top+'px '+inset+'px '+bottom+'px';
+    const offset = layered ? Math.max(0, (availH-st.h*view.scale)/2) : 0;
+    canvas.style.padding = (top+offset)+'px '+inset+'px '+bottom+'px';
     section._pct.textContent = Math.round(view.scale * 100) + '%';
   }
 

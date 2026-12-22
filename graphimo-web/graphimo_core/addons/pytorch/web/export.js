@@ -66,7 +66,7 @@
     try {
       // Export the architecture, not the current hover or selection state.
       for (const [node] of classes)
-        node.classList.remove('lit', 'hot', 'connected', 'has-selection', 'moving');
+        node.classList.remove('lit', 'hot', 'connected', 'traced', 'endpoint', 'inspecting', 'has-selection', 'moving');
       clone = svg.cloneNode(true);
       inlineStyles(svg, clone);
     } finally {
