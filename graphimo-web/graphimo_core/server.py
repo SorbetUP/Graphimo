@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, HTTPException, WebSocket
 from fastapi.responses import FileResponse, JSONResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
-from .project import Project
+from .project import BLOCK_ROLES, Project
 from .source import GraphError
 from .scopes import ScopeManager
 from .extensions import ExtensionManager
@@ -254,7 +254,7 @@ def create_app(project: Project, token=None, *, collection=None):
                 float(data["x"]),
                 float(data["y"]),
                 data.get("width"),
-                data.get("height"),
+                data.get("height"), role=data.get("role"),
             )
             return {"ok": True}
 
@@ -680,7 +680,7 @@ def create_app(project: Project, token=None, *, collection=None):
             float(data["x"]),
             float(data["y"]),
             width=data.get("width"),
-            height=data.get("height"),
+            height=data.get("height"), role=data.get("role"),
         )
         return {"ok": True}
 
@@ -748,7 +748,7 @@ def create_app(project: Project, token=None, *, collection=None):
     @app.get("/api/canvas")
     def canvas_snapshot():
         with project.lock:
-            return dict(session=session, graph=project.view(), addons=extensions.catalog(),
+            return dict(session=session, block_roles=BLOCK_ROLES, graph=project.view(), addons=extensions.catalog(),
                         head=project.read_json("run-head.json", None))
 
     @app.post("/api/canvas")

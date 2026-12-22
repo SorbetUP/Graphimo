@@ -13,7 +13,7 @@ from .groups import (
     new_group_source,
 )
 from .source import GraphError
-from .project import atomic_text, position, dimension
+from .project import atomic_text, position, dimension, block_role
 
 
 class ScopeManager:
@@ -510,6 +510,7 @@ class ScopeManager:
                 p.record_edit(before)
                 return {"name": name}
         if op == "add":
+            role = block_role(data.get("role"))
             x, y = position(data.get("x", 80), data.get("y", 80))
         if op == 'duplicate':
             coords = {i:position(pos['x'], pos['y']) for i,pos in data.get('layout', {}).items()}
@@ -528,11 +529,11 @@ class ScopeManager:
             if old in coords:
                 self.layout(scope, ident, *coords[old], record=False)
         if op == "add":
-            self.layout(scope, result["id"], x, y, record=False)
+            self.layout(scope, result["id"], x, y, role=role, record=False)
         p.record_edit(before)
         return result
 
-    def layout(self, scope, ident, x, y, width=None, height=None, *, record=True):
+    def layout(self, scope, ident, x, y, width=None, height=None, *, role=None, record=True):
         if record:
             self.p.check_disk()
             before = self.p.graph_snapshot()
@@ -543,6 +544,8 @@ class ScopeManager:
         values = self.p.read_json("group_layout.json", {})
         previous = values.setdefault(scope, {}).get(ident, {})
         item = {"x": x, "y": y}
+        if role is not None or "role" in previous:
+            item["role"] = block_role(role) if role is not None else previous["role"]
         if width is not None:
             item["width"] = dimension(width, "width", 260, 1600)
         elif "width" in previous:

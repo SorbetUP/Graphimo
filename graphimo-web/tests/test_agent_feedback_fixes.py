@@ -102,3 +102,42 @@ def test_collection_token_layout_upsert_and_helpers(tmp_path):
     finally:
         proc.terminate()
         proc.wait(timeout=10)
+
+
+def test_agent_visual_role_is_explicit_and_survives_rename(tmp_path):
+    import pytest
+    from urllib.error import HTTPError
+    from playwright.sync_api import expect, sync_playwright
+
+    Canvases(tmp_path, 1024**2).change('create', 'Example')
+    proc, port, url = _start_collection_server(tmp_path)
+    try:
+        canvas = Canvas('designer', port)
+        assert 'chart' in canvas.read()['block_roles']
+        with pytest.raises(HTTPError):
+            canvas.apply('edit/upsert_node', source='def bad(): return 1', role='invalid')
+        assert 'def bad' not in canvas.read()['graph']['source']
+        first = canvas.apply('edit/upsert_node', source='def load_x(): return 1', role='chart')['id']
+        second = canvas.apply('edit/add', function='load_x', x=420)['id']
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            page = browser.new_page()
+            page.goto(url)
+            a, b = [page.locator('#node-' + i) for i in (first, second)]
+            expect(a).to_have_attribute('data-role', 'chart')
+            expect(b).to_have_attribute('data-role', 'function')
+            canvas.apply('edit/function', name='load_x', source='# graphimo:node\ndef plot_x(): return 1')
+            canvas.layout(id=first, x=100, y=100, width=320)
+            canvas.auto_layout()
+            page.reload()
+            expect(a.locator('.node-heading strong')).to_have_text('plot_x')
+            expect(a).to_have_attribute('data-role', 'chart')
+            expect(b).to_have_attribute('data-role', 'function')
+            source = canvas.read()['graph']['source']
+            canvas.layout(id=second, x=420, y=100, role='table')
+            expect(b).to_have_attribute('data-role', 'table')
+            assert canvas.read()['graph']['source'] == source
+            browser.close()
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)

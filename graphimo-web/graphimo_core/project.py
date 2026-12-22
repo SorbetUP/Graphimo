@@ -62,6 +62,15 @@ def replace_module_function(module_source, name, source):
         start-=1
     return ''.join(module_lines[:start]+[source.rstrip('\n')+'\n']+module_lines[current.end_lineno:])
 
+BLOCK_ROLES = ('function', 'source', 'table', 'chart', 'sink')
+
+
+def block_role(role):
+    if role is not None and role not in BLOCK_ROLES:
+        raise GraphError('Unknown visual role. Choose ' + ', '.join(BLOCK_ROLES))
+    return role
+
+
 def position(x, y):
     """All canvas scopes use the same finite coordinate contract."""
     x, y = float(x), float(y)
@@ -485,13 +494,14 @@ class Project(EditHistory):
                 self.record_edit(before)
                 return {'id': data['id'], 'function': name, 'source_path': source_path}
             if op == 'add':
+                role = block_role(data.get('role'))
                 x, y = position(data.get('x', 80), data.get('y', 80))
             if op == 'duplicate':
                 coords = {i:position(pos['x'], pos['y']) for i,pos in data.get('layout', {}).items()}
             result = m.edit(op, data)
             self.commit(self.parse(m.render()))
             if op == 'add':
-                self.set_layout(result['id'], x, y, record_history=False)
+                self.set_layout(result['id'], x, y, role=role, record_history=False)
             elif op == 'duplicate':
                 for old, new in result['copies'].items():
                     if old in coords:
@@ -539,13 +549,15 @@ class Project(EditHistory):
                     raise GraphError("Unknown instance")
                 x, y = position(point["x"], point["y"])
                 positions[ident] = {**positions.get(ident, {}), "x": x, "y": y}
+                if point.get("role") is not None:
+                    positions[ident]["role"] = block_role(point["role"])
             self.persist("group_layout.json" if scope else "layout.json", layouts)
             if not scope:
                 self.layout = layouts
             self.record_edit(before)
             return {"ok": True}
 
-    def set_layout(self, ident, x, y, *, width=None, height=None, record_history=True):
+    def set_layout(self, ident, x, y, *, width=None, height=None, role=None, record_history=True):
         x, y = position(x, y)
         with self.lock, self.writer:
             if ident not in self.model.instances:
@@ -555,6 +567,8 @@ class Project(EditHistory):
             before=self.graph_snapshot() if record_history else None
             previous=self.layout.get(ident, {})
             item={'x': x, 'y': y}
+            if role is not None or 'role' in previous:
+                item['role'] = block_role(role) if role is not None else previous['role']
             if width is not None:
                 item['width']=dimension(width, 'width', 260, 1600)
             elif 'width' in previous:
@@ -595,11 +609,12 @@ class Project(EditHistory):
         m = self.parse(''.join(lines))
         ident = None
         if data.get('add_instance', True):
+            role = block_role(data.get('role'))
+            x, y = position(data.get('x', 80), data.get('y', 80))
             ident = m.add(fn_name)
         self.commit(self.parse(m.render()))
         if ident is not None:
-            x, y = position(data.get('x', 80), data.get('y', 80))
-            self.set_layout(ident, x, y, record_history=False)
+            self.set_layout(ident, x, y, role=role, record_history=False)
         self.record_edit(before)
         return {'name': fn_name, 'created': True, **({'id': ident} if ident is not None else {})}
 
