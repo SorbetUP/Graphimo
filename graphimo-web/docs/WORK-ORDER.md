@@ -6,8 +6,8 @@ initiative hors périmètre.
 
 ## Où
 
-- Dépôt : `/Users/sorbet/.zeron/worktrees/graphimo/spec-v2/graphimo-web`
-- Branche : `sb/graphimo-spec-v2` (worktree de `/Users/sorbet/.zeron/worktrees/graphimo/spec-v2`)
+- Dépôt : `~/.zeron/worktrees/graphimo/spec-v2/graphimo-web`
+- Branche : `sb/graphimo-spec-v2` (worktree de `~/.zeron/worktrees/graphimo/spec-v2`)
 - Interface : `graphimo_web/web/` (`index.html`, `style.css`, `app.js`, `renderers.js`, `outputs.css`)
 - Moteur : `graphimo_web/*.py`
 
