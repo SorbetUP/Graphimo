@@ -351,12 +351,7 @@ body {
   fill: color-mix(in srgb, var(--bh-fg) 62%, var(--bh-surface));
   text-anchor: start;
 }
-.bh-diagram .bl-drawing .node.layer-card .family-rule {
-  fill: none;
-  stroke: var(--fam);
-  stroke-width: 3px;
-  stroke-linecap: round;
-}
+
 .bh-diagram .bl-drawing .node.layer-card .layer-icon { color: var(--fam); pointer-events: none; }
 .bh-diagram .bl-drawing .node.layer-card .layer-icon :is(path, rect, circle) {
   fill: none;
@@ -543,7 +538,11 @@ body {
 .bl-drawing .live-edges { opacity:.9; }
 .embedded .open-hint { pointer-events:none; background:var(--bh-surface); color:var(--bh-fg); }
 .embedded .model-message { padding:5px 10px; text-align:center; }
-.embedded .model-status { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.embedded .model-status {
+  min-height:44px; padding:13px 44px 10px 16px; text-align:left;
+  text-overflow:ellipsis; white-space:nowrap; overflow:hidden;
+  font:500 12px var(--bh-mono); color:var(--bh-muted); border-bottom:1px solid var(--bh-rule);
+ }
 .embedded .bh-code-host { height:auto; }
 .embedded .bh-code pre,.embedded .model-source { font-size:13px; }
 
@@ -551,7 +550,7 @@ body {
 .bl-drawing .live-layer.output .layer-face { stroke:light-dark(#23877b,#61cabc); fill:light-dark(#d4efe9,#21413e); }
 .bl-drawing .live-edges { color:var(--bh-muted); opacity:1; }
 .bl-drawing .live-edges .wire {
-  fill:none; stroke:var(--bh-muted); stroke-width:1.35px; opacity:.78;
+  fill:none; stroke:var(--bh-muted); stroke-width:1.6px; opacity:.9;
   stroke-linecap:round; stroke-linejoin:round;
 }
 .bl-drawing .live-edges .wire.skip { opacity:.5; }
@@ -651,3 +650,29 @@ html, body, #canvas, .canvas { overscroll-behavior-x: none; }
 .presenting .fold-indicator { display: none !important; }
 .presenting .bh-diagram > .bar { top: 12px; right: 12px; }
 .presenting .bh-diagram .canvas { padding: 24px; }
+
+/* Branch overview: terminals, operand references and layer hierarchy. */
+.bh-diagram .bl-drawing .io-terminal { fill:var(--bh-surface); stroke:var(--bh-muted); stroke-width:1.3; }
+.bh-diagram .bl-drawing .node.kind-io .io { font:600 16px var(--bh-mono); }
+.bh-diagram .bl-drawing .node.layer-card .label { font-size:16px; font-weight:600; }
+.bh-diagram .bl-drawing .node.layer-card :is(.params,.arity) { font-size:12px; fill:var(--bh-fg); }
+.bh-diagram .bl-drawing .node.layer-card .fold-indicator { font-size:17px; text-anchor:middle; }
+
+.bl-drawing .reference { cursor:help; outline:none; }
+.bl-drawing .ref-face { fill:var(--bh-surface); stroke:var(--bh-muted); }
+.bl-drawing .send .ref-face { fill:var(--bh-fam-ff-soft); stroke:var(--bh-fam-ff); }
+.bl-drawing .reference .connector-label { font:600 13px var(--bh-mono); fill:var(--bh-fg); }
+
+.bl-drawing .reference.traced .ref-face { fill:#ffda69; stroke:#aa7815; }
+.bh-diagram .bl-drawing .reference.traced .connector-label { fill:#191917; }
+.bh-diagram .bl-drawing.scheme-classic .endpoint :is(.face,.io-terminal,.frame) { stroke:#de9c23; stroke-width:3px; }
+
+.bl-drawing.has-selection .inspecting .live-edges :is(.wire,.arrow),
+.bl-drawing.has-selection .inspecting .reference { opacity:.9; }
+.bh-diagram .bl-drawing .reference.traced { opacity:1; }
+.bh-diagram .link-readout:not(:empty) {
+  position:absolute; z-index:6; top:10px; left:60px; max-width:calc(100% - 260px);
+  background:var(--bh-surface); color:var(--bh-fg); border:1px solid var(--bh-rule);
+  padding:6px 10px; border-radius:8px; font:500 12px var(--bh-mono);
+  overflow-wrap:anywhere; pointer-events:none; white-space:pre-wrap;
+}

@@ -1,5 +1,5 @@
 // Compose ByHand glyphs from FX nodes. Coordinates are local to each open scope.
-window.liveDiagram = (graph, open, context = null, prefix = "", layout = "auto") => {
+window.liveDiagram = (graph, open, context = null, prefix = "", layout = "auto", codes = new Map()) => {
     const nodes = graph.nodes.slice(0, 2000);
     const scopeOwner = context && Object.keys(context.scopes).find(k => context.scopes[k] === graph);
     const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
@@ -69,9 +69,9 @@ window.liveDiagram = (graph, open, context = null, prefix = "", layout = "auto")
         const arity = `${node.inputs.length} in · ${fanout.get(i) || 0} out`;
         const tooltip = '<title>'+esc(`${node.name} · ${title}\n${kind} · ${arity}${node.detail ? ' · '+node.detail : ''}`)+'</title>';
         if (kids && open.has(id)) {
-            const inner = sub ? window.liveDiagram(sub,open,{...context,nested:true},id+'-',layout) : scope(i);
+            const inner = sub ? window.liveDiagram(sub,open,{...context,nested:true},id+'-',layout,codes) : scope(i);
             const w = Math.max(inner.w+24, title.length*9+44,160), h = inner.h+54;
-            return {w,h,svg:`<g class="group block titled fam-structure" ${attrs}><rect class="frame" x="${-w/2}" width="${w}" height="${h}" rx="6"/></g>
+            return {w,h,svg:`<g class="group block titled fam-${moduleFamily(i)}" ${attrs}><rect class="frame" x="${-w/2}" width="${w}" height="${h}" rx="6"/></g>
                 <g class="group-title fam-structure" ${attrs}>${tooltip}<rect class="face" x="${-w/2}" width="${w}" height="31" rx="6"/>
                 <path class="rim" d="M${-w/2} 31h${w}"/>${text(title,20)}${text('−',20,w/2-13,'params fold-indicator')}</g>
                 <g transform="translate(0 43)">${inner.svg}</g>`};
@@ -80,8 +80,8 @@ window.liveDiagram = (graph, open, context = null, prefix = "", layout = "auto")
         const curve = graph.curves[node.curve];
         const norm = /Norm/.test(kind);
         if (kind==='Input' || kind==='Output') {
-            shape='kind-io'; h=20; w=100;
-            body=text(node.name,15,0,'io');
+            shape='kind-io'; h=32; w=Math.max(94,node.name.length*9+28);
+            body=`<rect class="io-terminal" x="${-w/2}" width="${w}" height="${h}" rx="16"/>`+text(node.name,21,0,'io');
         } else if (node.widths || kind==='LM Head') {
             const [a,b] = node.widths || node.detail.split(' → ').map(Number);
             const top = a < b ? 13 : 46, base = a > b ? 13 : 46;
@@ -99,25 +99,24 @@ window.liveDiagram = (graph, open, context = null, prefix = "", layout = "auto")
             const pts=curve.map((v,k)=>(k*38/(curve.length-1)-19)+','+py(v)).join(' ');
             body=`<g class="bare plot"><path class="axis" d="M-20 ${py(0)}h40M0 0v38"/><polyline class="curve g-curve" points="${pts}" fill="none"/></g>`+text(kind,23,24,'bare-side','start');
         } else if (Object.hasOwn(symbols,kind)) {
-            block='operator'; family='operator'; shape='kind-op'; h=w=26;
-            body='<circle class="face" cy="13" r="13"/>'+text(symbols[kind],17,0,'symbol');
+            block='operator'; family='operator'; shape='kind-op'; h=w=36;
+            body='<circle class="face" cy="18" r="18"/>'+text(symbols[kind],23,0,'symbol');
         } else {
             const label = ({unflatten:'Split dimensions',flatten:'Flatten',chunk:'Split',narrow:'Slice',scatter:'Scatter',zeros_like:'Zeros',invert:'Invert mask',neg:'Negate',roll:'Roll',stack:'Stack',mean:'Mean',softmax:'Softmax',einsum:'Einsum',masked_fill:'Mask',argsort:'Sort',sum:'Sum',cat:'Concat'})[kind] || title;
-            const detail = node.detail || (kids ? (title === kind ? 'Module' : kind) : '');
+            const summary = children.has(i) ? children.get(i).length + ' ops' : 'Module';
+            const detail = node.detail || (kids && title !== kind ? kind : kids ? summary : '');
             family = kids ? moduleFamily(i) : kindFamily(kind);
             block = kids ? 'module' : family;
             shape = 'kind-box layer-card';
-            const textWidth = Math.max(label.length*7.4, detail.length*6.4);
-            w = Math.max(200, textWidth+150);
-            h = detail ? 48 : 40;
+            w = Math.max(158, label.length*9+68, detail.length*7+135);
+            h = 56;
             const left = -w/2, textX = left+40;
             body = `<rect class="face" x="${left}" width="${w}" height="${h}" rx="6"/>`+
-                `<path class="family-rule" d="M${left+4} 9V${h-9}"/>`+
-                layerIcon(family,left+21,h/2)+
-                text(label,detail?20:h/2+4,textX,'label','start')+
-                (detail?text(detail,36,textX,'params','start'):'')+
-                text(arity,kids?14:h/2+4,w/2-10,'arity','end')+
-                (kids?text('+',h-9,w/2-11,'params fold-indicator'):'');
+                layerIcon(family,left+21,18)+
+                text(label,23,textX,'label','start')+
+                (detail?text(detail,44,left+12,'params','start'):'')+
+                text(arity,44,w/2-10,'arity','end')+
+                (kids?text('+',23,w/2-15,'params fold-indicator'):'');
         }
         if (node.variable && !node.widths && !curve && !norm && !kids) {
             const x = w/2 + 9;
@@ -148,6 +147,17 @@ window.liveDiagram = (graph, open, context = null, prefix = "", layout = "auto")
         }
         return box;
     }
+    // Reuse a code at both ends, including when nested scopes have repeated node names.
+    function linkCode({src, i, input}) {
+        const key = prefix + [src, i, input].join(':');
+        if (!codes.has(key)) {
+            let code = '';
+            for (let n = codes.size + 1; n; n = Math.floor((n-1)/26))
+                code = String.fromCharCode(65 + (n-1)%26) + code;
+            codes.set(key,code);
+        }
+        return codes.get(key);
+    }
     function scope(parent) {
         let ids = children.get(parent) || [];
         const output=ids.find(i=>nodes[i].outputs);
@@ -162,7 +172,7 @@ window.liveDiagram = (graph, open, context = null, prefix = "", layout = "auto")
             ids=ids.filter(i=>used.has(i));
         }
         if (window.layeredLayoutRequired(nodes, ids, layout))
-            return window.layeredDiagram({nodes, ids, glyph:i=>decoratedGlyph(i, ids, parent), prefix, text, esc});
+            return window.layeredDiagram({nodes, ids, glyph:i=>decoratedGlyph(i, ids, parent), prefix, text, esc, linkCode});
         let y=0, width=0, drawing='', edges='';
         const boxes=new Map();
         for (const i of ids) {

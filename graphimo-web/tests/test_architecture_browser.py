@@ -669,8 +669,8 @@ def test_layered_layout_flows_top_down_and_separates_jepa_branches():
             window.setArchitecture({nodes, curves:{}, mode:'overview'}, '');
         }""")
         expect(page.locator('g.node[data-id]')).to_have_count(14)
-        expect(page.locator('.live-edges .wire')).to_have_count(13)
-        expect(page.locator('.reference')).to_have_count(20)
+        expect(page.locator('.live-edges .wire')).to_have_count(15)
+        expect(page.locator('.reference')).to_have_count(16)
         paths = page.locator('.live-edges .wire').evaluate_all(
             'paths => paths.map(path => path.getAttribute("d"))')
         assert_manhattan_paths(paths)
@@ -704,12 +704,27 @@ def test_layered_layout_flows_top_down_and_separates_jepa_branches():
         assert overlaps == []
 
         labels = page.locator('.connector-label')
-        expect(labels).to_have_count(20)
-        label_texts = labels.all_text_contents()
-        assert any(text.startswith('to _xcorr') and '· n5' in text for text in label_texts)
-        assert any(text.startswith('to _xcorr') and '· n6' in text for text in label_texts)
+        expect(labels).to_have_count(16)
+        label_texts = page.locator('.reference title, .live-edges .wire title').all_text_contents()
+        inputs = [[], [], [], [0, 2], [1, 2], [3, 4], [3, 4], [3], [4, 3], [3],
+                  [3, 7], [5, 6, 8], [11], [12, 9, 3, 4, 10]]
+        expected = sorted([f'n{src}', f'n{i}', str(port)] for i, sources in enumerate(inputs)
+                          for port, src in enumerate(sources))
+        for end in ('send', 'receive'):
+            links = page.locator(f'.live-edges .wire, .reference.{end}').evaluate_all(
+                'els => els.map(({dataset:d}) => [d.from, d.to, d.input])')
+            assert sorted(links) == expected
+        codes = labels.all_text_contents()
+        assert len(set(codes)) == 8 and all(codes.count(c) == 2 for c in codes)
+        labels.first.hover()
+        expect(page.locator('.reference.traced')).to_have_count(2)
+        expect(page.locator('.node.endpoint')).to_have_count(2)
+        expect(page.locator('.link-readout')).to_contain_text('input')
+        page.mouse.move(0, 0)
+        assert any('→ _xcorr · n5' in text for text in label_texts)
+        assert any('→ _xcorr · n6' in text for text in label_texts)
         target_ports = labels.evaluate_all(
-            "labels => labels.filter(label => label.textContent.startsWith('from ') && " +
+            "labels => labels.filter(label => label.parentElement.classList.contains('receive') && " +
             "label.parentElement.dataset.to === 'n13')" +
             ".map(label => [Number(label.getAttribute('x')), Number(label.getAttribute('y'))])")
         assert len(target_ports) == 4
@@ -721,7 +736,13 @@ def test_layered_layout_flows_top_down_and_separates_jepa_branches():
         connected = page.locator('.reference.connected').evaluate_all(
             'refs => refs.map(ref => [ref.dataset.from, ref.dataset.to])')
         assert connected and all('n3' in endpoints for endpoints in connected)
-        expect(page.locator('.reference:not(.connected)').first).to_have_css('opacity', '0.14')
+        unrelated = page.locator('.reference:not(.connected)').first
+        expect(unrelated).to_have_css('opacity', '0.14')
+        unrelated.focus()
+        expect(page.locator('.reference.traced')).to_have_count(2)
+        expect(unrelated).to_have_css('opacity', '1')
+        unrelated.blur()
+        expect(unrelated).to_have_css('opacity', '0.14')
 
         # Expanded groups must not sit on any direct wire.
         page.locator('g.node[data-id="n3"]').dblclick()

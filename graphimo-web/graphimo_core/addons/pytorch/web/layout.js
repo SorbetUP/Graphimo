@@ -11,7 +11,7 @@ window.layeredLayoutRequired = (nodes, ids, layout) => {
         nodes[i].inputs.filter(src => index.has(src)).length > 1 || (fanout.get(i) || 0) > 1);
 };
 
-window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc}) => {
+window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc, linkCode}) => {
     const items = new Map(ids.map(i => [i, glyph(i)]));
     const index = new Map(ids.map((id, position) => [id, position]));
     const consumers = new Map(ids.map(i => [i, []]));
@@ -34,7 +34,7 @@ window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc}) => {
     const layers = Array.from({length: Math.max(...assigned.values()) + 1}, () => []);
     ids.forEach(i => layers[assigned.get(i)].push(i));
 
-    const gapX = 34, gapY = 120, lineHeight = 14;
+    const gapX = 24, gapY = 100, lineHeight = 22;
     const referenceKey = (src, i, input) => `${src}:${i}:${input}`;
     const references = new Map();
     for (const i of ids) for (const [input, src] of nodes[i].inputs.entries()) {
@@ -45,15 +45,12 @@ window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc}) => {
     const number = value => Math.round(value * 100) / 100;
     const pair = point => `${number(point.x)} ${number(point.y)}`;
     const name = i => nodes[i].title || nodes[i].name || nodes[i].kind;
-    const labelWidth = value => String(value).length * 5.4;
-    const referenceBase = (ref, outgoing) => outgoing
-        ? `to ${name(ref.i)} [${ref.input}]`
-        : `from ${name(ref.src)} [${ref.input}]`;
-    function referenceValue(ref, outgoing, refs) {
-        const base = referenceBase(ref, outgoing);
-        const duplicate = refs.some(other => other !== ref && referenceBase(other, outgoing) === base);
-        return duplicate ? `${base} · n${outgoing ? ref.i : ref.src}` : base;
+    const names = new Set(), repeated = new Set();
+    for (const i of ids) {
+        if (names.has(name(i))) repeated.add(name(i));
+        names.add(name(i));
     }
+    const displayName = i => repeated.has(name(i)) ? `${name(i)} · n${i}` : name(i);
     function rounded(points) {
         const pts = points.filter((point, i) => !i || point.x !== points[i-1].x || point.y !== points[i-1].y);
         if (pts.length === 2) return `M${pair(pts[0])}L${pair(pts[1])}`;
@@ -78,13 +75,12 @@ window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc}) => {
 
     function build() {
         const slots = new Map();
+        const badgeWidth = 30;
         for (const i of ids) {
             const incoming = [...references.values()].filter(ref => ref.i === i);
             const outgoing = [...references.values()].filter(ref => ref.src === i);
-            const left = incoming.length ? 12 + Math.max(...incoming.map(ref =>
-                labelWidth(referenceValue(ref, false, incoming)))) : 0;
-            const right = outgoing.length ? 12 + Math.max(...outgoing.map(ref =>
-                labelWidth(referenceValue(ref, true, outgoing)))) : 0;
+            const left = incoming.length ? badgeWidth + 10 : 0;
+            const right = outgoing.length ? badgeWidth + 10 : 0;
             slots.set(i, {incoming, outgoing, left, right, w:left + items.get(i).w + right});
         }
 
@@ -140,18 +136,20 @@ window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc}) => {
                 for (const direction of ['incoming', 'outgoing']) {
                     const refs = slot[direction], outgoing = direction === 'outgoing';
                     refs.forEach((ref, refIndex) => {
-                        const value = referenceValue(ref, outgoing, refs);
                         const labelY = cy + (refIndex - (refs.length - 1) / 2) * lineHeight + 3;
                         const tickY = labelY - 3;
-                        const labelX = outgoing ? box.right + 8 : box.left - 8;
-                        const tick = outgoing
-                            ? `M${number(box.right)} ${number(tickY)}H${number(box.right + 4)}`
-                            : `M${number(box.left - 4)} ${number(tickY)}H${number(box.left)}`;
+                        const x = outgoing ? box.right + 8 : box.left - 8 - badgeWidth;
+                        const edge = outgoing ? box.right : box.left;
+                        const side = outgoing ? 1 : -1;
+                        const anchor = Math.max(box.top+6, Math.min(box.bottom-6, tickY));
+                        const tick = `M${edge} ${anchor}h${side*4}V${tickY}h${side*4}`;
                         const data = `data-from="${prefix}n${ref.src}" data-to="${prefix}n${ref.i}" data-input="${ref.input}"`;
-                        const description = `${name(ref.src)} → ${name(ref.i)} · input ${ref.input}`;
-                        drawing.push(`<g class="reference" ${data}><title>${esc(description)}</title>` +
+                        const description = `${displayName(ref.src)} → ${displayName(ref.i)} · input ${ref.input}`;
+                        const directionLabel = outgoing ? 'to ' + displayName(ref.i) : 'from ' + displayName(ref.src);
+                        drawing.push(`<g class="reference ${outgoing ? 'send' : 'receive'}" ${data} tabindex="0" aria-label="${esc(description)}"><title>${esc(directionLabel)} [${ref.input}] · ${esc(description)}</title>` +
                             `<path class="reference-tick" d="${tick}"/>` +
-                            `<text class="connector-label reference-label" x="${number(labelX)}" y="${number(labelY)}" text-anchor="${outgoing ? 'start' : 'end'}">${esc(value)}</text></g>`);
+                            `<rect class="ref-face" x="${x}" y="${tickY-9}" width="${badgeWidth}" height="18" rx="6"/>` +
+                            `<text class="connector-label reference-label" x="${x+badgeWidth/2}" y="${tickY+4.5}" text-anchor="middle">${linkCode(ref)}</text></g>`);
                     });
                 }
                 x += slot.w + gapX;
@@ -254,7 +252,7 @@ window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc}) => {
             kept.push(link);
             const geometry = geometries.get(link), {i, src, input} = link;
             const path = rounded(geometry.points);
-            const description = `${nodes[src].name} → ${nodes[i].name} · input ${input}`;
+            const description = `${displayName(src)} → ${displayName(i)} · input ${input}`;
             edges.push(`<path class="wire" data-from="${prefix}n${src}" data-to="${prefix}n${i}" data-input="${input}" d="${path}"><title>${esc(description)}</title></path>` +
                 `<path class="arrow" transform="translate(${geometry.tx} ${geometry.ty})" d="M0 0l-3 -5h6Z"/>`);
         }
