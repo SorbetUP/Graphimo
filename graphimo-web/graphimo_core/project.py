@@ -1,6 +1,7 @@
 """Graph source, execution orchestration and immutable result history."""
 from __future__ import annotations
 from dataclasses import asdict
+from functools import lru_cache
 import ast
 import json
 import threading
@@ -73,6 +74,14 @@ def dimension(value, name, minimum, maximum):
     if not math.isfinite(value) or not minimum <= value <= maximum:
         raise GraphError(f'Invalid {name}')
     return value
+
+
+@lru_cache(maxsize=256)
+def _addon_id(path, mtime_ns, inode):
+    # Cache only the identifier, never the source or model state.
+    record = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(record, dict) and isinstance(record.get("dialect"), str):
+        return record["dialect"]
 
 
 class Project(EditHistory):
@@ -740,6 +749,20 @@ class Project(EditHistory):
                 items.append(summary)
             return {'items': items, 'before': items[0]['id'] if count > limit else None}
 
+    def identify_addons(self, definitions):
+        for definition in definitions:
+            scope = definition.get('scope')
+            if definition['kind'] != 'meta' or not scope or not re.fullmatch('[a-f0-9]{12}', scope):
+                continue
+            path = self.meta / 'metablocks' / f'{scope}.json'
+            try:
+                stamp = path.stat()
+                dialect = _addon_id(path, stamp.st_mtime_ns, stamp.st_ino)
+            except (OSError, ValueError):
+                continue  # Keep the canvas readable even if a sidecar is missing or damaged.
+            if dialect:
+                definition['dialect'] = dialect
+
     def view(self):
         with self.lock:
             if not self.busy:
@@ -748,6 +771,7 @@ class Project(EditHistory):
             edges = self.model.edges()
             blocked = self.model.blocked(edges)
             definitions = {name:asdict(d) for name,d in self.model.definitions.items()}
+            self.identify_addons(definitions.values())
             instances=[]
             for i, n in self.model.instances.items():
                 s=copy.deepcopy(self.state[i])

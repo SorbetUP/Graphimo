@@ -330,8 +330,11 @@ class ScopeManager:
             if index == len(owner_parts) - 1:
                 group_inputs = group_runtime.get("input_ports", [])
             runtime = group_runtime.get("inner", {})
+        view = g.view(layouts.get(scope, {}), runtime, group_inputs)
+        self.p.identify_addons(view["definitions"])
+        self.p.identify_addons(n["definition"] for n in view["instances"])
         return {
-            **g.view(layouts.get(scope, {}), runtime, group_inputs),
+            **view,
             "scope": scope,
             "owner": owner,
             "viewport_id": root.get("viewport_id"),

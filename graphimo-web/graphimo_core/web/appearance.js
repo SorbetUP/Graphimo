@@ -428,3 +428,102 @@ export function upstreamPreview(instances, edge) {
     }
     return String(port.type || '').split('.').pop();
 }
+
+// Visual hints only. Never infer execution or cache semantics from a name.
+export function blockRole(kind, name, inputs, outputs) {
+    if (kind !== 'node') return [kind, roleIcon(kind)];
+    const verb = name.toLowerCase().split('_')[0];
+    if (['plot','visualize','chart','draw','display'].includes(verb)) return ['chart','chart'];
+    if (['table','summary','report','summarize'].includes(verb) || /_table$/.test(name)) return ['table','grid'];
+    if (['load','fetch','read','download','import'].includes(verb) || !inputs) return ['source','database'];
+    if (['save','write','export','publish'].includes(verb) || !outputs) return ['sink','ordinary_python'];
+    return ['function','code'];
+}
+
+// Reduce repeated operations at the same depth only when a row is too dense.
+export function architectureMiniature(graph) {
+    if (!Array.isArray(graph?.nodes) || !graph.nodes.length) return null;
+    const rows = [], depths = [], cells = [];
+    for (const [i, node] of graph.nodes.entries()) {
+        if (!node || node.parent != null) continue;
+        const inputs = Array.isArray(node.inputs) ? node.inputs.filter(j => Number.isInteger(j) && depths[j] != null) : [];
+        const depth = depths[i] = inputs.reduce((d, j) => Math.max(d, depths[j]+1), 0);
+        (rows[depth] ??= []).push({i, inputs, kind:node.kind});
+    }
+    if (!rows.length) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 480;
+    canvas.height = 192;
+    canvas.className = 'architecture-mini';
+    const ctx = canvas.getContext('2d');
+    const height = Math.min(20, 178 / rows.length);
+    const step = Math.min(44, 178 / rows.length);
+    const groups = [];
+    let compressed = false;
+    rows.forEach((row, depth) => {
+        const buckets = new Map();
+        for (const node of row) {
+            const key = row.length > 10 ? node.kind : node.i;
+            if (!buckets.has(key)) buckets.set(key, {inputs:new Set(), kind:node.kind});
+            const cell = buckets.get(key);
+            cells[node.i] = cell;
+            for (const j of node.inputs) cell.inputs.add(cells[j]);
+        }
+        compressed ||= buckets.size < row.length;
+        const pitch = Math.min(108, 456 / buckets.size);
+        let index = 0;
+        for (const cell of buckets.values()) {
+            cell.x = 240 + (index++ - (buckets.size-1)/2)*pitch;
+            cell.y = 96 + (depth - (rows.length-1)/2)*step;
+            cell.width = Math.min(70, pitch*.73);
+            groups.push(cell);
+        }
+    });
+    ctx.strokeStyle = '#8598af';
+    ctx.lineWidth = 2;
+    for (const cell of groups) for (const from of cell.inputs) {
+        const mid = cell.y - step/2;
+        ctx.beginPath();
+        ctx.moveTo(from.x, from.y);
+        ctx.lineTo(from.x, mid);
+        ctx.lineTo(cell.x, mid);
+        ctx.lineTo(cell.x, cell.y);
+        ctx.stroke();
+    }
+    const palette = ['#52b9ad','#779fe5','#e79464','#ac90e0','#61b6db'];
+    const kinds = new Map();
+    for (const {x,y,width,kind} of groups) {
+        if (!kinds.has(kind)) kinds.set(kind, palette[kinds.size % palette.length]);
+        ctx.fillStyle = kinds.get(kind);
+        const h = Math.max(1, height*.65);
+        ctx.beginPath();
+        ctx.roundRect(x-width/2, y-h/2, width, h, 3);
+        ctx.fill();
+    }
+    const partial = !groups.some(cell => cell.kind === 'Output');
+    const label = [partial ? 'Partial trace' : 'Architecture', compressed && 'grouped operations'].filter(Boolean).join(' · ');
+    canvas.setAttribute('role','img');
+    canvas.setAttribute('aria-label', label);
+    canvas.title = label;
+    canvas.dataset.partial = String(partial);
+    return canvas;
+}
+
+// Compare source expressions, not evaluated objects or saved runtime values.
+export function variantInputs(instances) {
+    const first = new Map(), differences = new Map();
+    for (const n of instances) {
+        const previous = first.get(n.function);
+        if (!previous) {
+            first.set(n.function, n);
+            continue;
+        }
+        const names = differences.get(n.function) || [];
+        for (const input of n.definition.inputs) {
+            const value = block => block.bindings?.[input.name] ?? input.default;
+            if (value(previous) !== value(n) && !names.includes(input.name)) names.push(input.name);
+        }
+        differences.set(n.function, names);
+    }
+    return differences;
+}

@@ -3,7 +3,7 @@ import {openTerminal, endTerminal} from './terminal.js';
 import { initialize, request, download } from './api.js';
 import { renderMime, renderTable } from './renderers.js';
 import { syncCustomWidgets, standardWidgets } from './custom-widgets.js';
-import { icon, iconButton, roleIcon, routeWireAroundBoxes, sampleWireGeometry, edgePath, isTypePreview, upstreamPreview, displayFunctionName } from './appearance.js';
+import { variantInputs, blockRole, architectureMiniature, icon, iconButton, roleIcon, routeWireAroundBoxes, sampleWireGeometry, edgePath, isTypePreview, upstreamPreview, displayFunctionName } from './appearance.js';
 import { byId as $, element as el, ask } from './dom.js';
 let state = null, selected = null, selectedIds = new Set(), pending = null, positions = {}, nodeSizes = {}, serverLayoutKeys = {}, pan = { x: 250, y: 100 }, zoom = .95, gesture = null, updating = false, dragging = false, lastGraph = '', lastInspector = '', lastRev = -1, noticeTimer, parallel = false;
 let codeTarget = null, codeSaved = '', codeSaveTimer = null, codeSaveGeneration = 0;
@@ -536,6 +536,19 @@ customElements.define('saved-output', class extends HTMLElement {
 });
 
 function renderOutputs(container, n, expanded = false) {
+    if (!expanded && n.definition?.kind === 'meta') {
+        const port = n.runtime.ports?.find(p => p.architecture?.nodes?.length);
+        const mini = architectureMiniature(port?.architecture);
+        if (mini) {
+            const preview = button('', () => openInterior(n), false, 'meta-preview');
+            preview.setAttribute('aria-label', 'Open architecture');
+            preview.append(mini);
+            const details = [mini.dataset.partial === 'true' && 'Partial trace',
+                Number.isFinite(port.parameters) && port.parameters.toLocaleString() + ' params'];
+            if (details.some(Boolean)) preview.append(el('span', '', details.filter(Boolean).join(' · ')));
+            container.append(preview);
+        }
+    }
     renderTrends(container, n);
     const ctx = { widgets: state.widgets || {}, disabled: state.busy || n.runtime.status !== 'valid', expanded, historical: !!n.runtime.restored || !!n.runtime.historical, resize: drawEdges, isDisabled: () => state.instances.find(x => x.id === n.id)?.runtime.status !== 'valid', customWidget: customWidgetAction, widget: (id, value, click) => safeAction('widget', { id, state: value, click }), control: (name, value) => safeAction('control', { id: n.id, name, value }) };
     const tables = n.runtime.ports?.filter(p => p.table) || [];
@@ -904,6 +917,8 @@ async function openInterior(n) {
         if (generation !== openingModel || !state.instances.some(item => item.id === n.id)) return;
         const addon = addons.find(item => item.id === view.viewer);
         if (!addon?.viewer_url) throw Error('This architecture viewer is unavailable.');
+        // A viewer can also identify imported blocks without a local dialect hint.
+        knownViewers.set(n.definition.scope, addon.id);
         showDrawer(null);
         showMenu(false);
         graphTool = tool;
@@ -1489,13 +1504,16 @@ function renderNodes() {
         inputs.get(edge.target).push(edge);
     }
     layoutDefaults(instances, inputs);
+    const variants = variantInputs(state.instances);
     for (const n of state.instances) {
         const p = positions[n.id], d = n.definition, r = n.runtime;
         const existing = previousCards.get('node-' + n.id);
         previousCards.delete('node-' + n.id);
         const incoming = inputs.get(n.id) || [];
         const inputPreviews = incoming.map(e => upstreamPreview(instances, e));
-        const cardKey = JSON.stringify([inputPreviews, currentScope()?.owner, n.position?.width, n.position?.height, n.definition, n.bindings, n.runtime, n.history.at(-1)?.id, comparing.has(n.id), previousRuns.size, incoming, pending, cardWidgets(r.outputs), !n.runtime.outputs?.some(o => o['application/vnd.jupyter.widget-view+json'] && state.widgets?.[o['application/vnd.jupyter.widget-view+json'].model_id]?._esm) && state.busy]);
+        const different = variants.get(n.function) || [];
+        const dialect = d.dialect || knownViewers.get(d.scope);
+        const cardKey = JSON.stringify([inputPreviews, dialect, different, currentScope()?.owner, n.position?.width, n.position?.height, n.definition, n.bindings, n.runtime, n.history.at(-1)?.id, comparing.has(n.id), previousRuns.size, incoming, pending, cardWidgets(r.outputs), !n.runtime.outputs?.some(o => o['application/vnd.jupyter.widget-view+json'] && state.widgets?.[o['application/vnd.jupyter.widget-view+json'].model_id]?._esm) && state.busy]);
         if (existing?.dataset.renderKey === cardKey) {
             existing.classList.toggle('selected', selectedIds.has(n.id));
             existing.style.left = p.x + 'px';
@@ -1518,10 +1536,9 @@ function renderNodes() {
         card.style.width = `${size.width}px`;
         if (size.height) { card.style.height = `${size.height}px`; card.classList.add('resized'); }
         const head = el('div', 'node-header');
-        // No role glyph: the role colour lives inside the block itself. The state
-        // word stays in the DOM for assistive tech but is never painted.
-        // The accessible word is the state that is painted, so the DOM and the
-        // screen never disagree.
+        const [role, glyph] = blockRole(card.dataset.kind, n.function, d.inputs.length, d.outputs.length);
+        card.dataset.role = role;
+        head.append(icon(glyph, 'block-glyph'));
         const status = ['running', 'error', 'stale', 'blocked', 'disabled', 'queued'].includes(shownStatus) || r.historical ? el('span', 'node-status sr-only') : null;
         if (status)
             status.append(el('span', '', r.historical ? 'historical' : shownStatus));
@@ -1531,7 +1548,9 @@ function renderNodes() {
         heading.append(title);
         if (d.kind === 'meta') {
             title.textContent = displayFunctionName(n.function).replace(/^build_/, '');
-            heading.append(el('small', 'meta-caption', 'Architecture · MetaBlock'));
+            const provider = addons.find(a => a.id === dialect);
+            const name = provider?.title || dialect;
+            heading.append(el('small', 'meta-caption', name ? name + ' · MetaBlock' : 'MetaBlock'));
         }
         // What the last rerun changed, and what it cost. Absent until a block has a
         // run with a fingerprint: "not run yet" must not read as "nothing changed".
@@ -1637,7 +1656,10 @@ function renderNodes() {
             const left = el('div', 'port input'), right = el('div', 'port output');
             if (input) {
                 const inputName = el('span', 'port-name', input.name);
-                inputName.title = input.name;
+                if (different.includes(input.name)) {
+                    left.classList.add('variant-input');
+                    inputName.title = input.name + ' · Binding differs between instances';
+                } else inputName.title = input.name;
                 inputName.setAttribute('aria-label', `Input ${input.name}`);
                 const linked = incoming.find(e => e.input === input.name);
                 left.append(makeHandle(n, 'in', input.name), inputName, inlineInput(n, input, linked, instances));
@@ -1715,7 +1737,7 @@ function renderNodes() {
             const preview = el('saved-output', 'saved-output node-result');
             preview.node = n;
             card.append(label, preview);
-        } else if (d.kind !== 'group' && (r.outputs?.length || r.ports?.some(p => p.shape || p.table) || r.reason)) {
+        } else if (d.kind !== 'group' && (r.outputs?.length || r.ports?.some(p => p.shape || p.table || p.architecture) || r.reason)) {
             const outputWrap = el('div', 'node-output-wrap');
             const result = el('div', 'node-result');
             const expand = iconButton(el('button', 'node-expand'), 'fit', 'Open full output');
@@ -2451,6 +2473,7 @@ function showRunState() {
 // its family and its description; the keyboard alone selects and places. Only
 // the types the engine can really create are offered here: a node of the graph,
 // a widget control or a group.
+const knownViewers = new Map();
 let addons = [], libraries = {}, collectionMode = false;
 const PALETTE_FAMILIES = { function: 'Function', control: 'Control', group: 'Group', metablock: 'MetaBlock' };
 const PALETTE_CONTROLS = {
