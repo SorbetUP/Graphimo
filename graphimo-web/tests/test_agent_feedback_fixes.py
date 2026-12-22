@@ -194,3 +194,29 @@ def test_compact_agent_reuse_and_conflicts(tmp_path):
     finally:
         proc.terminate()
         proc.wait(timeout=10)
+
+
+def test_graphimo_skill_examples(tmp_path):
+    """Run the published snippets together on a disposable collection."""
+    import re
+    from pathlib import Path
+
+    skill = Path(__file__).resolve().parents[2] / '.agents/skills/graphimo/SKILL.md'
+    examples = re.findall(r'^```python\n(.*?)^```$', skill.read_text(encoding='utf-8'), re.M | re.S)
+    assert len(examples) >= 2
+    Canvases(tmp_path, 1024**2).change('create', 'Example')
+    proc, port, url = _start_collection_server(tmp_path)
+    try:
+        subprocess.run(
+            [sys.executable, '-c', '\n'.join(examples)], check=True, timeout=150,
+            env=dict(os.environ, HOME=str(tmp_path), GRAPHIMO_PORT=str(port)),
+        )
+        blocks = Canvas('reviewer', port).brief()['blocks']
+        by_name = {row['function']: ident for ident, row in blocks.items()}
+        result = blocks[by_name['scale']]
+        assert result['status'] == 'valid'
+        assert result['bindings'] == {'value': [by_name['sample'], 0]}
+        assert blocks[by_name['sample']]['role'] == 'source'
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)

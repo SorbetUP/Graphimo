@@ -1,0 +1,53 @@
+---
+name: graphimo
+description: Work on a running Graphimo canvas with the Python client. Find and reuse components, create and connect blocks, inspect runs, edit groups and optional PyTorch MetaBlocks, and coordinate changes with other writers.
+---
+
+# Graphimo
+
+Use the Python environment that imports `graphimo_core.client` from the matching Graphimo release. In a checkout, run from `graphimo-web/`. Pass the actual server port explicitly. The CLI defaults to 8765. Keep application control code outside user functions so the resulting program runs in ordinary Python.
+
+## Read only what you need
+
+```python
+import os
+from graphimo_core.client import Canvas
+
+port = int(os.getenv("GRAPHIMO_PORT", "8765"))
+c = Canvas(actor="workflow-agent", port=port)
+summary = c.brief()
+```
+
+- Use a distinct actor name. Check the target canvas before writing. For collections use `c.open_canvas(path)` or `c.create_canvas(path)` and inspect the new summary.
+- Start with `c.brief("scale")` for name matches in `functions`, `blocks` and scoped `library` results. For a known block use `c.brief(block_id, source=True)`. Bindings are Python expressions or pairs of upstream ID and zero-based output index. Long expressions are abbreviated unless source is requested.
+- Print only relevant fields. Reserve `c.read()` for full source, layout, addon catalog or complete runtime state. Both read methods adopt the observed revision. After HTTP 409, inspect the conflicting changes and reconcile intent before writing. After a timeout check whether the edit landed before retrying.
+
+## Reuse before creating
+
+Use `c.reuse(name)` for a new instance of an existing definition. For a library component pass the exact returned `scope`. Choose `linked=True` for a shared ancestor-project import or omit it for an independent copy. Use `c.publish(name, scope)` only when sharing is requested. Check dependencies when moving functions. Graphimo extracts referenced helpers and imports where possible.
+
+For a new instance choose a visual role from `source`, `function`, `table`, `chart`, `sink`. Roles belong to the canvas layout. Use returned IDs. Never invent them.
+
+## Example on an empty canvas
+
+Run only when creating this example is appropriate. Continue from the connection above.
+
+```python
+a = c.create("def sample(): return 21", role="source", x=80, y=80)
+b = c.create("def scale(value): return value * 2", role="function", x=420, y=80)
+c.connect(a, b, "value")
+c.apply("run", id=b, cascade=False)
+result = c.wait(timeout=120, compact=True)["blocks"][b]
+print(result["status"], result.get("reason", ""))
+```
+
+- Creation refuses duplicate names. Connections protect occupied inputs. Use `replace=True` only after inspecting the current binding. To intentionally edit a local definition use `c.apply("edit/function", name=name, source=marked_python, expected_source=old_source)` with the original source and the `# graphimo:node` marker. Check other instances first.
+- Use `c.layout(id=b, x=420, y=80, role="function")` for a single change or `c.layout(positions)` for a batch keyed by ID. Use `c.auto_layout()` only when rearrangement is wanted.
+- Runs normally cascade downstream. Avoid forcing recomputation by default. Check each relevant status and the historical flag. Saved previews do not prove live validity. Inspect `c.outputs(b)` or `c.errors()` on demand. These can fetch full state. Avoid dumping images, tensors or entire histories.
+- Inspect `c.lineage()` before branching. Use `c.checkout(run_id, restore_results=True)` only for an intentional restore. Verify which results are available afterward.
+
+## Groups and optional addons
+
+- Use `c.apply("group/from-selection", name="transform", ids=ids)` for selected instances and `c.group(scope)` to inspect a group.
+- Check `c.read()["addons"]` before using an addon. For PyTorch use `m = c.apply("meta/create", dialect="byhand.pytorch", name="Encoder", options={"template": "sequential"})`. Use `m["instance"]` on the canvas and `view = c.model(m["id"])` for the editor. Call `c.save_model(view, source)` with a Python module defining `build_model()` returning an nn.Module. Preserve generated imports and managed calls. Inspect the result after editing.
+- For collection listing, duplication, moves and detailed experiment queries use the public `GraphimoClient` on the same server. After a separate client changes canvas, explicitly open the intended canvas on the versioned client before further edits.
