@@ -554,6 +554,32 @@ def test_live_skip_connections_use_side_ports():
         browser.close()
 
 
+def assert_manhattan_paths(paths):
+    for path in paths:
+        tokens = re.findall(r'[A-Za-z]|-?\d+(?:\.\d+)?', path)
+        index = 0
+        current = None
+        while index < len(tokens):
+            command = tokens[index]
+            index += 1
+            assert command in {'M', 'L', 'Q'}, (path, command)
+            if command in {'M', 'L'}:
+                x, y = map(float, tokens[index:index + 2])
+                index += 2
+                if command == 'L':
+                    assert current is not None
+                    assert x == current[0] or y == current[1], (path, current, (x, y))
+                current = (x, y)
+            else:
+                cx, cy, x, y = map(float, tokens[index:index + 4])
+                index += 4
+                assert current is not None
+                assert cx == current[0] or cy == current[1], (path, current, (cx, cy))
+                assert x == cx or y == cy, (path, (cx, cy), (x, y))
+                current = (x, y)
+        assert current is not None
+
+
 def assert_clean_wires(page):
     audit = page.locator('svg.bl-drawing').evaluate('''svg => {
         const wires = [...svg.querySelectorAll('.live-edges .wire')].map(path => {
@@ -643,11 +669,11 @@ def test_layered_layout_flows_top_down_and_separates_jepa_branches():
             window.setArchitecture({nodes, curves:{}, mode:'overview'}, '');
         }""")
         expect(page.locator('g.node[data-id]')).to_have_count(14)
-        expect(page.locator('.live-edges .wire')).to_have_count(16)
-        expect(page.locator('.reference')).to_have_count(14)
+        expect(page.locator('.live-edges .wire')).to_have_count(13)
+        expect(page.locator('.reference')).to_have_count(20)
         paths = page.locator('.live-edges .wire').evaluate_all(
             'paths => paths.map(path => path.getAttribute("d"))')
-        assert all('C' not in path for path in paths)
+        assert_manhattan_paths(paths)
 
         centers = page.locator('svg.bl-drawing').evaluate('''svg => {
             const result = {};
@@ -678,10 +704,10 @@ def test_layered_layout_flows_top_down_and_separates_jepa_branches():
         assert overlaps == []
 
         labels = page.locator('.connector-label')
-        expect(labels).to_have_count(14)
+        expect(labels).to_have_count(20)
         label_texts = labels.all_text_contents()
-        assert 'to _xcorr [1] · n5' in label_texts
-        assert 'to _xcorr [1] · n6' in label_texts
+        assert any(text.startswith('to _xcorr') and '· n5' in text for text in label_texts)
+        assert any(text.startswith('to _xcorr') and '· n6' in text for text in label_texts)
         target_ports = labels.evaluate_all(
             "labels => labels.filter(label => label.textContent.startsWith('from ') && " +
             "label.parentElement.dataset.to === 'n13')" +
@@ -724,6 +750,9 @@ def test_layered_layout_flows_top_down_and_separates_jepa_branches():
             return hits;
         }''')
         assert crossings == []
+        expanded_paths = page.locator('.live-edges .wire').evaluate_all(
+            'paths => paths.map(path => path.getAttribute("d"))')
+        assert_manhattan_paths(expanded_paths)
         assert_clean_wires(page)
 
         # Auto layout keeps a real chain in the compact vertical representation.

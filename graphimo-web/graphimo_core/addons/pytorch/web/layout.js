@@ -34,7 +34,7 @@ window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc}) => {
     const layers = Array.from({length: Math.max(...assigned.values()) + 1}, () => []);
     ids.forEach(i => layers[assigned.get(i)].push(i));
 
-    const gapX = 34, gapY = 90, lineHeight = 14;
+    const gapX = 34, gapY = 120, lineHeight = 14;
     const referenceKey = (src, i, input) => `${src}:${i}:${input}`;
     const references = new Map();
     for (const i of ids) for (const [input, src] of nodes[i].inputs.entries()) {
@@ -177,73 +177,101 @@ window.layeredDiagram = ({nodes, ids, glyph, prefix, text, esc}) => {
         links.sort((a, b) => a.source.layer - b.source.layer || a.target.layer - b.target.layer ||
             a.source.cx - b.source.cx || a.target.cx - b.target.cx || a.input - b.input);
 
-        // Keep only non-crossing direct edges. Inverted pairs become explicit
-        // side references on the next pass, rather than ambiguous wire crossings.
-        const groups = new Map();
-        for (const link of links) {
-            if (link.target.layer - link.source.layer !== 1 || references.has(referenceKey(link.src, link.i, link.input))) continue;
-            const key = `${link.source.layer}:${link.target.layer}`;
-            if (!groups.has(key)) groups.set(key, []);
-            groups.get(key).push(link);
-        }
-        let changed = false;
-        for (const group of groups.values()) {
-            group.sort((a, b) => a.source.cx - b.source.cx || a.target.cx - b.target.cx || a.input - b.input);
-            const kept = [];
-            for (const link of group) {
-                const crosses = kept.some(other =>
-                    (other.source.cx < link.source.cx && other.target.cx > link.target.cx) ||
-                    (other.source.cx > link.source.cx && other.target.cx < link.target.cx));
-                if (crosses) {
-                    references.set(referenceKey(link.src, link.i, link.input), {src:link.src, i:link.i, input:link.input});
-                    changed = true;
-                } else kept.push(link);
+        return {rows, boxes, drawing, links, width:maxWidth, height:totalHeight};
+    }
+
+    function route(result) {
+        const direct = result.links.filter(link => link.target.layer - link.source.layer === 1 &&
+            !references.has(referenceKey(link.src, link.i, link.input)));
+        function portOffsets(key) {
+            const groups = new Map();
+            for (const link of direct) {
+                const group = key(link);
+                if (!groups.has(group)) groups.set(group, []);
+                groups.get(group).push(link);
             }
+            const offsets = new Map();
+            for (const [node, group] of groups) {
+                const spacing = group.length > 1 ? Math.max(12, Math.min(16, (items.get(node).w - 16) / (group.length - 1))) : 0;
+                group.forEach((link, index) => offsets.set(link, (index - (group.length - 1) / 2) * spacing));
+            }
+            return offsets;
         }
-        return {rows, boxes, drawing, links, width:maxWidth, height:totalHeight, changed};
+        const sourcePorts = portOffsets(link => link.src), targetPorts = portOffsets(link => link.i);
+        const laneGroups = new Map();
+        for (const link of direct) {
+            const key = `${link.source.layer}:${link.target.layer}`;
+            if (!laneGroups.has(key)) laneGroups.set(key, []);
+            laneGroups.get(key).push(link);
+        }
+        for (const group of laneGroups.values()) {
+            group.sort((a, b) => a.source.cx - b.source.cx || a.target.cx - b.target.cx || a.input - b.input);
+            group.forEach((link, index) => {
+                const top = result.rows[link.source.layer].bottom, bottom = result.rows[link.target.layer].top;
+                link.laneY = top + (bottom - top) * (index + 1) / (group.length + 1);
+            });
+        }
+
+        const geometries = new Map();
+        for (const link of direct) {
+            const {source, target} = link;
+            const sx = source.cx + sourcePorts.get(link), sy = source.bottom;
+            const tx = target.cx + targetPorts.get(link), ty = target.top;
+            const points = [{x:sx, y:sy}, {x:sx, y:link.laneY}, {x:tx, y:link.laneY}, {x:tx, y:ty}]
+                .filter((point, index, all) => !index || point.x !== all[index-1].x || point.y !== all[index-1].y);
+            geometries.set(link, {link, sx, sy, tx, ty, points});
+        }
+        const epsilon = 1e-6;
+        const orient = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        const onSegment = (a, b, p) => p.x >= Math.min(a.x, b.x) - epsilon && p.x <= Math.max(a.x, b.x) + epsilon &&
+            p.y >= Math.min(a.y, b.y) - epsilon && p.y <= Math.max(a.y, b.y) + epsilon;
+        function segmentsCross(a, b, c, d) {
+            const o1 = orient(a, b, c), o2 = orient(a, b, d), o3 = orient(c, d, a), o4 = orient(c, d, b);
+            if (((o1 > epsilon && o2 < -epsilon) || (o1 < -epsilon && o2 > epsilon)) &&
+                ((o3 > epsilon && o4 < -epsilon) || (o3 < -epsilon && o4 > epsilon))) return true;
+            return (Math.abs(o1) <= epsilon && onSegment(a, b, c)) || (Math.abs(o2) <= epsilon && onSegment(a, b, d)) ||
+                (Math.abs(o3) <= epsilon && onSegment(c, d, a)) || (Math.abs(o4) <= epsilon && onSegment(c, d, b));
+        }
+        function pathsCross(a, b) {
+            const first = geometries.get(a).points, second = geometries.get(b).points;
+            for (let i = 0; i < first.length - 1; i++) for (let j = 0; j < second.length - 1; j++)
+                if (segmentsCross(first[i], first[i+1], second[j], second[j+1])) return true;
+            return false;
+        }
+
+        const kept = [], edges = [];
+        let changed = false;
+        const ordered = [...direct].sort((a, b) => a.source.layer - b.source.layer || a.target.layer - b.target.layer ||
+            a.source.cx - b.source.cx || a.target.cx - b.target.cx || a.input - b.input);
+        for (const link of ordered) {
+            const conflict = kept.some(other => other.source.layer === link.source.layer &&
+                other.target.layer === link.target.layer && pathsCross(link, other));
+            if (conflict) {
+                references.set(referenceKey(link.src, link.i, link.input), {src:link.src, i:link.i, input:link.input});
+                changed = true;
+                continue;
+            }
+            kept.push(link);
+            const geometry = geometries.get(link), {i, src, input} = link;
+            const path = rounded(geometry.points);
+            const description = `${nodes[src].name} → ${nodes[i].name} · input ${input}`;
+            edges.push(`<path class="wire" data-from="${prefix}n${src}" data-to="${prefix}n${i}" data-input="${input}" d="${path}"><title>${esc(description)}</title></path>` +
+                `<path class="arrow" transform="translate(${geometry.tx} ${geometry.ty})" d="M0 0l-3 -5h6Z"/>`);
+        }
+        return {edges, changed};
     }
 
     const maxPasses = ids.reduce((sum, i) => sum + nodes[i].inputs.length, 0) + 1;
-    let result;
+    let result, routed;
     for (let pass = 0; pass < maxPasses; pass++) {
         result = build();
-        if (!result.changed) break;
-    }
-
-    const direct = result.links.filter(link => link.target.layer - link.source.layer === 1 &&
-        !references.has(referenceKey(link.src, link.i, link.input)));
-    function portOffsets(key) {
-        const groups = new Map();
-        for (const link of direct) {
-            const group = key(link);
-            if (!groups.has(group)) groups.set(group, []);
-            groups.get(group).push(link);
-        }
-        const result = new Map();
-        for (const [node, group] of groups) {
-            const spacing = group.length > 1 ? Math.max(12, Math.min(16, (items.get(node).w - 16) / (group.length - 1))) : 0;
-            group.forEach((link, index) => result.set(link, (index - (group.length - 1) / 2) * spacing));
-        }
-        return result;
-    }
-    const sourcePorts = portOffsets(link => link.src), targetPorts = portOffsets(link => link.i);
-    const edges = [];
-    for (const link of direct) {
-        const {i, src, input, source, target} = link;
-        const sx = source.cx + sourcePorts.get(link), sy = source.bottom;
-        const tx = target.cx + targetPorts.get(link), ty = target.top;
-        const top = result.rows[source.layer].bottom, bottom = result.rows[target.layer].top;
-        const path = rounded([{x:sx, y:sy}, {x:sx, y:top}, {x:tx, y:bottom}, {x:tx, y:ty}]);
-        const last = ty > bottom ? {x:tx, y:bottom} : {x:sx, y:top};
-        const angle = Math.atan2(ty - last.y, tx - last.x) * 180 / Math.PI - 90;
-        const description = `${nodes[src].name} → ${nodes[i].name} · input ${input}`;
-        edges.push(`<path class="wire" data-from="${prefix}n${src}" data-to="${prefix}n${i}" data-input="${input}" d="${path}"><title>${esc(description)}</title></path>` +
-            `<path class="arrow" transform="translate(${tx} ${ty}) rotate(${number(angle)})" d="M0 0l-3 -5h6Z"/>`);
+        routed = route(result);
+        if (!routed.changed) break;
     }
 
     return {
         w: result.width,
         h: result.height,
-        svg: `<g class="live-edges">${edges.join('')}</g>${result.drawing.join('')}`,
+        svg: `<g class="live-edges">${routed.edges.join('')}</g>${result.drawing.join('')}`,
     };
 };
