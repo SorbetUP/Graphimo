@@ -330,7 +330,8 @@ def create_app(project: Project, token=None, *, collection=None):
                     raise GraphError("Conflicting shared module")
                 source = f"from {link.stem} import {name}"
             try:
-                return dict(id=scopes.add_definition(name, source, x=data.get("x", 80), y=data.get("y", 80)))
+                return dict(id=scopes.add_definition(name, source, x=data.get("x", 80), y=data.get("y", 80),
+                                                     role=data.get("role")))
             except Exception:
                 if created and created.is_symlink() and created.resolve() == file:
                     created.unlink()
@@ -746,10 +747,23 @@ def create_app(project: Project, token=None, *, collection=None):
     session = secrets.token_hex(12)
 
     @app.get("/api/canvas")
-    def canvas_snapshot():
+    def canvas_snapshot(mode: str = "full", q: str = "", source: bool = False):
         with project.lock:
-            return dict(session=session, block_roles=BLOCK_ROLES, graph=project.view(), addons=extensions.catalog(),
-                        head=project.read_json("run-head.json", None))
+            if mode == "head":
+                graph = dict(revision=project.revision, busy=project.busy)
+            elif mode == "brief":
+                graph = project.brief(q, source=source)
+                if q:
+                    graph["library"] = {scope: hits for scope, names in personal_blocks().items()
+                                        if (hits := [n for n in names if q.casefold() in n.casefold()])}
+            elif mode == "full":
+                graph = project.view()
+            else:
+                raise GraphError("Expected full, brief or head")
+            result = dict(session=session, graph=graph, compact_api=True, head=project.read_json("run-head.json", None))
+            if mode == "full":
+                result.update(block_roles=BLOCK_ROLES, addons=extensions.catalog())
+            return result
 
     @app.post("/api/canvas")
     def canvas_action(data: dict):
@@ -761,6 +775,7 @@ def create_app(project: Project, token=None, *, collection=None):
         if not isinstance(payload, dict) or not isinstance(action, str):
             raise GraphError("Expected an action and a payload object")
         handlers = {
+            "library/add": add_personal_block, "library/save": save_block,
             "group/create": group_create, "group/from-selection": group_from_selection,
             "meta/create": meta_create, "meta/edit/save_model": lambda d: meta_edit("save_model", d),
             "layout": lambda d: layout({**d, "revision": project.revision}) if "positions" in d else layout(d),
@@ -792,6 +807,8 @@ def create_app(project: Project, token=None, *, collection=None):
                 f"{actor} · {action} · revision {project.revision}",
                 kind="agent", actor=actor, run_id=result["run_id"] if is_run else run_id,
             )
+            if action == "library/save":
+                result = {"name": payload["name"], "scope": payload.get("scope", "Personal")}
             return dict(result=result, revision=project.revision)
 
     return app

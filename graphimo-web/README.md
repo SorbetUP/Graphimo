@@ -147,7 +147,16 @@ Voir `docs/ARCHITECTURE.md` et `docs/VALIDATION.md`. Cette version est destinée
 
 Tests : `python -m pytest -q tests/test_custom_widgets.py`. Le test AnyWidget réel exige `anywidget` et `ipywidgets` ; le test navigateur exige Playwright (`pip install -e '.[test]'`, `python -m playwright install chromium`).
 
-### Rôle visuel des blocs créés par un agent
+### Agents Python
+
+Avec `from graphimo_core.client import Canvas`, commencer par `c = Canvas("agent", port=8770)` puis `c.brief("mesures")`. Chercher dans `functions` et `library` avant de créer. Pour inspecter une seule fonction, appeler `c.brief(id_bloc, source=True)`. Dans `blocks`, une liaison est une paire [identifiant source, index de sortie]. Les expressions longues sont abrégées sans `source=True`.
+
+- `c.reuse("mesures", role="source")` ajoute une instance locale. Pour importer un composant partagé, préciser `scope="Project · Travail", linked=True`. Sans lien, l’insertion depuis une bibliothèque crée une copie.
+- `b = c.create("def total(x): return sum(x)")` refuse les noms existants. `c.connect(a, b, "x")` protège les entrées occupées. Vérifier la liaison avant de demander `replace=True`.
+- `c.apply("run", id=b)` puis `c.wait(compact=True)` donnent les statuts. Ne transmettre au modèle que les lignes utiles. `c.publish("total", scope="Personal")` publie sur demande.
+- `brief()` et `read()` adoptent la révision lue. Après un conflit HTTP 409, relire et réconcilier les changements avant toute nouvelle écriture.
+
+#### Rôle visuel des blocs créés par un agent
 
 À la création d’une instance Python, indiquer son rôle dans `canvas.apply("edit/add", function="mesures", role="source")` ou `edit/upsert_node`. Les valeurs de `canvas.read()["block_roles"]` sont `source`, `function` (par défaut), `table`, `chart` et `sink`. Pour une instance existante, utiliser `canvas.layout(id=ident, x=x, y=y, role="chart")`. Ce choix reste dans le canvas et ne modifie pas le programme Python.
 

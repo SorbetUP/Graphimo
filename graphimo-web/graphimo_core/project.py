@@ -597,6 +597,8 @@ class Project(EditHistory):
         else:
             marked_source = f'{raw}\n'
         if fn_name in m.definitions:
+            if data.get('create_only'):
+                raise GraphError('Function already exists. Reuse it or explicitly update its source.')
             definition = m.definitions[fn_name]
             if definition.imported:
                 raise GraphError('This function is imported; edit its source module instead')
@@ -778,6 +780,69 @@ class Project(EditHistory):
             if dialect:
                 definition['dialect'] = dialect
 
+    def _visible_runtime(self, i, blocked, *, compact=False):
+        s = self.state[i].copy() if compact else copy.deepcopy(self.state[i])
+        records = self.history.get(i)
+        if records and s['status'] in ('idle', 'stale') and not (s.get('ports') or s.get('outputs')):
+            record = records[-1]
+            s.update(status='stale', historical=True, saved_preview=record['id'])
+            if not compact and record.get('signature') == self.signature(i):
+                s['ports'] = [{k:v for k,v in port.items() if k != 'architecture'}
+                              for port in record.get('ports', [])]
+        # An explicit historical selection is usable by the kernel but
+        # does not certify the current Python source or upstream versions.
+        if s.get('historical') and s['status'] == 'valid':
+            s['status'] = 'stale'
+        if i in blocked:
+            s['status']='disabled' if self.model.instances[i].disabled else 'blocked'
+            s['reason']=blocked[i]
+        return s
+
+    def brief(self, query='', *, source=False):
+        """One signature per function, no outputs, widgets, logs or history payloads."""
+        with self.lock:
+            if not self.busy:
+                self.reconcile_kernel()
+            edges = self.model.edges()
+            blocked = self.model.blocked(edges)
+            functions, blocks = {}, {}
+            match = query.casefold()
+            names = {name for name in self.model.definitions if match in name.casefold()}
+            for i, n in self.model.instances.items():
+                if n.function not in names and i != query:
+                    continue
+                runtime = self._visible_runtime(i, blocked, compact=True)
+                row = dict(function=n.function, status=runtime['status'])
+                if runtime.get('historical'):
+                    row['historical'] = True
+                if runtime.get('reason'):
+                    row['reason'] = str(runtime['reason'])[:240]
+                if n.bindings:
+                    row['bindings'] = {key: value if source or len(value) <= 120 else value[:119] + '…'
+                                       for key, value in n.bindings.items()}
+                if self.layout.get(i, {}).get('role'):
+                    row['role'] = self.layout[i]['role']
+                blocks[i] = row
+            names.update(row['function'] for row in blocks.values())
+            for name in sorted(names):
+                d = self.model.definitions[name]
+                info = dict(inputs=[p.name for p in d.inputs], outputs=[p.name[:64] for p in d.outputs])
+                required = [p.name for p in d.inputs if p.default is None]
+                if required:
+                    info['required'] = required
+                if d.kind != 'node':
+                    info['kind'] = d.kind
+                if d.scope:
+                    info['scope'] = d.scope
+                if source:
+                    info['source'] = d.source
+                functions[name] = info
+            for edge in edges:
+                if edge['target'] in blocks:
+                    blocks[edge['target']]['bindings'][edge['input']] = [edge['source'], edge['output']]
+            return dict(name=self.path.name, revision=self.revision, busy=self.busy,
+                        functions=functions, blocks=blocks)
+
     def view(self):
         with self.lock:
             if not self.busy:
@@ -789,22 +854,7 @@ class Project(EditHistory):
             self.identify_addons(definitions.values())
             instances=[]
             for i, n in self.model.instances.items():
-                s=copy.deepcopy(self.state[i])
-                d=self.model.definitions[n.function]
-                records = self.history.get(i)
-                if records and s['status'] in ('idle', 'stale') and not (s.get('ports') or s.get('outputs')):
-                    record = records[-1]
-                    s.update(status='stale', historical=True, saved_preview=record['id'])
-                    if record.get('signature') == self.signature(i):
-                        s['ports'] = [{k:v for k,v in port.items() if k != 'architecture'}
-                                      for port in record.get('ports', [])]
-                # An explicit historical selection is usable by the kernel but
-                # does not certify the current Python source or upstream versions.
-                if s.get('historical') and s['status'] == 'valid':
-                    s['status'] = 'stale'
-                if i in blocked:
-                    s['status']='disabled' if n.disabled else 'blocked'
-                    s['reason']=blocked[i]
+                s = self._visible_runtime(i, blocked)
                 changed=iteration.diff(self.history.get(i, []))
                 changed['caption']=iteration.caption(changed)
                 changed['tooltip']=iteration.tooltip(changed)
