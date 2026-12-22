@@ -7,6 +7,8 @@ from __future__ import annotations
 import json
 import time
 from urllib.request import Request, urlopen
+from urllib.parse import urlencode
+from urllib.error import HTTPError
 
 class GraphimoClient:
     def __init__(self, base='http://127.0.0.1:8765'):
@@ -23,8 +25,19 @@ class GraphimoClient:
         raw=None if data is None else json.dumps(data).encode()
         if raw is not None:
             headers['Content-Type']='application/json'
-        with urlopen(Request(self.base+'/api/'+path, data=raw, headers=headers), timeout=120) as r:
-            body = json.load(r)
+        try:
+            with urlopen(Request(self.base+'/api/'+path, data=raw, headers=headers), timeout=120) as r:
+                body = json.load(r)
+        except HTTPError as exc:
+            # Keep the HTTP status and response body available to programmatic callers.
+            if exc.code in (400, 409) and hasattr(exc.fp, 'peek'):
+                try:
+                    detail = json.loads(exc.fp.peek(2048)).get('detail')
+                    if isinstance(detail, str):
+                        exc.msg = detail[:320]
+                except (ValueError, AttributeError, OSError):
+                    pass
+            raise
         if path == 'canvases' and isinstance(body, dict):
             if body.get('token'):
                 self.token = body['token']
@@ -37,12 +50,13 @@ class GraphimoClient:
         return self._request('edit/'+op, args)
     def run(self, ident=None, force=False, parallel=False):
         return self._request('run', {'id': ident, 'force': force, 'parallel': parallel})
-    def wait(self, timeout=600):
+    def wait(self, timeout=600, *, compact=False):
         deadline=time.monotonic()+timeout
         while time.monotonic() < deadline:
-            state=self.state()
-            if not state['busy']:
-                return state
+            if not self._request('canvas?mode=head')['graph']['busy']:
+                state = self._request('canvas?mode=brief')['graph'] if compact else self.state()
+                if not state['busy']:
+                    return state
             time.sleep(.25)
         raise TimeoutError('Graphimo is still busy')
     def history(self, ident, run_id=None):
@@ -266,13 +280,55 @@ class Canvas:
     def __init__(self, actor, port=8770):
         self.actor = actor
         self._client = GraphimoClient(f'http://127.0.0.1:{int(port)}')
-        self.read()
+        self._snapshot("canvas?mode=head")
 
-    def wait(self, timeout=600):
-        return self._client.wait(timeout)
+    def wait(self, timeout=600, *, compact=False):
+        return self._client.wait(timeout, compact=compact)
 
     def read(self):
-        snapshot = self._client._request('canvas')
+        return self._snapshot('canvas')
+
+    def brief(self, query='', *, source=False):
+        """Read signatures, status and bindings. A connection is [source ID, output index].
+        A name fragment or instance ID filters results and searches libraries.
+        Like read(), this explicitly adopts the returned revision.
+        """
+        params = urlencode(dict(mode='brief', q=query, source=int(source)))
+        snapshot = self._snapshot('canvas?' + params)
+        if 'blocks' not in snapshot['graph']:
+            raise RuntimeError('Restart Graphimo to enable compact reads')
+        return snapshot['graph']
+
+    def create(self, source, *, role='function', x=80, y=80):
+        """Create one new Python function and instance, refusing name collisions."""
+        if not self._compact:
+            raise RuntimeError('Restart Graphimo before using guarded creation')
+        return self.apply('edit/upsert_node', source=source, role=role, create_only=True, x=x, y=y)['id']
+
+    def reuse(self, name, *, scope=None, linked=False, role='function', x=80, y=80):
+        """Reuse a canvas definition, or insert a component from an explicit library scope."""
+        if not self._compact:
+            raise RuntimeError('Restart Graphimo before using component reuse')
+        if scope is None:
+            if linked:
+                raise ValueError('Specify a project library scope for a shared import')
+            return self.apply('edit/add', function=name, role=role, x=x, y=y)['id']
+        return self.apply('library/add', name=name, scope=scope, linked=linked, role=role, x=x, y=y)['id']
+
+    def connect(self, source, target, input, *, output=0, replace=False):
+        """Refuse to replace an input expression or wire unless explicitly requested."""
+        if not self._compact:
+            raise RuntimeError('Restart Graphimo before using guarded connections')
+        return self.apply('edit/connect', source=source, target=target, input=input,
+                          output=output, only_empty=not replace)
+
+    def publish(self, name, scope):
+        """Save to an explicit library without replacing an existing component."""
+        return self.apply('library/save', name=name, scope=scope)
+
+    def _snapshot(self, path):
+        snapshot = self._client._request(path)
+        self._compact = snapshot.get('compact_api', False)
         self.session = snapshot['session']
         self.head = snapshot.get('head')
         self.revision = snapshot['graph']['revision']
@@ -332,12 +388,12 @@ class Canvas:
 
     def open_canvas(self, name):
         reply = self._client.open_canvas(name)
-        self.read()
+        self._snapshot("canvas?mode=head")
         return reply
 
     def create_canvas(self, name, source=None):
         reply = self._client.create_canvas(name, source=source)
-        self.read()
+        self._snapshot("canvas?mode=head")
         return reply
 
     def outputs(self, ident=None):

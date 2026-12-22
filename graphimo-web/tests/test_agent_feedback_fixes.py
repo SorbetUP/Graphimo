@@ -141,3 +141,56 @@ def test_agent_visual_role_is_explicit_and_survives_rename(tmp_path):
     finally:
         proc.terminate()
         proc.wait(timeout=10)
+
+
+def test_compact_agent_reuse_and_conflicts(tmp_path):
+    import json
+    from urllib.error import HTTPError
+
+    import pytest
+    from playwright.sync_api import expect, sync_playwright
+
+    Canvases(tmp_path, 1024**2).change('create', 'Demo/Run')
+    library = tmp_path / 'Demo' / '.components'
+    library.mkdir(exist_ok=True)
+    (library / 'double.py').write_text('def double(x=7): return x*2\n')
+    proc, port, url = _start_collection_server(tmp_path)
+    try:
+        canvas = Canvas('agent', port)
+        stale = Canvas('other', port)
+        scope = 'Project · Demo'
+        assert canvas.brief('DOU')['library'][scope] == ['double']
+        first = canvas.reuse('double', scope=scope, linked=True, role='source')
+        second = canvas.reuse('double', x=430)
+        with pytest.raises(HTTPError) as conflict:
+            stale.reuse('example')
+        assert conflict.value.code == 409
+        final = canvas.create('def report(amount): return amount + 1', role='table', x=770)
+        with pytest.raises(HTTPError, match='already exists'):
+            canvas.create('def report(): return 0')
+        assert canvas.brief(final)['blocks'][final]['status'] == 'blocked'
+        canvas.connect(first, final, 'amount')
+        with pytest.raises(HTTPError, match='already bound'):
+            canvas.connect(second, final, 'amount')
+        assert canvas.publish('report', scope) == {'name': 'report', 'scope': scope}
+        assert canvas.brief('report')['library'][scope] == ['report']
+        brief = canvas.brief()
+        assert brief['blocks'][final]['bindings'] == {'amount': [first, 0]}
+        assert brief['functions']['report']['required'] == ['amount']
+        assert 'source' not in brief['functions']['report']
+        assert 'amount + 1' in canvas.brief(final, source=True)['functions']['report']['source']
+        canvas.apply('run', id=final)
+        done = canvas.wait(timeout=45, compact=True)
+        assert done['blocks'][final]['status'] == 'valid'
+        assert len(json.dumps(done)) < len(json.dumps(canvas.read()['graph']))
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            page = browser.new_page()
+            page.goto(url)
+            for ident, role in [(first, 'source'), (second, 'function'), (final, 'table')]:
+                expect(page.locator('#node-' + ident)).to_have_attribute('data-role', role)
+            expect(page.locator('#node-' + final)).to_have_attribute('data-status', 'valid')
+            browser.close()
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)

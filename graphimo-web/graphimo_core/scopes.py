@@ -41,8 +41,9 @@ class ScopeManager:
         ident = self.add_definition(name, f"from groups.{stem} import {name}", parent)
         return {"scope": str(path.relative_to(p.root)), "instance": ident}
 
-    def add_definition(self, name, source, parent=None, x=80, y=80):
+    def add_definition(self, name, source, parent=None, x=80, y=80, *, role=None):
         """Add one definition and its first call as a single canvas edit."""
+        role = block_role(role)
         p = self.p
         p.check_idle()
         p.check_disk()
@@ -66,7 +67,7 @@ class ScopeManager:
             model = p.parse(updated)
             ident = model.add(name)
             p.commit(p.parse(model.render()))
-            p.set_layout(ident, x, y, record_history=False)
+            p.set_layout(ident, x, y, role=role, record_history=False)
         p.record_edit(before)
         return ident
 

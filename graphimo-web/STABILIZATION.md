@@ -1,5 +1,7 @@
 # Graphimo · stabilisation
 
+Agents · Canvas.brief, create, reuse, connect, publish et wait(compact=True). Sur 100 appels example reliés en chaîne sans historique, GET local, médiane de 5 lectures après une chauffe, JSON compact UTF-8. Complet 88 537 o / 8,14 ms, résumé 8 891 o / 2,48 ms, ID 00000063 302 o / 1,65 ms, suivi 105 o / 0,93 ms. Pas de mesure des tokens LLM. Test Chromium de réutilisation liée, collisions, conflit et exécution dans test_agent_feedback_fixes.py.
+
 Interactions quotidiennes
 - History → Runs → … · filiation, annotation, comparaison au parent et checkout avec résultats facultatifs. Canvas.lineage(), annotate(row, **fields), checkout(id) avec contrôle session/révision/base et journal agent. 11 tests ciblés réussis, dont conflit humain-agent, deux branches, rollback et sliders. 8770 vérifié en lecture seule sur trois runs. Aucun engagement de reprise intégrale des poids.
 - Interface · Actualiser ou Addons → Reload interface recharge HTML/CSS/JS sans --dev. Incrémenter graphimo-api et API_MARKER ensemble pour une rupture du contrat HTTP. Chromium sans addons pendant calcul, PID et objet conservés, repli sur interface précédente si protocole incompatible. 8 tests ciblés réussis. Deux parcours test_canvas_navigation attendent encore Canvases, retiré en 6a05847.

@@ -373,6 +373,8 @@ class ProjectSource:
                         copies[edge['source']], edge['output'])
             result['copies'] = copies
         elif op == 'connect':
+            if data.get('only_empty') and data['input'] in self.instances[data['target']].bindings:
+                raise GraphError('Input already bound. Inspect the target before using replace=True.')
             self.connect(data['source'], data['target'], data['input'], int(data.get('output', 0)))
         elif op == 'binding':
             self.set_binding(data['id'], data['input'], data.get('expression', ''))
