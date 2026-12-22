@@ -79,7 +79,7 @@ function setCategory(value) {
     $('library').querySelector('.panel-heading strong').textContent = value === 'artifacts' ? 'History' : 'Library';
     $('library').querySelector('.library-tabs').classList.toggle('hidden', value === 'artifacts');
     $('history-tabs').classList.toggle('hidden', value !== 'artifacts');
-    $('refresh-library').classList.toggle('hidden', value === 'artifacts');
+    if (value === 'artifacts') historyRunsLoaded = false;
     $('search').placeholder = value === 'artifacts' ? 'Search' : 'Search blocks…';
     document.querySelectorAll('[data-category]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.category === value)));
     $('palette').classList.toggle('hidden', value !== 'all');
@@ -1113,7 +1113,7 @@ async function loadHistoryRuns() {
         historyRuns = await request('experiments');
         historyRunsLoaded = true;
     } catch {
-        historyRuns = [];
+        toast('Unable to load run history. Refresh to retry.', true);
         historyRunsLoaded = true;
     } finally {
         historyRunsLoading = false;
@@ -1128,6 +1128,96 @@ function runDisplayName(run) {
     let h = 0;
     for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
     return `${RUN_ADJ[h % RUN_ADJ.length]}-${RUN_NOUN[(h >>> 4) % RUN_NOUN.length]}-${String(h % 97 + 3).padStart(2, '0')}`;
+}
+function inspectRun(run) {
+    const revision = state.revision;
+    const head = historyRuns.find(r => r.current)?.id ?? null;
+    const dialog = $('result-dialog'), panel = el('div', 'version-details');
+    const status = el('p', 'hint');
+    status.role = 'status';
+    const parent = historyRuns.find(r => r.id === run.parent);
+    const children = historyRuns.filter(r => r.parent === run.id);
+    const fields = {};
+    const dirty = () => Object.entries(fields).some(([key, input]) => input.value !== (run[key] || ''));
+    const related = el('div', 'version-links');
+    const jump = (label, other) => button(label + runDisplayName(other), () => {
+        if (dirty()) return status.textContent = 'Save your notes before changing versions.';
+        inspectRun(other);
+    });
+    if (parent) related.append(jump('← Parent · ', parent));
+    else related.append(el('span', 'hint', run.parent ? 'Unavailable parent · ' + run.parent : 'First version'));
+    for (const child of children) related.append(jump('↳ ', child));
+    const id = el('code', '', run.id);
+    panel.append(id, el('span', 'hint', [new Date(run.started*1000).toLocaleString(), run.status,
+        run.current && 'Current base'].filter(Boolean).join(' · ')), related);
+    for (const [key,label] of [['name','Version name'],['group','Group'],['note','Notes']]) {
+        const input = el(key === 'note' ? 'textarea' : 'input');
+        input.value = run[key] || '';
+        input.maxLength = 4096;
+        fields[key] = input;
+        const wrap = el('label', '', label);
+        wrap.append(input);
+        panel.append(wrap);
+    }
+    const actions = el('div', 'version-links');
+    actions.append(button('Save details', async () => {
+        const fieldsToSave = {}, expected = {};
+        for (const [key,input] of Object.entries(fields)) {
+            if (input.value === (run[key] || '')) continue;
+            fieldsToSave[key] = input.value;
+            expected[key] = run[key] ?? null;
+        }
+        if (!dirty()) return;
+        try {
+            const saved = await request('experiments/annotate', {run_id:run.id, fields:fieldsToSave, expected});
+            Object.assign(run, saved);
+            for (const key of Object.keys(saved)) {
+                if (fields[key].value === fieldsToSave[key]) fields[key].value = saved[key];
+            }
+            status.textContent = 'Details saved';
+            void loadHistoryRuns();
+        } catch (error) { status.textContent = error.message; }
+    }, ['running','unfinished'].includes(run.status)));
+    if (parent) actions.append(button('Compare with parent', () => {
+        if (dirty()) return status.textContent = 'Save your notes before comparing.';
+        dialog.close();
+        void openExperiments([parent.id, run.id]);
+    }));
+    const restore = el('input');
+    restore.type = 'checkbox';
+    const option = el('label', 'version-option');
+    option.append(restore, ' Restore available outputs without rerunning');
+    const branch = button('Branch from here', async () => {
+        if (dirty()) return status.textContent = 'Save your notes before branching.';
+        const editor = document.querySelector('.block-code-editor');
+        if (activeEditor?.dirty() || (editor && editor.value !== codeSaved))
+            return status.textContent = 'Resolve the current code draft first.';
+        if (!await ask({title:'Restore ' + runDisplayName(run) + '?',
+            message:'Replace the current code, canvas and controls. The next run will branch from this version. Other runs remain available.',
+            confirmLabel:'Restore version'})) return;
+        branch.disabled = true;
+        try {
+            const result = await action('experiments/checkout', {run_id:run.id, revision,
+                expected_head:head, restore_results:restore.checked});
+            undoSources.push('graph');
+            redoSources.length = 0;
+            historyRunsLoaded = false;
+            await loadHistoryRuns();
+            const skipped = Object.entries(result.skipped);
+            status.textContent = restore.checked ? 'Restored outputs: ' + result.restored.length +
+                '. Skipped: ' + skipped.length + '. ' + skipped.map(([key,why]) => key + ' — ' + why).join(' · ')
+                : 'Version restored. Outputs were not loaded.';
+            $('result-title').textContent = 'Current base · ' + runDisplayName(run);
+            requestAnimationFrame(() => fit(true));
+        } catch (error) {
+            status.textContent = error.message;
+            branch.disabled = false;
+        }
+    }, state.busy || !!currentScope() || !run.canvas || !('current' in run));
+    panel.append(actions, option, branch, status);
+    $('result-title').textContent = 'Experiment version';
+    $('result-body').replaceChildren(panel);
+    if (!dialog.open) dialog.showModal();
 }
 function formatHistoryDay(unixSec) {
     if (!unixSec) return 'Recent';
@@ -2062,7 +2152,7 @@ function renderLibrary() {
 
         if (!historyRunsLoaded && !historyRunsLoading) void loadHistoryRuns();
         const matchingRuns = historyRuns.filter(r =>
-            `${runDisplayName(r)} ${r.name || ''} ${r.status || ''} ${r.id || ''}`.toLowerCase().includes(q));
+            `${runDisplayName(r)} ${r.note || ''} ${r.group || ''} ${r.parent || ''} ${r.metrics?.join(' ') || ''} ${r.status || ''} ${r.id || ''}`.toLowerCase().includes(q));
         let lastDay = '';
         let dayGroup = null;
         for (const run of matchingRuns) {
@@ -2099,8 +2189,15 @@ function renderLibrary() {
                 meta.textContent = `${hhmm}${dur ? ' · ' + dur : ''}${outs}`;
             }
             info.append(meta);
+            if (run.current) meta.append(' · Current base');
+            if (run.group) info.append(el('span', 'history-run-meta', run.group));
             card.append(check, info);
-            dayGroup.append(card);
+            const row = el('div', 'version-row');
+            const inspect = button('…', () => inspectRun(run));
+            inspect.setAttribute('aria-label', 'Version details · ' + runDisplayName(run));
+            inspect.title = 'Lineage, notes and restore';
+            row.append(card, inspect);
+            dayGroup.append(row);
         }
         if (historyRunsLoading && !historyRuns.length) list.append(el('p', 'hint', 'Loading runs…'));
 
@@ -2595,6 +2692,7 @@ async function refresh(force = false) {
         }
         const stepsChanged = category === 'artifacts' && drawer === 'library' && state.instances.some(
             (n, i) => n.history.at(-1)?.id !== prev?.instances[i]?.history.at(-1)?.id);
+        if (state.revision !== lastRev || state.busy !== prev?.busy || stepsChanged) historyRunsLoaded = false;
         if (force || state.revision !== lastRev || state.busy !== prev?.busy || stepsChanged) {
             lastRev = state.revision;
             renderLibrary();
@@ -2909,7 +3007,10 @@ minimap?.addEventListener('pointercancel', () => {
     minimapDragOrigin = null;
 });
 $('search').addEventListener('input', renderLibrary);
-$('refresh-library').onclick = () => refresh(true);
+$('refresh-library').onclick = () => {
+    if (category === 'artifacts') historyRunsLoaded = false;
+    return refresh(true);
+};
 $('collapse-library').onclick = () => showDrawer(null);
 $('select-tool').onclick = () => setTool('select');
 $('pan-tool').onclick = () => setTool('pan');

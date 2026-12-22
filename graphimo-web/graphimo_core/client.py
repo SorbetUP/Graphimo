@@ -60,8 +60,20 @@ class GraphimoClient:
     def experiments(self):
         return self._request('experiments')
 
-    def annotate(self, run_id, **fields):
-        record = self.experiment(run_id)
+    def lineage(self, run_id=None):
+        """Yield parents newest first, starting at run_id or the current branch tip."""
+        rows = {r['id']: r for r in self.experiments()}
+        if run_id is None:
+            run_id = next((r['id'] for r in rows.values() if r.get('current')), None)
+        while run_id:
+            if run_id not in rows:
+                raise ValueError(f'Missing or cyclic experiment: {run_id}')
+            row = rows.pop(run_id)
+            yield row
+            run_id = row.get('parent')
+
+    def annotate(self, run_id, *, expected=None, **fields):
+        record = self.experiment(run_id) if expected is None else expected
         return self._request('experiments/annotate', dict(run_id=run_id, fields=fields,
                              expected={k:record.get(k) for k in fields}))
 
@@ -95,9 +107,12 @@ class GraphimoClient:
             if previous['status'] != 'completed':
                 return
 
-    def checkout(self, run_id, revision, *, restore_results=False):
-        """Branch from a recorded graph. Restore individual outputs separately."""
-        return self._request('experiments/checkout', dict(run_id=run_id, revision=revision, restore_results=restore_results))
+    def checkout(self, run_id, revision, *, restore_results=False, expected_head=...):
+        """Pass the previously observed head to reject intervening runs."""
+        payload = dict(run_id=run_id, revision=revision, restore_results=restore_results)
+        if expected_head is not ...:
+            payload['expected_head'] = expected_head
+        return self._request('experiments/checkout', payload)
 
     def series(self, run_id):
         return self._request('experiments/series', dict(run_id=run_id))
@@ -256,6 +271,7 @@ class Canvas:
     def read(self):
         snapshot = self._client._request('canvas')
         self.session = snapshot['session']
+        self.head = snapshot.get('head')
         self.revision = snapshot['graph']['revision']
         return snapshot
 
@@ -267,6 +283,21 @@ class Canvas:
         })
         self.revision = reply['revision']
         return reply['result']
+
+    def lineage(self, run_id=None):
+        return self._client.lineage(run_id)
+
+    def checkout(self, run_id, *, restore_results=False):
+        """Branch only if both the observed graph and run head still match."""
+        result = self.apply('experiments/checkout', run_id=run_id, expected_head=self.head,
+                            restore_results=restore_results)
+        self.head = result['parent']
+        return result
+
+    def annotate(self, row, **fields):
+        """Use a previously read manifest or lineage row to detect conflicting edits."""
+        return self.apply('experiments/annotate', run_id=row['id'], fields=fields,
+                          expected={key: row.get(key) for key in fields})
 
     def model(self, ident):
         return self._client._request('meta/view', {'id': ident})
