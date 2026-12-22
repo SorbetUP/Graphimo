@@ -11,6 +11,7 @@
   <a href="graphimo-web/examples">Examples</a> ·
   <a href="graphimo-web/README.md">User guide</a> ·
   <a href=".agents/skills/graphimo/SKILL.md">Agent skill</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a> ·
   <a href="LICENSE">Apache 2.0</a>
 </p>
 
@@ -66,7 +67,7 @@ Run `graphimo workspace --no-addons` to work with the core alone. Graphimo execu
 
 ## Project status
 
-Graphimo is a release candidate. See the [user guide in French](graphimo-web/README.md) for installation options and the [stabilization notes](graphimo-web/STABILIZATION.md) for test results and known limitations.
+Graphimo is a release candidate. See the [user guide](graphimo-web/README.md) for installation and usage, the [architecture notes](graphimo-web/docs/ARCHITECTURE.md) for implementation details, and [CONTRIBUTING](CONTRIBUTING.md) for development setup and tests.
 
 ## License
 
