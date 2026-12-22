@@ -716,6 +716,26 @@ def test_layered_layout_flows_top_down_and_separates_jepa_branches():
             assert sorted(links) == expected
         codes = labels.all_text_contents()
         assert len(set(codes)) == 8 and all(codes.count(c) == 2 for c in codes)
+        strip = page.locator('.op-strip').first
+        strip.hover()
+        expect(page.locator('.link-readout')).to_contain_text(strip.locator('title').text_content())
+        routes = page.locator('.trace-route path:last-child')
+        expect(routes).to_have_count(len(set(codes)))
+        assert_manhattan_paths(routes.evaluate_all('paths => paths.map(p => p.getAttribute("d"))'))
+        for label in page.locator('.reference.send .connector-label').all():
+            label.hover()
+            active = page.locator('.trace-route.traced')
+            expect(active).to_have_count(1)
+            expect(active).to_have_attribute('data-code', label.text_content())
+            assert active.locator('path').last.evaluate('''path => {
+                const boxes = [...path.ownerSVGElement.querySelectorAll('g.node')].map(n => n.getBoundingClientRect());
+                const length = path.getTotalLength(), matrix = path.getScreenCTM();
+                for (let d=0; d<length; d+=2) {
+                    const {x,y} = path.getPointAtLength(d).matrixTransform(matrix);
+                    if (boxes.some(r => x>r.left && x<r.right && y>r.top && y<r.bottom)) return false;
+                }
+                return true;
+            }''')
         labels.first.hover()
         expect(page.locator('.reference.traced')).to_have_count(2)
         expect(page.locator('.node.endpoint')).to_have_count(2)
@@ -739,6 +759,7 @@ def test_layered_layout_flows_top_down_and_separates_jepa_branches():
         unrelated = page.locator('.reference:not(.connected)').first
         expect(unrelated).to_have_css('opacity', '0.14')
         unrelated.focus()
+        expect(page.locator('.trace-route.traced')).to_have_count(1)
         expect(page.locator('.reference.traced')).to_have_count(2)
         expect(unrelated).to_have_css('opacity', '1')
         unrelated.blur()
