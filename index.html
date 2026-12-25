@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="graphimo-api" content="1"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Graphimo</title><link rel="icon" href="/Graphimo/assets/graphimo.svg"><link rel="stylesheet" href="/Graphimo/assets/style.css"><link rel="stylesheet" href="/Graphimo/assets/xterm/xterm.css"><style>
+#demo-loading{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;
+align-items:center;justify-content:center;gap:10px;background:#0f1115;color:#d7dce2;
+font:14px system-ui;text-align:center;padding:24px}
+#demo-loading img{width:64px;height:64px}
+#demo-loading small{color:#89929d;max-width:36em}
+#demo-loading.failed p{color:#ff8b8b}
+#show-terminal{display:none}
+</style></head>
+<body><div id="demo-loading"><img src="assets/graphimo.svg" alt="">
+<p>Loading…</p><small>Graphimo runs entirely in your browser. The first visit
+downloads Python (about 30 MB).</small></div>
+<main id="canvas" aria-label="Graph canvas"><div id="world"><svg id="edges" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg><div id="nodes"></div></div></main>
+<div id="project-pill" class="project-pill panel hidden">
+    <button id="scope-back" class="hidden scope-nav" title="Return to parent graph">‹ Project</button>
+    <span id="project-name" class="sr-only">Loading…</span>
+</div>
+<section id="library" class="panel drawer library hidden" aria-label="Component library">
+    <div class="panel-heading"><strong>Library</strong><div class="panel-heading-actions"><button id="refresh-library" aria-label="Refresh library" title="Refresh library"></button><button id="collapse-library" aria-label="Close library">×</button></div></div>
+    <div id="library-content">
+        <div id="history-tabs" class="history-tabs hidden" role="group" aria-label="History sections"><button data-history-tab="runs" aria-pressed="true">Runs</button><button data-history-tab="files" aria-pressed="false">Files</button></div>
+        <input id="search" type="search" placeholder="Search blocks…" aria-label="Search blocks">
+        <div class="library-tabs" role="group" aria-label="Library categories">
+        <button data-category="all" aria-pressed="true">Blocks</button>
+        <button data-category="controls" aria-pressed="false">Controls</button>
+        <button data-category="presets" aria-pressed="false">Pipelines</button>
+        </div>
+        <div class="library-create"><button id="new-function">+ Function</button><button id="new-group">+ Group</button></div>
+        <div id="palette" class="palette">
+            <div id="palette-sections" class="palette-sections"></div>
+            <span id="palette-count" class="sr-only" aria-live="polite"></span>
+            <p id="palette-empty" class="palette-empty hidden" role="status"></p>
+            <p class="palette-keys"><kbd>↑</kbd><kbd>↓</kbd> browse<kbd>↵</kbd> place<kbd>esc</kbd> close</p>
+        </div>
+        <div id="components"></div>
+
+
+    </div>
+</section>
+<aside id="inspector" class="panel drawer inspector hidden" aria-label="Block code editor">
+    <div class="panel-heading"><strong id="inspector-title">Code</strong><div class="panel-actions"><small id="code-status" role="status">Saved</small><button id="code-run" class="primary">Run</button><button id="close-inspector" aria-label="Close code">×</button></div></div>
+    <div id="inspector-content"></div>
+</aside>
+<dialog id="ask-dialog" class="ask-dialog"><form method="dialog"><div class="dialog-head"><strong id="ask-title">Confirm</strong></div><div class="ask-body"><p id="ask-message" class="hint"></p><input id="ask-input" type="text" autocomplete="off" spellcheck="false" aria-labelledby="ask-title"><span id="ask-error" class="notice" role="alert"></span></div><div class="dialog-footer"><button id="ask-cancel" type="button">Cancel</button><button id="ask-confirm" value="confirm" class="primary">Confirm</button></div></form></dialog>
+<div id="notice" role="status" class="toast hidden"></div>
+<nav class="dock panel" aria-label="Canvas tools">
+    <button id="select-tool" aria-pressed="true">Select</button><button id="pan-tool" aria-pressed="false">Pan</button><button id="add-tool" aria-expanded="false" aria-controls="palette">Add block</button>
+    <span id="run-state" class="dock-status hidden" role="status" aria-live="polite"></span>
+    <span class="separator"></span><button id="more-btn" aria-expanded="false">More actions</button>
+</nav>
+<nav class="history-pill panel" aria-label="Edit history"><button id="undo" aria-label="Undo" title="Undo — ⌘Z" disabled><svg class="history-arrow" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M13 8H3.5" /><path d="M7.5 3.5 3 8l4.5 4.5" /></svg></button><span class="history-divider" aria-hidden="true"></span><button id="redo" aria-label="Redo" title="Redo — ⇧⌘Z" disabled><svg class="history-arrow" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 8h9.5" /><path d="M8.5 3.5 13 8l-4.5 4.5" /></svg></button><span class="history-divider map-divider" aria-hidden="true"></span>
+<button id="map-toggle" aria-label="Toggle minimap" aria-controls="minimap" aria-pressed="true" title="Hide minimap"><svg class="history-arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 5l5-2 6 2 5-2v12l-5 2-6-2-5 2zM7 3v12m6-10v12"/></svg></button></nav><span id="zoom-label" class="sr-only">100%</span>
+<nav class="utility-pill panel" aria-label="Project tools"><button id="logs-btn" aria-controls="terminal" aria-expanded="false">Terminal</button></nav>
+<div id="minimap" class="minimap panel" aria-label="Canvas mini-map"><svg id="minimap-svg" class="minimap-svg" aria-hidden="true"></svg></div>
+<div id="more-menu" class="panel popup-menu hidden">
+    <small id="project-menu-label">Project</small><button id="stop" disabled>Interrupt kernel</button><button id="artifacts-action">History</button><button id="saved-views" hidden>Saved views</button><div class="menu-divider"></div><button id="export-python">Share Python project</button><button id="settings">Settings</button>
+</div>
+
+<dialog id="source-dialog"><div class="dialog-head"><div><strong>Code</strong><small>Python source</small></div><button id="close-source" aria-label="Close source">×</button></div><textarea id="source-editor" spellcheck="false" aria-label="Python source"></textarea><div class="dialog-footer"><span id="source-error"></span><button id="save-source" class="primary">Save & rebuild graph</button></div></dialog>
+<dialog id="settings-dialog"><div class="dialog-head"><strong>Settings</strong><button id="close-settings">×</button></div><div class="settings-body"><fieldset><legend>Canvas</legend>
+<label>Appearance<select id="pref-theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label>Grid and snapping<input type="checkbox" id="pref-grid"></label>
+<label>Minimap<input type="checkbox" id="pref-map"></label>
+</fieldset><fieldset id="project-tools-group" hidden><legend>Addon tools</legend>
+<div class="runtime-actions" id="project-tools"></div>
+</fieldset><fieldset><legend>Logs</legend>
+<label>Show images in logs<input type="checkbox" id="pref-images"></label>
+<label>Follow new logs<input type="checkbox" id="pref-follow"></label>
+</fieldset><fieldset><legend>Python runtime · IPykernel</legend><label for="python-path">Python for this canvas</label>
+<input id="python-path" style="width:100%" list="python-options" placeholder="Absolute path to Python"><datalist id="python-options"></datalist>
+<div class="runtime-actions"><button id="apply-python" disabled>Use interpreter</button></div>
+<p id="python-message" role="status"></p><label>Parallel branches<input id="parallel" type="checkbox" aria-describedby="parallel-note"></label>
+<p id="parallel-note">Experimental. Use only with independent, thread-safe functions.</p>
+<div class="runtime-actions"><button id="reset">Reset kernel</button><button id="run-force">Run all from scratch</button></div>
+<p>Reset clears live objects and keeps disk checkpoints.</p></fieldset></div></dialog>
+<dialog id="result-dialog" class="result-dialog"><div class="dialog-head"><strong id="result-title">Notebook output</strong><button id="save-view" hidden>Save view</button><button id="result-close">×</button></div><div id="result-body"></div></dialog>
+<div class="panel hidden" id="context-menu" aria-label="Canvas actions">
+    <small id="context-title"></small>
+    <button id="context-run">Run block</button><button id="context-observers">Observe…</button><button id="context-variants">Run variants…</button><button id="context-open">Open block</button>
+    <button id="context-history" hidden>Run history</button>
+    <button id="context-outputs" hidden>View selected outputs</button>
+    <button id="group-selection">Create Group Block</button>
+    <button id="context-save" hidden>Share in library…</button>
+    <button id="context-clear">Deselect all</button>
+    <button id="context-delete" class="danger">Delete selection</button>
+    <button id="context-ports">Reset group inputs and outputs</button>
+    <button id="context-add">Add block</button>
+</div>
+<section id="terminal" class="panel drawer hidden" aria-label="Project terminal">
+    <div class="panel-heading">
+    <div class="panel-tabs" role="group" aria-label="Output view">
+        <button id="show-logs" aria-controls="logs" aria-pressed="true">Logs</button>
+        <button id="show-terminal" aria-controls="term-screen" aria-pressed="false">Terminal</button>
+    </div><div class="panel-actions">
+
+    <button id="close-term" aria-label="Close panel">×</button></div></div>
+    <section id="logs" class="logs" aria-label="Pipeline output"><div class="logs-toolbar" role="group" aria-label="Log filters"><button id="logs-filter-runs" aria-pressed="false">Runs</button><button id="logs-filter-all" aria-pressed="true">All</button><button id="logs-filter-events" aria-pressed="false">Events</button><button id="logs-export">Export</button></div><small id="kernel-usage" hidden></small><pre id="log-text"></pre></section>
+    <div id="shell-body" class="hidden"><div class="shell-tools"><span>Shell</span>
+    <button id="restart-term" aria-label="Restart shell" title="Restart shell">↻</button></div><div id="term-screen"></div></div>
+</section>
+<section id="architecture" class="hidden" aria-label="MetaBlock">
+    <iframe id="addon-frame" title="MetaBlock"></iframe>
+    <button class="panel" id="model-back" title="Back to graph" aria-label="Back to graph">←</button>
+</section>
+<div id="model-menu" class="panel popup-menu hidden">
+    <button id="model-fit">Fit architecture</button>
+    <button id="model-reset">Collapse groups</button>
+
+    <button id="model-exit">Back to graph</button>
+</div>
+<script src="/Graphimo/assets/xterm/xterm.js"></script><script src="/Graphimo/assets/xterm/addon-fit.js"></script>
+<script type="module" src="boot.js"></script>
+</body></html>
