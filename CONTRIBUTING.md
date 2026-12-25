@@ -4,9 +4,10 @@
 
 - `graphimo-web/` contains the standalone application, its Python package, examples and tests.
 - `.agents/skills/graphimo/` contains the versioned agent workflow.
+- `integrations/zeron/` contains the native [Zeron](https://zeron.sh) extension: a canvas page and agent tools over the local server.
 - `docs/images/` contains public documentation images.
 
-The former Zeron/marimo prototype is preserved in the `archive/zeron-plugin` branch. It is not part of the standalone package on `main`.
+The former Zeron/marimo prototype, which is not the extension above, is preserved in the `archive/zeron-plugin` branch. It is not part of the standalone package on `main`.
 
 ## Development setup
 

@@ -1,0 +1,12 @@
+{
+  "page": { "title": "Graphimo" },
+  "starting": { "title": "Starting Graphimo", "body": "Launching the local server in the background." },
+  "offline": {
+    "title": "Graphimo is not running",
+    "body": "Start it from here, or in a terminal: graphimo-canvas ~/Graphimo --port {port}",
+    "retry": "Start Graphimo",
+    "browser": "Open in browser"
+  },
+  "settings": { "port_hint": "The port the local Graphimo server listens on." },
+  "toast": { "reconnected": "Graphimo is connected" }
+}

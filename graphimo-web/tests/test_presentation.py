@@ -155,8 +155,8 @@ def test_presentation_metablocks_on_canvas(tmp_path):
             expect(page.locator('.pres-canvas-text .pres-text-render')).to_contain_text('Hello Slides')
             expect(page.locator('.pres-canvas-image img')).to_be_visible()
 
-            # No selected frame required. The menu and dock use the same ordered slides.
-            expect(page.locator('nav.dock #pres-start-btn')).to_be_visible()
+            # No selected frame required. Present lives in the More actions menu, not the tool dock.
+            expect(page.locator('#pres-start-btn')).to_have_count(0)
             page.locator('#more-btn').click()
             page.locator('#more-menu').get_by_role('button', name='Present', exact=True).click()
             expect(page.locator('.pres-dock-controls')).to_contain_text('1 / 2 · First')
@@ -164,8 +164,8 @@ def test_presentation_metablocks_on_canvas(tmp_path):
 
             # Selecting a frame starts at its own position.
             page.locator('.pres-canvas-frame').nth(1).locator('.pres-frame-edge-bottom').click()
-            expect(page.locator('#pres-start-btn')).to_be_visible()
-            page.locator('#pres-start-btn').click()
+            page.locator('#more-btn').click()
+            page.locator('#more-menu').get_by_role('button', name='Present', exact=True).click()
             expect(page.locator('body.pres-presenting')).to_have_count(1)
             expect(page.locator('nav.dock .pres-dock-controls')).to_contain_text('1 / 2 · First')
             expect(page.locator('#select-tool')).to_be_hidden()
@@ -184,7 +184,8 @@ def test_presentation_metablocks_on_canvas(tmp_path):
 
             # Selecting the "Second" frame (nth(0), order 2) starts presentation on 2 / 2 · Second
             page.locator('.pres-canvas-frame').nth(0).locator('.pres-frame-edge-bottom').click()
-            page.locator('#pres-start-btn').click()
+            page.locator('#more-btn').click()
+            page.locator('#more-menu').get_by_role('button', name='Present', exact=True).click()
             expect(page.locator('nav.dock .pres-dock-controls')).to_contain_text('2 / 2 · Second')
             page.keyboard.press('Escape')
 

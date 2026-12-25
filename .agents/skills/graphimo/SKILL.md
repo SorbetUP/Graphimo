@@ -51,3 +51,12 @@ print(result["status"], result.get("reason", ""))
 - Use `c.apply("group/from-selection", name="transform", ids=ids)` for selected instances and `c.group(scope)` to inspect a group.
 - Check `c.read()["addons"]` before using an addon. For PyTorch use `m = c.apply("meta/create", dialect="byhand.pytorch", name="Encoder", options={"template": "sequential"})`. Use `m["instance"]` on the canvas and `view = c.model(m["id"])` for the editor. Call `c.save_model(view, source)` with a Python module defining `build_model()` returning an nn.Module. Preserve generated imports and managed calls. Inspect the result after editing.
 - For collection listing, duplication, moves and detailed experiment queries use the public `GraphimoClient` on the same server. After a separate client changes canvas, explicitly open the intended canvas on the versioned client before further edits.
+
+## From inside Zeron
+
+When the Graphimo extension for Zeron is installed (`integrations/zeron`), use its tools instead of the Python client. They talk to the same server with the same revision checks.
+
+- `status` tells whether a server answers; `start` launches one in the background (`graphimo-canvas <folder> --create --detach` does the same from a shell). `brief` returns the compact canvas with `session` and `revision`; pass `query` to filter by name and `source: true` for code. `apply` takes `action`, `payload`, `session` and `revision`, with the same actions as `c.apply`, and returns the new `revision`. `wait` blocks until runs finish.
+- Always call `brief` first and pass its `session` and `revision` to `apply`. After a conflict (409) call `brief` again and reconcile before retrying. A refused `apply` has changed nothing.
+- If `status` says no server is running, call `start`. If the `graphimo-canvas` command is not installed, ask the person to install it.
+

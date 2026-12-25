@@ -814,6 +814,49 @@ def create_app(project: Project, token=None, *, collection=None):
     return app
 
 
+def _answering(port: int) -> bool:
+    """Whether a Graphimo server already answers on this local port."""
+    import json
+    from urllib.request import urlopen
+    try:
+        with urlopen(f"http://127.0.0.1:{port}/api/bootstrap", timeout=2) as reply:
+            return "token" in json.load(reply)
+    except (OSError, ValueError):
+        return False
+
+
+def _detach(port: int) -> int:
+    """Start this same command in the background and return once it answers."""
+    import subprocess
+    import sys
+    import tempfile
+    import time
+    url = f"http://127.0.0.1:{port}"
+    if _answering(port):
+        print(f"Graphimo is already running at {url}")
+        return 0
+    argv = [a for a in sys.argv[1:] if a != "--detach"]
+    if "--no-browser" not in argv:
+        argv.append("--no-browser")
+    log = Path(tempfile.gettempdir()) / f"graphimo-{port}.log"
+    options = dict(start_new_session=True) if sys.platform != "win32" else dict(
+        creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+    with open(log, "ab") as out:
+        proc = subprocess.Popen([sys.executable, "-m", "graphimo_core", *argv], stdin=subprocess.DEVNULL,
+                                stdout=out, stderr=out, **options)
+    deadline = time.monotonic() + 40
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            print(f"Graphimo stopped while starting. See {log}", file=sys.stderr)
+            return 1
+        if _answering(port):
+            print(f"Graphimo is running at {url} (log: {log})")
+            return 0
+        time.sleep(.25)
+    print(f"Graphimo did not answer on port {port} in time. See {log}", file=sys.stderr)
+    return 1
+
+
 def main():
     parser = argparse.ArgumentParser(description="Graphimo")
     parser.add_argument("project", type=Path)
@@ -821,6 +864,8 @@ def main():
     parser.add_argument("--dev", action="store_true", help="Read individual canvas assets directly from disk during development")
     parser.add_argument("--addon-dir", type=Path, action="append", default=[], help="Trusted local addon directory")
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--detach", action="store_true", help="Run in the background, wait until the server answers, print its URL and exit")
+    parser.add_argument("--create", action="store_true", help="Create the project folder when it does not exist")
     parser.add_argument("--no-addons", action="store_true", help="Disable all addons for this server")
     parser.add_argument("--disable-addon", action="append", default=[], metavar="ID")
     parser.add_argument("--snapshot-mib", type=int, default=64)
@@ -828,6 +873,11 @@ def main():
     if not 0 <= args.snapshot_mib <= 4096:
         parser.error("snapshot-mib must be between 0 and 4096")
     import os
+    args.project = args.project.expanduser()
+    if args.create:
+        args.project.mkdir(parents=True, exist_ok=True)
+    if args.detach:
+        raise SystemExit(_detach(args.port))
     if args.dev:
         os.environ["GRAPHIMO_DEV"] = "1"
     if args.addon_dir:

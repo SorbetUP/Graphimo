@@ -1,0 +1,165 @@
+{
+  "commands": [
+    "graphimo-canvas"
+  ],
+  "description": "Open the Graphimo canvas inside Zeron and let agents read, build and run blocks on it.",
+  "entry": "init.luau",
+  "icon": "icon.svg",
+  "id": "graphimo-canvas",
+  "name": "Graphimo",
+  "network": {
+    "hosts": [
+      "127.0.0.1"
+    ]
+  },
+  "permissions": [
+    "pages.add",
+    "tools",
+    "service",
+    "network",
+    "web",
+    "links.open",
+    "commands"
+  ],
+  "service": "service.luau",
+  "settings": [
+    {
+      "default": "~/Graphimo",
+      "description": "Where Graphimo keeps its canvases when the extension starts it. Created if missing.",
+      "id": "workspace",
+      "kind": "text",
+      "label": "Workspace folder",
+      "placeholder": "~/Graphimo"
+    },
+    {
+      "default": true,
+      "description": "Runs graphimo --detach if no server answers. It keeps running until you stop it.",
+      "id": "autostart",
+      "kind": "switch",
+      "label": "Start Graphimo when the page opens"
+    },
+    {
+      "default": 8765,
+      "description": "Preferred port. If a Graphimo server already runs on another port (8765–8799), the extension uses that one.",
+      "id": "port",
+      "kind": "number",
+      "label": "Server port",
+      "max": 65535,
+      "min": 1024
+    }
+  ],
+  "signature": {
+    "files": {
+      "README.md": "364c73e3f13ac958c20bc1b1b6ccbda9a2e9c74e4d918833839582b777b08ecb",
+      "ZERON-LICENSE": "e776600f641baae3fd37387829b40fe2d7c12d01785dc8b846658b7cbb0342e3",
+      "icon.svg": "ee5923bd87ed3aafb8b7a5804696dd4050b0566042ab091cc76c0fd9c167096c",
+      "init.luau": "827f09c245ac0ba4731e82ac624cefa9d15ce81bb427ac99f3c4bc92c42f22ef",
+      "locales/en.json": "d60a675e0e802d4968dea7b092d6e07e7c1b7b8e91be37c158bfec89b3f92914",
+      "service.luau": "ee0ee12ae2c657aeaa5ee7e853e7e24390f331b02f89706bf0ba12f46dc0c8a9",
+      "zeron.luau": "66b8049da842b0dcd38bedd461c74ae3aa0863249032a1246a4086fea44d6185"
+    },
+    "key": "seDJ15D3w52VXEBFN6qtzZRkkcG7RkUN6hO39dVUA_U",
+    "sig": "k-jNFykR08-bDixxatJr0EL9dtjQZFB497L803JWAR4G_DJDaQJ_eqQijC2CPR5YJShBf_vT23fRNIMgU3GICQ"
+  },
+  "tools": [
+    {
+      "description": "Start the local Graphimo server in the background if none answers, using `workspace` (a folder, ~/Graphimo by default). Needs the graphimo command on the PATH.",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "port": {
+            "type": "integer"
+          },
+          "workspace": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "name": "start"
+    },
+    {
+      "description": "Check whether a local Graphimo server is running and which canvas it serves.",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "port": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "status"
+    },
+    {
+      "description": "Read the open Graphimo canvas compactly: one signature per function, block status, bindings. Pass `query` to filter by name (also searches the personal library) and `source: true` with a block id for its code. Returns `session` and `revision`, which `apply` needs.",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "port": {
+            "type": "integer"
+          },
+          "query": {
+            "type": "string"
+          },
+          "source": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "name": "brief"
+    },
+    {
+      "description": "Apply one versioned action to the canvas, for example edit/upsert_node, edit/add, edit/connect, run, layout, library/add. `session` and `revision` come from `brief`; a 409 means the canvas changed: read it again and reconcile before retrying. Returns the result and the new revision.",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "session": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "payload",
+          "session",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "name": "apply"
+    },
+    {
+      "description": "Wait until the canvas is no longer running blocks (up to `timeout` seconds, 120 by default), then return the compact state.",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "port": {
+            "type": "integer"
+          },
+          "timeout": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "wait"
+    }
+  ],
+  "version": "0.1.0"
+}

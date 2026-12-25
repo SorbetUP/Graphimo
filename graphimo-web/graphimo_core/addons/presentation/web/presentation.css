@@ -323,7 +323,6 @@
     opacity: 0.8;
 }
 
-.in-model #pres-start-btn { display: none; }
 
 /* Presentation Mode on #canvas */
 body.pres-presenting #drawer,

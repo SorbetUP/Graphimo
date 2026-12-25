@@ -1,6 +1,6 @@
 import { searchComponents } from './catalog.js';
 import {openTerminal, endTerminal} from './terminal.js';
-import { initialize, request, download } from './api.js';
+import { initialize, request, download, onRestart } from './api.js';
 import { renderMime, renderTable } from './renderers.js';
 import { syncCustomWidgets, standardWidgets } from './custom-widgets.js';
 import { variantInputs, blockRole, architectureMiniature, icon, iconButton, roleIcon, routeWireAroundBoxes, sampleWireGeometry, edgePath, isTypePreview, upstreamPreview, displayFunctionName } from './appearance.js';
@@ -3822,6 +3822,10 @@ try {
     window.addEventListener('hashchange', () => location.reload());
     window.addEventListener('graphimo-route', () => {
         if (location.hash !== destination()) history.pushState(null, '', destination());
+    });
+    onRestart(() => {
+        if (!activeEditor?.dirty()) return location.reload();
+        toast('Graphimo restarted. Copy your unsaved model edits, then reload this page.', true);
     });
     let idleTicks = 0;
     setInterval(() => {

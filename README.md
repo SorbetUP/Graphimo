@@ -53,6 +53,10 @@ graphimo examples/demo.py
 | Compare variants | Change parameters, inspect run history and branch from an earlier experiment. Saved previews remain distinct from live kernel objects. |
 | Work with agents | Search existing components, read only the relevant blocks and use revision checks to catch conflicting edits. |
 
+## Use it from Zeron
+
+The [Zeron extension](integrations/zeron) opens the canvas as a page in [Zeron](https://zeron.sh) and gives agents tools to read, edit and run it with Graphimo's revision checks. Start `graphimo workspace`, install the extension from `integrations/zeron` and open **Graphimo** in the sidebar.
+
 ## Optional tools
 
 Start with the core for scripting and automation. Add the dependencies your project uses from the same directory.

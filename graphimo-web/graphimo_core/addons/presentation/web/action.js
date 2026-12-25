@@ -96,12 +96,6 @@ export async function mount({openPalette, closePalette, icon, worldEl, canvasEl,
     const redoStack = [];
 
     const present = () => startPresentation(primaryItemId);
-    const presentBtn = button('', present, false, 'icon-button');
-    presentBtn.id = 'pres-start-btn';
-    presentBtn.title = 'Present';
-    presentBtn.setAttribute('aria-label', 'Present');
-    presentBtn.append(icon('slideshow'));
-    document.getElementById('add-tool').after(presentBtn);
     const menuItem = button('Present', present);
     menuItem.prepend(icon('slideshow'));
     document.getElementById('artifacts-action').after(menuItem);

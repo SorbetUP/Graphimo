@@ -14,6 +14,7 @@ full = ["numpy", "pandas", "matplotlib", "pillow", "plotly", "scikit-learn", "ip
 test = ["pytest", "httpx", "playwright"]
 [project.scripts]
 graphimo = "graphimo_core.server:main"
+graphimo-canvas = "graphimo_core.server:main"
 
 [tool.setuptools.package-data]
 graphimo_core = ["web/*", "web/xterm/*", "addons/*/web/*", "addons/*/web/assets/*", "addons/*/web/data/*", "web/fonts/*.woff2", "web/fonts/LICENSE.txt", "addons/*/manifest.json", "addons/*/*.txt"]

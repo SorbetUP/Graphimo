@@ -1,5 +1,22 @@
 let token;
 let canvasId;
+let restartHandler = () => location.reload();
+/** Called once when the server behind this page has been restarted. */
+export function onRestart(handler) { restartHandler = handler; }
+
+let restartSeen = false;
+// A restarted server has a new token: this page, and possibly its code, are stale.
+async function noticeRestart(response) {
+    if (response.status !== 401 || restartSeen) return;
+    let current;
+    try {
+        current = (await (await fetch('/api/bootstrap')).json()).token;
+    } catch { return; }
+    if (!current || current === token || restartSeen) return;
+    restartSeen = true;
+    restartHandler();
+}
+
 export async function initialize() {
     const r = await fetch('/api/bootstrap');
     if (!r.ok)
@@ -24,6 +41,7 @@ export async function request(path, data) {
     }
     const r = await fetch('/api/' + path, options);
     if (!r.ok) {
+        await noticeRestart(r);
         let detail;
         try {
             detail = (await r.json()).detail;
@@ -43,6 +61,7 @@ export async function download(source, filename) {
     } else {
         const r = await fetch('/api/' + source, { headers: authHeaders() });
         if (!r.ok) {
+            await noticeRestart(r);
             let detail = r.statusText;
             try { detail = (await r.json()).detail || detail; } catch { /* keep status text */ }
             throw Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
