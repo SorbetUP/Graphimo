@@ -57,6 +57,10 @@ graphimo examples/demo.py
 
 The [Zeron extension](integrations/zeron) opens the canvas as a page in [Zeron](https://zeron.sh) and gives agents tools to read, edit and run it with Graphimo's revision checks. Start `graphimo workspace`, install the extension from `integrations/zeron` and open **Graphimo** in the sidebar.
 
+## Run on Google Colab
+
+With Google's `colab` CLI installed and signed in, **More actions → Google Colab** runs the program on a Colab CPU, GPU or TPU and brings its output files back. Addons can add other compute providers and cloud storage for experiments. See [Remote storage and compute](graphimo-web/docs/REMOTE.md).
+
 ## Optional tools
 
 Start with the core for scripting and automation. Add the dependencies your project uses from the same directory.

@@ -59,6 +59,28 @@ class GraphimoClient:
                     return state
             time.sleep(.25)
         raise TimeoutError('Graphimo is still busy')
+    def remote(self):
+        """Storage and compute providers from addons, and recent remote jobs."""
+        return self._request('remote')
+
+    def remote_run(self, provider, *, files=(), **options):
+        return self._request('remote/run', dict(provider=provider, options=options, files=list(files)))
+
+    def remote_job(self, ident):
+        return self._request('remote/job/'+ident)
+
+    def remote_cancel(self, ident):
+        return self._request('remote/cancel', dict(id=ident))
+
+    def storage_push(self, provider, name=None):
+        return self._request('remote/push', dict(provider=provider, name=name))
+
+    def storage_list(self, provider):
+        return self._request('remote/files/'+provider)['names']
+
+    def storage_pull(self, provider, name):
+        return self._request('remote/pull', dict(provider=provider, name=name))
+
     def history(self, ident, run_id=None):
         """Iterate newest first, including marked intermediate displays."""
         before = None

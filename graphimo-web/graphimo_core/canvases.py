@@ -256,7 +256,8 @@ class Canvases:
             try:
                 yield
             finally:
-                for project, _app, _token in list(self.pool.values()):
+                for project, canvas_app, _token in list(self.pool.values()):
+                    canvas_app.state.remote.close()
                     project.close()
 
         outer = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)

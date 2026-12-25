@@ -36,9 +36,13 @@ def create_app(project: Project, token=None, *, collection=None):
         migrate_project(project)
     token = token or secrets.token_urlsafe(32)
 
+    remote = None
+
     @asynccontextmanager
     async def lifespan(app):
         yield
+        if remote:
+            remote.close()
         project.close()
 
     app = FastAPI(
@@ -90,6 +94,11 @@ def create_app(project: Project, token=None, *, collection=None):
             extensions.errors[name] = str(exc)
 
     from .addons import enabled
+    from .remote import RemoteManager, register_routes
+    remote = RemoteManager(project, extensions.plugins,
+                           restore_root=None if collection is None else collection.root / "restored")
+    register_routes(app, remote)
+    app.state.remote = remote
 
     @app.post("/api/addon-action/{name}")
     def addon_action(name: str, data: dict):
