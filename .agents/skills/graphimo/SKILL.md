@@ -65,6 +65,6 @@ When the Graphimo extension for Zeron is installed (`integrations/zeron`), use i
 Addons provide them; `graphimo-web/docs/REMOTE.md` has the contracts. Use the public `GraphimoClient` on the same server.
 
 - `client.remote()` lists providers with `ready` and `detail`, and recent jobs. Do not work around a provider that is not ready: report its `detail`. Never ask for or handle cloud credentials.
-- A remote run costs the person compute quota and sends code and data to a third party. Start one only when asked: `job = client.remote_run("colab", files=["data"], gpu="")`. Poll `client.remote_job(job["id"])` until `status` leaves `running`, then read `log`, `outputs` and `outputs_folder`. `client.remote_cancel(id)` stops it.
+- A remote run costs the person compute quota and sends code and data to a third party. Start one only when asked: `job = client.remote_run("colab", files=["data"], gpu="")`. Compute providers are `colab`, `kaggle` and `deepnote`, each with its own options listed by `client.remote()`; storage providers are `gdrive` and `onedrive`. Poll `client.remote_job(job["id"])` until `status` leaves `running`, then read `log`, `outputs` and `outputs_folder`. `client.remote_cancel(id)` stops it.
 - `client.storage_push(provider)` uploads sources, run history and saved results; it can contain private results. `client.storage_pull(provider, name)` restores into a new folder and never overwrites.
 

@@ -54,7 +54,7 @@ elif args[0] == 'exec':
         time.sleep(60)
     runner = Path(args[args.index('-f') + 1])
     local = runner.with_suffix('.local.py')
-    local.write_text(runner.read_text().replace("'/content'", repr(str(root / 'content'))))
+    local.write_text(runner.read_text().replace("'/content/", "'" + str(root / 'content') + "/"))
     sys.exit(subprocess.run([sys.executable, str(local)]).returncode)
 """
 
@@ -99,7 +99,9 @@ def test_colab_job_runs_the_program_and_returns_its_outputs(workspace, fake_cola
     headers = {"X-Graphimo-Token": "t"}
     with TestClient(app) as client:
         catalog = client.get("/api/remote", headers=headers).json()
-        assert [p["id"] for p in catalog["compute"]] == ["colab"] and catalog["compute"][0]["ready"]
+        compute = {p["id"]: p for p in catalog["compute"]}
+        assert compute.keys() == {"colab", "kaggle", "deepnote"} and compute["colab"]["ready"]
+        assert {p["id"] for p in catalog["storage"]} == {"gdrive", "onedrive"}
         job = client.post("/api/remote/run", headers=headers,
                           json={"provider": "colab", "options": {"gpu": "T4"}, "files": ["data"]}).json()
         done = wait_for(client, job["id"], headers)
@@ -155,7 +157,7 @@ def test_colab_rejects_bad_requests(workspace, monkeypatch):
         with pytest.raises(GraphError, match="Not found"):
             manager.submit("colab", files=files)
     with pytest.raises(GraphError, match="No compute provider"):
-        manager.submit("kaggle")
+        manager.submit("unknown")
     assert manager.jobs() == []
 
 
@@ -235,9 +237,10 @@ def test_colab_dialog_runs_a_job_from_the_canvas(workspace, fake_colab, tmp_path
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(f"http://127.0.0.1:{port}/")
             page.locator("#more-btn").click()
-            page.locator("#more-menu").get_by_role("button", name="Google Colab").click()
+            page.locator("#more-menu").get_by_role("button", name="Cloud & remote").click()
+            page.get_by_label("Run on").select_option("colab")
             page.get_by_label("Data files or folders to send, comma separated").fill("data")
-            page.get_by_role("button", name="Run this canvas on Colab").click()
+            page.get_by_role("button", name="Run this canvas remotely").click()
             log = page.get_by_label("Job log")
             sync_api.expect(log).to_contain_text("finished remotely", timeout=30000)
             sync_api.expect(log).to_contain_text("Outputs in", timeout=30000)

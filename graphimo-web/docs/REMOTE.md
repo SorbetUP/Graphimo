@@ -1,16 +1,47 @@
 # Remote storage and remote compute
 
-Addons can contribute a place to keep experiments and a place to run a canvas. Graphimo ships one compute provider, Google Colab. The same contracts serve OneDrive, Google Drive, S3, Kaggle or a cluster.
+Addons contribute places to keep experiments and places to run a canvas. Both are under **More actions → Cloud & remote**. A provider that is not set up says what it needs there. Graphimo stores no password or token: each provider uses the sign-in of its own tool.
+
+| Provider | Kind | Needs |
+| --- | --- | --- |
+| Google Colab | compute | `colab` CLI |
+| Kaggle | compute | `kaggle` CLI and an API token |
+| Deepnote (experimental) | compute | `DEEPNOTE_TOKEN`, Team or Enterprise plan |
+| Google Drive | storage | `rclone` with a `drive` remote |
+| OneDrive | storage | `rclone` with a `onedrive` remote |
+
+A compute job sends the same sources as **Share Python project**, the data files you name and `graphimo_core`, installs `requirements.txt` when the workspace has one, runs the program as `__main__` and brings back the files it created or changed. Outputs and the log are in `.graphimo/<program>/jobs/<id>/`. Canvas state and previews are not updated by a remote run. Running remotely sends your code and data to that service and can use your quota.
 
 ## Google Colab
 
 1. Install Google's [Colab CLI](https://github.com/googlecolab/google-colab-cli) (Linux and macOS): `uv tool install google-colab-cli`.
-2. Sign in once from a terminal, for example with `colab sessions`. Graphimo cannot answer a sign-in prompt and stores no credential. Set `GRAPHIMO_COLAB_AUTH=adc` to use gcloud's application default credentials.
-3. Start Graphimo, open **More actions → Google Colab**, pick an accelerator, list the data files the program reads and run.
+2. Sign in once from a terminal, for example with `colab sessions`. Graphimo cannot answer a sign-in prompt. Set `GRAPHIMO_COLAB_AUTH=adc` to use gcloud's application default credentials.
+3. Pick **Google Colab** and an accelerator.
 
-A job sends the same sources as **Share Python project**, the data files you name and `graphimo_core`. It installs `requirements.txt` when the workspace has one, runs the program as `__main__` on a new runtime, downloads every file the program created or changed and stops the runtime. Outputs and the log are in `.graphimo/<program>/jobs/<id>/`. Canvas state and previews are not updated by a remote run.
+Each job gets a new runtime, which is stopped afterwards. Availability and compute units depend on your Colab plan. If Graphimo is killed during a job, run `colab sessions` and `colab stop -s graphimo-<id>`.
 
-Accelerator availability and compute units depend on your Colab plan. If Graphimo is killed during a job, run `colab sessions` and `colab stop -s graphimo-<id>`.
+## Kaggle
+
+1. Install the CLI: `uv tool install kaggle`.
+2. Create an API token in your Kaggle account settings and put it where the CLI expects it.
+3. Pick **Kaggle**. GPU and internet access are off by default. Name datasets as `owner/name` to mount them under `/kaggle/input`.
+
+The job is a private script kernel named `graphimo-<id>`. It stays in your account; cancelling a job deletes it. Kaggle accepts one source file, so the program and its data files must fit in 700 KiB zipped: keep larger data in a Kaggle dataset.
+
+## Deepnote (experimental)
+
+1. Create an API key in Deepnote and start Graphimo with `DEEPNOTE_TOKEN` set. The public API needs a Team or Enterprise plan.
+2. Create an empty notebook and give its id to the job: Deepnote runs code only inside a session of a notebook.
+
+This provider follows Deepnote's published API but has not been checked against a live account. Report what fails.
+
+## Google Drive and OneDrive
+
+1. Install [rclone](https://rclone.org).
+2. Run `rclone config` and add a remote of type `drive` or `onedrive`. rclone keeps the tokens.
+3. **Save** uploads an archive to the `Graphimo` folder of the drive, **Restore** unpacks one into a new folder of the workspace.
+
+With several remotes of one type, name one with `GRAPHIMO_GDRIVE_REMOTE` or `GRAPHIMO_ONEDRIVE_REMOTE`.
 
 ## Writing a provider
 
@@ -56,7 +87,7 @@ A compute provider has `title`, `options` (`name`, `label`, optional `choices` a
 - Report with `job.log(text)`. Run tools with `job.command([...])`, which stops them on cancel. Release remote machines in a `finally` block with `job.command([...], cancellable=False)`.
 - Raise to fail the job.
 
-`graphimo_core/addons/colab.py` is a complete example. Give a provider a button of its own with `action` and `web_dir`, as that addon does.
+`graphimo_core/addons/colab.py` and `graphimo_core/rclone_storage.py` are complete examples. The **Cloud & remote** dialog lists every provider, so a new one needs no web code.
 
 ## API
 

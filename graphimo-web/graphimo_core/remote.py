@@ -113,6 +113,51 @@ def safe_extract(archive: Path, destination: Path) -> list[str]:
         return [info.filename for info in infos if not info.is_dir()]
 
 
+# Sent to a remote machine: unpack the bundle, run the program as __main__, then
+# zip whatever it created or changed, even when it failed.
+_RUNNER = """
+import os, runpy, sys, zipfile
+def graphimo_run(archive, work, entry, outputs):
+    os.makedirs(work, exist_ok=True)
+    with zipfile.ZipFile(archive) as bundle:
+        bundle.extractall(work)
+    def snapshot():
+        seen = {}
+        for folder, dirs, files in os.walk(work):
+            dirs[:] = [d for d in dirs if d != '__pycache__' and not d.startswith('.')]
+            for name in files:
+                path = os.path.join(folder, name)
+                stat = os.stat(path)
+                seen[os.path.relpath(path, work)] = (stat.st_size, stat.st_mtime_ns)
+        return seen
+    before = snapshot()
+    previous = os.getcwd()
+    os.chdir(work)
+    sys.path.insert(0, work)
+    os.environ.setdefault('MPLBACKEND', 'Agg')
+    try:
+        runpy.run_path(entry, run_name='__main__')
+    finally:
+        os.chdir(previous)
+        with zipfile.ZipFile(outputs, 'w') as out:
+            for name, stamp in snapshot().items():
+                if before.get(name) != stamp:
+                    out.write(os.path.join(work, name), name)
+"""
+
+
+def runner_source(archive: str, work: str, entry: str, outputs: str) -> str:
+    """Python to run on the remote side. Every argument is a path there."""
+    return f"{_RUNNER}\ngraphimo_run({archive!r}, {work!r}, {entry!r}, {outputs!r})\n"
+
+
+def package_names(value) -> list[str]:
+    names = str(value or "").split()
+    if any(name.startswith("-") for name in names):
+        raise GraphError("Give package names only, without pip options")
+    return names
+
+
 class RemoteManager:
     def __init__(self, project, plugins: dict, *, restore_root: Path | None = None):
         self.project = project
