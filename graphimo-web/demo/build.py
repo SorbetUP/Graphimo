@@ -72,7 +72,7 @@ def build(out: Path, base: str) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=DEMO.parent / "dist-demo")
-    parser.add_argument("--base", default="/graphimo/", help="Path the site is under")
+    parser.add_argument("--base", default="/Graphimo/", help="Path the site is under")
     args = parser.parse_args()
     build(args.out.resolve(), args.base)
     print(args.out)

@@ -21,7 +21,7 @@ Graphimo turns Python functions into blocks you can connect, run and inspect on 
 
 *One signal, three ways to inspect it. The same filtered samples feed the comparison plot, the statistics table and the frequency spectrum.*
 
-**[Try Graphimo in your browser](https://sorbetup.github.io/graphimo/)**, nothing to install. The demo runs the whole application with [Pyodide](https://pyodide.org): your code never leaves the page and canvases are stored in the browser. The terminal, live widgets, stopping a run, addons that call other programs and most packages with native code need the installed application. To build it locally: `python graphimo-web/demo/build.py --base /`, then serve `graphimo-web/dist-demo`.
+**[Try Graphimo in your browser](https://sorbetup.github.io/Graphimo/)**, nothing to install. The demo runs the whole application with [Pyodide](https://pyodide.org): your code never leaves the page and canvases are stored in the browser. The terminal, live widgets, stopping a run, addons that call other programs and most packages with native code need the installed application. To build it locally: `python graphimo-web/demo/build.py --base /`, then serve `graphimo-web/dist-demo`.
 
 ## Quickstart
 
